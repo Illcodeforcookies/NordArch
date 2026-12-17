@@ -1,7 +1,8 @@
 use crate::analyzer::BlockMatcher;
+use crate::scanner_cs::parse_csproj_usings;
 use crate::schema::{
-    normalize_rel_path, strip_utf8_bom, ArchSpec, LayoutSpec, ObservedFile, ObservedSnapshot,
-    OBSERVED_SCANNER_VERSION,
+    normalize_rel_path, strip_utf8_bom, ArchSpec, LayoutSpec, ObservedCsProject, ObservedFile,
+    ObservedSnapshot, OBSERVED_SCANNER_VERSION,
 };
 #[path = "storage_docs.rs"]
 mod storage_docs;
@@ -20,8 +21,8 @@ pub use storage_includes::{
     infer_project_root, load_arch_spec_in_root, mutate_arch_atomic, mutate_arch_atomic_in_root,
 };
 use storage_scan::{
-    count_bytes_lines, detect_enabled_language, detect_language_by_ext, is_ignored_dir,
-    is_pure_test_path, scan_bytes_to_observed, EnabledLangs, IGNORED_DIRS,
+    apply_cs_projects_to_files, count_bytes_lines, detect_enabled_language, detect_language_by_ext,
+    is_ignored_dir, is_pure_test_path, scan_bytes_to_observed, EnabledLangs, IGNORED_DIRS,
 };
 pub use storage_write::{
     delete_proposal, load_proposal, load_proposals, write_proposal_atomic,
@@ -154,12 +155,15 @@ pub fn load_or_scan_project(
 ) -> Result<ObservedSnapshot, StorageError> {
     let discovered = discover_project_files(project_root, spec, true)?;
     let matcher = BlockMatcher::new(spec).map_err(|e| StorageError::new(e.to_string()))?;
-    let (cached_files, cache_valid) = load_observed_cache(cache_path, &spec.meta.project);
+    let (cached_files, cached_cs_projects, cache_valid) =
+        load_observed_cache(cache_path, &spec.meta.project);
 
     let lang_flags = EnabledLangs::from_spec(&spec.meta.languages);
+    let (cs_projects, cs_proj_dirty) =
+        load_cs_projects(project_root, spec, &discovered, &cached_cs_projects, &lang_flags)?;
 
     let mut out_files = Vec::with_capacity(discovered.len());
-    let mut cache_dirty = !cache_valid;
+    let mut cache_dirty = !cache_valid || cs_proj_dirty;
     let mut matched_cache_entries = 0usize;
 
     for (rel_path, info) in discovered {
@@ -200,6 +204,9 @@ pub fn load_or_scan_project(
     if matched_cache_entries != cached_files.len() {
         cache_dirty = true;
     }
+    if cs_proj_dirty || !cs_projects.is_empty() {
+        apply_cs_projects_to_files(&mut out_files, &cs_projects);
+    }
 
     let docs = observe_spec_docs(project_root, spec);
     let snapshot = ObservedSnapshot {
@@ -208,6 +215,7 @@ pub fn load_or_scan_project(
         project: spec.meta.project.clone(),
         files: out_files,
         docs,
+        cs_projects,
     };
 
     if cache_dirty {
@@ -217,6 +225,102 @@ pub fn load_or_scan_project(
     }
 
     Ok(snapshot)
+}
+
+fn load_cs_projects(
+    project_root: &Path,
+    spec: &ArchSpec,
+    discovered: &BTreeMap<String, DiscoveredFile>,
+    cached: &BTreeMap<String, ObservedCsProject>,
+    lang_flags: &EnabledLangs,
+) -> Result<(Vec<ObservedCsProject>, bool), StorageError> {
+    if !lang_flags.cs {
+        return Ok((Vec::new(), !cached.is_empty()));
+    }
+    let mut proj_files: BTreeMap<String, (PathBuf, u64, u128)> = BTreeMap::new();
+    for (rel, info) in discovered {
+        if rel.to_ascii_lowercase().ends_with(".csproj") {
+            proj_files.insert(rel.clone(), (info.full_path.clone(), info.size_bytes, info.mtime_ns));
+        }
+    }
+    for raw_root in &spec.meta.roots {
+        let mut cur = normalize_rel_path(raw_root);
+        while !cur.is_empty() && cur != "." {
+            let dir = join_rel_os_path(project_root, &cur);
+            collect_csproj_in_dir(project_root, &dir, &mut proj_files);
+            cur = cur.rsplit_once('/').map(|(p, _)| p.to_string()).unwrap_or_default();
+        }
+        collect_csproj_in_dir(project_root, project_root, &mut proj_files);
+    }
+
+    let mut out = Vec::with_capacity(proj_files.len());
+    let mut dirty = false;
+    let mut matched = 0usize;
+    for (rel_path, (full_path, size_bytes, mtime_ns)) in proj_files {
+        if let Some(prev) = cached.get(&rel_path) {
+            if prev.size_bytes == size_bytes && prev.mtime_ns == mtime_ns {
+                matched += 1;
+                out.push(prev.clone());
+                continue;
+            }
+        }
+        dirty = true;
+        let raw = std::fs::read_to_string(&full_path).map_err(|e| {
+            StorageError::new(format!("Kunde inte läsa .csproj {}: {e}", full_path.display()))
+        })?;
+        let info = parse_csproj_usings(&rel_path, &raw);
+        out.push(ObservedCsProject {
+            path: info.path,
+            dir: info.dir,
+            size_bytes,
+            mtime_ns,
+            global_usings: info.global_usings,
+            removed_usings: info.removed_usings,
+        });
+    }
+    if matched != cached.len() {
+        dirty = true;
+    }
+    Ok((out, dirty))
+}
+
+fn collect_csproj_in_dir(
+    project_root: &Path,
+    dir: &Path,
+    out: &mut BTreeMap<String, (PathBuf, u64, u128)>,
+) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let p = entry.path();
+        if !p.is_file() {
+            continue;
+        }
+        let is_csproj = p
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| e.eq_ignore_ascii_case("csproj"));
+        if !is_csproj {
+            continue;
+        }
+        let Ok(rel) = p.strip_prefix(project_root) else {
+            continue;
+        };
+        let norm_rel = normalize_rel_path(&rel.to_string_lossy());
+        if out.contains_key(&norm_rel) {
+            continue;
+        }
+        if let Ok(meta) = entry.metadata() {
+            let mtime_ns = meta
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                .map(|d| d.as_nanos())
+                .unwrap_or(0);
+            out.insert(norm_rel, (p, meta.len(), mtime_ns));
+        }
+    }
 }
 
 pub fn collect_project_files(
@@ -334,29 +438,38 @@ pub(super) fn join_rel_os_path(base: &Path, norm_rel: &str) -> PathBuf {
 fn load_observed_cache(
     cache_path: Option<&Path>,
     project: &str,
-) -> (BTreeMap<String, ObservedFile>, bool) {
+) -> (
+    BTreeMap<String, ObservedFile>,
+    BTreeMap<String, ObservedCsProject>,
+    bool,
+) {
     let Some(path) = cache_path else {
-        return (BTreeMap::new(), false);
+        return (BTreeMap::new(), BTreeMap::new(), false);
     };
     let Ok(raw) = std::fs::read_to_string(path) else {
-        return (BTreeMap::new(), false);
+        return (BTreeMap::new(), BTreeMap::new(), false);
     };
     let clean = strip_utf8_bom(&raw);
     let Ok(snap) = serde_json::from_str::<ObservedSnapshot>(clean) else {
-        return (BTreeMap::new(), false);
+        return (BTreeMap::new(), BTreeMap::new(), false);
     };
     if snap.schema_version != 1
         || snap.scanner_version != OBSERVED_SCANNER_VERSION
         || snap.project != project
     {
-        return (BTreeMap::new(), false);
+        return (BTreeMap::new(), BTreeMap::new(), false);
     }
     let map = snap
         .files
         .into_iter()
         .map(|f| (normalize_rel_path(&f.path), f))
         .collect();
-    (map, true)
+    let cs_map = snap
+        .cs_projects
+        .into_iter()
+        .map(|p| (normalize_rel_path(&p.path), p))
+        .collect();
+    (map, cs_map, true)
 }
 
 fn scan_single_file(

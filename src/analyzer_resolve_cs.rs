@@ -6,9 +6,18 @@ pub(super) struct CsIndex {
     ns_ext_to_files: BTreeMap<(String, String), Vec<String>>,
     ns_to_files: BTreeMap<String, Vec<String>>,
     file_namespaces: BTreeMap<String, Vec<String>>,
-    global_usings: Vec<(String, Vec<String>)>,
+    file_cs_proj: BTreeMap<String, String>,
+    file_partials: BTreeMap<String, BTreeSet<String>>,
+    static_type_members: BTreeMap<String, BTreeSet<String>>,
+    global_usings: Vec<GlobalUsingScope>,
     block_facades: BTreeMap<String, String>,
     file_to_block: BTreeMap<String, String>,
+}
+
+struct GlobalUsingScope {
+    cs_proj: Option<String>,
+    fallback_dir: String,
+    imports: Vec<String>,
 }
 
 impl CsIndex {
@@ -17,7 +26,10 @@ impl CsIndex {
         let mut ns_ext_to_files: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
         let mut ns_to_files: BTreeMap<String, Vec<String>> = BTreeMap::new();
         let mut file_namespaces: BTreeMap<String, Vec<String>> = BTreeMap::new();
-        let mut global_usings: Vec<(String, Vec<String>)> = Vec::new();
+        let mut file_cs_proj: BTreeMap<String, String> = BTreeMap::new();
+        let mut file_partials: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        let mut static_type_members: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        let mut raw_globals: Vec<(String, String, Vec<String>)> = Vec::new();
         let mut block_facades: BTreeMap<String, String> = BTreeMap::new();
         let mut file_to_block: BTreeMap<String, String> = BTreeMap::new();
 
@@ -28,11 +40,14 @@ impl CsIndex {
         }
 
         for f in files {
-            if !is_csharp_file(f) {
+            if !is_csharp_or_axaml_file(f) {
                 continue;
             }
             if let Some(bid) = &f.block_id {
                 file_to_block.insert(f.path.clone(), bid.clone());
+            }
+            if is_axaml_file(f) {
+                continue;
             }
 
             let mut file_ns = Vec::new();
@@ -51,6 +66,23 @@ impl CsIndex {
                                 .entry((ns.to_string(), method.to_string()))
                                 .or_default()
                                 .push(f.path.clone());
+                        }
+                    }
+                    Some("cs_proj") => {
+                        file_cs_proj.insert(f.path.clone(), m.name.clone());
+                    }
+                    Some("cs_partial") => {
+                        file_partials
+                            .entry(f.path.clone())
+                            .or_default()
+                            .insert(m.name.clone());
+                    }
+                    Some("cs_static_member") => {
+                        if let Some((full_type, member)) = m.name.rsplit_once("::") {
+                            static_type_members
+                                .entry(full_type.to_string())
+                                .or_default()
+                                .insert(member.to_string());
                         }
                     }
                     _ => {}
@@ -82,10 +114,18 @@ impl CsIndex {
                 .cloned()
                 .collect();
             if !globals.is_empty() {
-                let scope_dir = project_scope_dir(&f.path);
-                global_usings.push((scope_dir, globals));
+                raw_globals.push((f.path.clone(), project_scope_dir(&f.path), globals));
             }
         }
+
+        let global_usings = raw_globals
+            .into_iter()
+            .map(|(path, fallback_dir, imports)| GlobalUsingScope {
+                cs_proj: file_cs_proj.get(&path).cloned(),
+                fallback_dir,
+                imports,
+            })
+            .collect();
 
         for list in ns_type_to_files.values_mut() {
             list.sort();
@@ -105,6 +145,9 @@ impl CsIndex {
             ns_ext_to_files,
             ns_to_files,
             file_namespaces,
+            file_cs_proj,
+            file_partials,
+            static_type_members,
             global_usings,
             block_facades,
             file_to_block,
@@ -115,6 +158,7 @@ impl CsIndex {
         let mut visible_ns: Vec<String> = Vec::new();
         let mut visible_seen: BTreeSet<String> = BTreeSet::new();
         let mut explicit_usings: BTreeSet<String> = BTreeSet::new();
+        let mut explicit_statics: BTreeSet<String> = BTreeSet::new();
         let mut matched_usings: BTreeSet<String> = BTreeSet::new();
         let mut aliases: BTreeMap<String, String> = BTreeMap::new();
         let mut statics: Vec<String> = Vec::new();
@@ -131,30 +175,57 @@ impl CsIndex {
             }
         }
 
-        let mut active_imports: Vec<&str> = file.imports.iter().map(String::as_str).collect();
-        for (scope_dir, g_list) in &self.global_usings {
-            if in_global_scope(&file.path, scope_dir) {
-                for g in g_list {
-                    active_imports.push(g.as_str());
+        let is_axaml = is_axaml_file(file);
+        if is_axaml {
+            push_unique(&mut visible_ns, &mut visible_seen, "");
+        }
+        let target_proj = self.file_cs_proj.get(&file.path).map(String::as_str);
+
+        if !is_axaml {
+            for imp in &file.imports {
+                if let Some(ns) = imp
+                    .strip_prefix("using::")
+                    .or_else(|| imp.strip_prefix("global_using::"))
+                {
+                    explicit_usings.insert(ns.to_string());
+                } else if let Some(st) = imp
+                    .strip_prefix("static::")
+                    .or_else(|| imp.strip_prefix("global_static::"))
+                {
+                    explicit_statics.insert(st.to_string());
                 }
             }
         }
+
+        let mut active_imports: Vec<&str> = Vec::new();
+        if !is_axaml {
+            for scope in &self.global_usings {
+                if in_global_scope(target_proj, &file.path, scope) {
+                    for g in &scope.imports {
+                        active_imports.push(g.as_str());
+                    }
+                }
+            }
+        }
+        active_imports.extend(file.imports.iter().map(String::as_str));
 
         for imp in &active_imports {
             if let Some(ns) = imp
                 .strip_prefix("using::")
                 .or_else(|| imp.strip_prefix("global_using::"))
+                .or_else(|| imp.strip_prefix("csproj_using::"))
             {
                 push_unique(&mut visible_ns, &mut visible_seen, ns);
-                explicit_usings.insert(ns.to_string());
             } else if let Some(st) = imp
                 .strip_prefix("static::")
                 .or_else(|| imp.strip_prefix("global_static::"))
+                .or_else(|| imp.strip_prefix("csproj_static::"))
             {
                 statics.push(st.to_string());
             } else if let Some(al) = imp
                 .strip_prefix("alias::")
                 .or_else(|| imp.strip_prefix("global_alias::"))
+                .or_else(|| imp.strip_prefix("csproj_alias::"))
             {
                 if let Some((alias, target)) = al.split_once('=') {
                     aliases.insert(alias.to_string(), target.to_string());
@@ -165,8 +236,22 @@ impl CsIndex {
         let mut targets: BTreeSet<String> = BTreeSet::new();
         let from_block = self.file_to_block.get(&file.path).map(String::as_str);
 
-        // 1. `using static Ns.Type;`
+        // 1. `using static Ns.Type;` (egen deklaration eller faktiskt använd statisk medlem från ärvd/csproj static)
+        let used_idents: BTreeSet<&str> = file
+            .imports
+            .iter()
+            .filter_map(|imp| imp.strip_prefix("type::").or_else(|| imp.strip_prefix("call::")))
+            .collect();
         for st in &statics {
+            let is_explicit = explicit_statics.contains(st);
+            let uses_member = is_explicit
+                || self
+                    .static_type_members
+                    .get(st)
+                    .is_some_and(|members| members.iter().any(|m| used_idents.contains(m.as_str())));
+            if !uses_member {
+                continue;
+            }
             if let Some((ns, ty)) = st.rsplit_once('.') {
                 if let Some(files) = self.ns_type_to_files.get(&(ns.to_string(), ty.to_string())) {
                     self.add_type_targets(files, ty, &file.path, &mut targets);
@@ -269,7 +354,22 @@ impl CsIndex {
             }
         }
 
-        targets.into_iter().collect()
+        targets
+            .into_iter()
+            .filter(|t| t != &file.path && !self.shares_partial_in_same_block(&file.path, t))
+            .collect()
+    }
+
+    fn shares_partial_in_same_block(&self, from: &str, to: &str) -> bool {
+        let from_block = self.file_to_block.get(from).map(String::as_str);
+        let to_block = self.file_to_block.get(to).map(String::as_str);
+        if from_block != to_block {
+            return false;
+        }
+        let (Some(fp), Some(tp)) = (self.file_partials.get(from), self.file_partials.get(to)) else {
+            return false;
+        };
+        fp.iter().any(|k| tp.contains(k))
     }
 
     fn resolve_qualified_target(
@@ -313,9 +413,10 @@ impl CsIndex {
             by_block.entry(bid).or_default().push(f.as_str());
         }
         let expected_name = format!("{type_name}.cs");
+        let expected_axaml_cs = format!("{type_name}.axaml.cs");
         for (bid, group) in by_block {
             // För `partial class` (flera filer i samma kloss med samma typnamn):
-            // välj klossens fasad eller `<Type>.cs` för att undvika falska cirklar och skenbara fasadbrott.
+            // välj klossens fasad, `<Type>.cs` eller `<Type>.axaml.cs` för att undvika falska cirklar och skenbara fasadbrott.
             let primary = if !bid.is_empty() {
                 self.block_facades
                     .get(bid)
@@ -330,6 +431,12 @@ impl CsIndex {
                     .copied()
                     .find(|g| g.rsplit('/').next() == Some(expected_name.as_str()))
             })
+            .or_else(|| {
+                group
+                    .iter()
+                    .copied()
+                    .find(|g| g.rsplit('/').next() == Some(expected_axaml_cs.as_str()))
+            })
             .or_else(|| group.first().copied());
             if let Some(chosen) = primary {
                 if chosen != from_file {
@@ -340,9 +447,16 @@ impl CsIndex {
     }
 }
 
-fn is_csharp_file(file: &ObservedFile) -> bool {
-    file.language.as_deref() == Some("csharp")
-        || (file.language.is_none() && file.path.to_ascii_lowercase().ends_with(".cs"))
+fn is_csharp_or_axaml_file(file: &ObservedFile) -> bool {
+    matches!(file.language.as_deref(), Some("csharp") | Some("axaml"))
+        || (file.language.is_none()
+            && (file.path.to_ascii_lowercase().ends_with(".cs")
+                || file.path.to_ascii_lowercase().ends_with(".axaml")))
+}
+
+fn is_axaml_file(file: &ObservedFile) -> bool {
+    file.language.as_deref() == Some("axaml")
+        || (file.language.is_none() && file.path.to_ascii_lowercase().ends_with(".axaml"))
 }
 
 fn push_unique(list: &mut Vec<String>, seen: &mut BTreeSet<String>, val: &str) {
@@ -358,9 +472,16 @@ fn project_scope_dir(path: &str) -> String {
     }
 }
 
-fn in_global_scope(file_path: &str, scope_dir: &str) -> bool {
-    if scope_dir == "." {
-        return true;
+fn in_global_scope(
+    target_proj: Option<&str>,
+    target_path: &str,
+    scope: &GlobalUsingScope,
+) -> bool {
+    match (&scope.cs_proj, target_proj) {
+        (Some(src_proj), Some(tgt_proj)) => src_proj == tgt_proj,
+        (Some(_), None) | (None, Some(_)) => false,
+        (None, None) => {
+            scope.fallback_dir == "." || target_path.starts_with(&format!("{}/", scope.fallback_dir))
+        }
     }
-    file_path.starts_with(&format!("{scope_dir}/"))
 }

@@ -243,7 +243,21 @@ pub struct ZonePos {
     pub y: f64,
 }
 
-pub const OBSERVED_SCANNER_VERSION: u32 = 4;
+pub const OBSERVED_SCANNER_VERSION: u32 = 5;
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ObservedCsProject {
+    pub path: String,
+    pub dir: String,
+    #[serde(default, skip_serializing_if = "is_zero_u64")]
+    pub size_bytes: u64,
+    #[serde(default, skip_serializing_if = "is_zero_u128")]
+    pub mtime_ns: u128,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub global_usings: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub removed_usings: Vec<String>,
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ObservedDoc {
@@ -255,7 +269,7 @@ pub struct ObservedDoc {
     pub headings: Vec<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ObservedSnapshot {
     pub schema_version: u32,
     #[serde(default)]
@@ -265,6 +279,8 @@ pub struct ObservedSnapshot {
     pub files: Vec<ObservedFile>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub docs: Vec<ObservedDoc>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cs_projects: Vec<ObservedCsProject>,
 }
 
 fn is_zero_usize(v: &usize) -> bool {

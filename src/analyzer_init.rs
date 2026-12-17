@@ -38,47 +38,6 @@ pub fn generate_initial_arch(discovery: &InitDiscovery, lang_sv: bool) -> ArchSp
         });
     }
 
-    let matcher = match super::BlockMatcher::new(&ArchSpec {
-        schema_version: 1,
-        includes: Vec::new(),
-        meta: MetaSpec {
-            project: discovery.project.clone(),
-            languages: discovery.languages.clone(),
-            roots: discovery.roots.clone(),
-        },
-        rules: RulesSpec {
-            max_file_lines: 600,
-            allow_cycles: false,
-            unmapped_file_mode: UnmappedFileMode::WarnQuarantine,
-            forbid_tag_deps: Vec::new(),
-            rejected_paths: Vec::new(),
-        },
-        zones: vec![ZoneSpec {
-            id: "core".to_string(),
-            name: "Core".to_string(),
-            layer: 0,
-            allowed_deps: Vec::new(),
-            display: None,
-        }],
-        blocks: temp_blocks.clone(),
-        flows: Vec::new(),
-        matrices: Vec::new(),
-        docs: Vec::new(),
-    }) {
-        Ok(m) => m,
-        Err(_) => unreachable!("draft paths are normalized concrete paths or valid globs"),
-    };
-
-    for f in &mut files {
-        let norm = normalize_rel_path(&f.path);
-        let bid = matcher.match_path(&norm);
-        if let Some(id) = &bid {
-            file_to_block.insert(norm.clone(), id.clone());
-        }
-        f.path = norm;
-        f.block_id = bid;
-    }
-
     let temp_spec = ArchSpec {
         schema_version: 1,
         includes: Vec::new(),
@@ -106,6 +65,19 @@ pub fn generate_initial_arch(discovery: &InitDiscovery, lang_sv: bool) -> ArchSp
         matrices: Vec::new(),
         docs: Vec::new(),
     };
+
+    let matcher = super::BlockMatcher::new(&temp_spec)
+        .unwrap_or_else(|_| unreachable!("draft paths are normalized concrete paths or valid globs"));
+
+    for f in &mut files {
+        let norm = normalize_rel_path(&f.path);
+        let bid = matcher.match_path(&norm);
+        if let Some(id) = &bid {
+            file_to_block.insert(norm.clone(), id.clone());
+        }
+        f.path = norm;
+        f.block_id = bid;
+    }
 
     let file_edges = build_file_edges(&temp_spec, &files);
     let mut out_deg: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
@@ -299,10 +271,10 @@ fn build_draft_blocks(files: &[ObservedFile]) -> Vec<DraftBlock> {
         return drafts;
     }
 
-    // 2. Upptäck flermapps-C#-projekt (t.ex. src/MyApp.Core/*.cs, src/MyApp.Infra/*.cs)
+    // 2. Upptäck flermapps-C#-projekt (t.ex. src/MyApp.Core/*.cs, src/MyApp.Infra/*.cs + *.axaml)
     let mut cs_dirs: BTreeSet<String> = BTreeSet::new();
     for f in files {
-        if f.path.to_ascii_lowercase().ends_with(".cs") {
+        if is_cs_or_axaml_path(&f.path) {
             if let Some(prefix) = cs_project_prefix(&f.path) {
                 cs_dirs.insert(prefix);
             }
@@ -312,7 +284,7 @@ fn build_draft_blocks(files: &[ObservedFile]) -> Vec<DraftBlock> {
         let mut by_prefix: BTreeMap<String, Vec<&ObservedFile>> = BTreeMap::new();
         let mut leftovers: Vec<&ObservedFile> = Vec::new();
         for f in files {
-            if f.path.to_ascii_lowercase().ends_with(".cs") {
+            if is_cs_or_axaml_path(&f.path) {
                 if let Some(prefix) = cs_project_prefix(&f.path).filter(|p| cs_dirs.contains(p)) {
                     by_prefix.entry(prefix).or_default().push(f);
                     continue;
@@ -325,7 +297,13 @@ fn build_draft_blocks(files: &[ObservedFile]) -> Vec<DraftBlock> {
         for (prefix, group) in by_prefix {
             let raw_name = prefix.rsplit('/').next().unwrap_or("module");
             let id = unique_slug(raw_name, &mut used_ids);
-            let paths = vec![format!("{prefix}/**/*.cs")];
+            let mut paths = vec![format!("{prefix}/**/*.cs")];
+            if group
+                .iter()
+                .any(|f| f.path.to_ascii_lowercase().ends_with(".axaml"))
+            {
+                paths.push(format!("{prefix}/**/*.axaml"));
+            }
             let facade = pick_facade(&group);
             let symbols = collect_top_symbols(&group, facade.as_deref());
             let is_entry =
@@ -479,9 +457,27 @@ fn pick_facade(group: &[&ObservedFile]) -> Option<String> {
     }
     let shortest = group
         .iter()
-        .min_by_key(|f| (f.path.len(), &f.path))
+        .min_by_key(|f| {
+            let lower = f.path.to_ascii_lowercase();
+            let fname = lower.rsplit('/').next().unwrap_or(&lower);
+            let tier = if lower.ends_with(".axaml") {
+                3u8
+            } else if lower.ends_with(".axaml.cs") {
+                1u8
+            } else if lower.ends_with(".cs") && fname.matches('.').count() > 1 {
+                2u8
+            } else {
+                0u8
+            };
+            (tier, f.path.len(), &f.path)
+        })
         .map(|f| f.path.clone());
     shortest
+}
+
+fn is_cs_or_axaml_path(path: &str) -> bool {
+    let lower = path.to_ascii_lowercase();
+    lower.ends_with(".cs") || lower.ends_with(".axaml")
 }
 
 fn collect_top_symbols(group: &[&ObservedFile], facade: Option<&str>) -> Vec<String> {

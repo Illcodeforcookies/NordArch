@@ -1,8 +1,8 @@
-use crate::scanner_cs::scan_csharp_source;
+use crate::scanner_cs::{scan_axaml_source, scan_csharp_source};
 use crate::scanner_py::scan_python_source;
 use crate::scanner_rs::scan_rust_source;
 use crate::scanner_ts::scan_ts_source;
-use crate::schema::ObservedFile;
+use crate::schema::{ModuleDecl, ObservedCsProject, ObservedFile};
 use walkdir::DirEntry;
 
 pub(super) const IGNORED_DIRS: &[&str] = &[
@@ -49,6 +49,7 @@ pub(super) fn scan_bytes_to_observed(
         "python" => scan_python_source(rel_path, source),
         "rust" => scan_rust_source(rel_path, source),
         "csharp" => scan_csharp_source(rel_path, source),
+        "axaml" => scan_axaml_source(rel_path, source),
         "typescript" | "javascript" => scan_ts_source(rel_path, source),
         _ => unreachable!(),
     };
@@ -84,7 +85,7 @@ pub(super) fn scan_bytes_to_observed(
 pub(super) struct EnabledLangs {
     py: bool,
     rs: bool,
-    cs: bool,
+    pub(super) cs: bool,
     ts: bool,
     js: bool,
 }
@@ -115,6 +116,8 @@ pub(super) fn detect_enabled_language(rel_path: &str, flags: &EnabledLangs) -> O
         Some("rust")
     } else if flags.cs && lower.ends_with(".cs") {
         Some("csharp")
+    } else if flags.cs && lower.ends_with(".axaml") {
+        Some("axaml")
     } else if flags.ts && has_any_suffix(&lower, &[".ts", ".tsx", ".mts", ".cts"]) {
         Some("typescript")
     } else if flags.js && has_any_suffix(&lower, &[".js", ".jsx", ".mjs", ".cjs"]) {
@@ -179,4 +182,65 @@ pub(super) fn count_bytes_lines(bytes: &[u8]) -> usize {
         Ok(text) => text.lines().count(),
         Err(_) => bytes.iter().filter(|&&b| b == b'\n').count(),
     }
+}
+
+pub(super) fn apply_cs_projects_to_files(
+    files: &mut [ObservedFile],
+    cs_projects: &[ObservedCsProject],
+) {
+    for file in files.iter_mut() {
+        let is_csharp = file.language.as_deref() == Some("csharp")
+            || (file.language.is_none() && file.path.to_ascii_lowercase().ends_with(".cs"));
+        if !is_csharp {
+            continue;
+        }
+        file.modules
+            .retain(|m| m.path_attr.as_deref() != Some("cs_proj"));
+        file.imports.retain(|imp| {
+            !imp.starts_with("csproj_using::")
+                && !imp.starts_with("csproj_static::")
+                && !imp.starts_with("csproj_alias::")
+        });
+
+        let best = cs_projects
+            .iter()
+            .filter(|p| p.dir == "." || file.path.starts_with(&format!("{}/", p.dir)))
+            .max_by(|a, b| {
+                let al = if a.dir == "." { 0 } else { a.dir.len() };
+                let bl = if b.dir == "." { 0 } else { b.dir.len() };
+                al.cmp(&bl).then_with(|| b.path.cmp(&a.path))
+            });
+
+        if let Some(proj) = best {
+            file.modules.push(ModuleDecl {
+                name: proj.dir.clone(),
+                is_pub: false,
+                path_attr: Some("cs_proj".to_string()),
+            });
+            for g in &proj.global_usings {
+                if !is_removed_csproj_using(g, &proj.removed_usings) {
+                    file.imports.push(g.clone());
+                }
+            }
+            file.modules.sort();
+            file.modules.dedup();
+            file.imports.sort();
+            file.imports.dedup();
+        }
+    }
+}
+
+fn is_removed_csproj_using(imp: &str, removed: &[String]) -> bool {
+    if let Some(ns) = imp
+        .strip_prefix("csproj_using::")
+        .or_else(|| imp.strip_prefix("csproj_static::"))
+    {
+        return removed.iter().any(|r| r == ns);
+    }
+    if let Some(al) = imp.strip_prefix("csproj_alias::") {
+        if let Some((alias, target)) = al.split_once('=') {
+            return removed.iter().any(|r| r == alias || r == target);
+        }
+    }
+    false
 }

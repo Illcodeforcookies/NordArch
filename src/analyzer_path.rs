@@ -30,7 +30,29 @@ pub(super) fn compute_impact(
     }
 
     let seed_files: Vec<String> = if let Some(fp) = &resolved.file_path {
-        vec![fp.clone()]
+        let mut seeds = vec![fp.clone()];
+        if let Some(target_file) = analysis.files.iter().find(|f| f.path == *fp) {
+            let partial_keys: BTreeSet<&str> = target_file
+                .modules
+                .iter()
+                .filter(|m| m.path_attr.as_deref() == Some("cs_partial"))
+                .map(|m| m.name.as_str())
+                .collect();
+            if !partial_keys.is_empty() {
+                for other in &analysis.files {
+                    if other.path != *fp
+                        && other.block_id == target_file.block_id
+                        && other.modules.iter().any(|m| {
+                            m.path_attr.as_deref() == Some("cs_partial")
+                                && partial_keys.contains(m.name.as_str())
+                        })
+                    {
+                        seeds.push(other.path.clone());
+                    }
+                }
+            }
+        }
+        seeds
     } else if let Some(bid) = &resolved.block_id {
         analysis
             .files

@@ -1,15 +1,23 @@
 use crate::schema::{normalize_rel_path, strip_utf8_bom, ModuleDecl, ScanError, ScanResult};
 use std::collections::BTreeSet;
 
+#[path = "scanner_cs_axaml.rs"]
+mod scanner_cs_axaml;
 #[path = "scanner_cs_lexer.rs"]
 mod scanner_cs_lexer;
+#[path = "scanner_cs_proj.rs"]
+mod scanner_cs_proj;
 #[path = "scanner_cs_refs.rs"]
 mod scanner_cs_refs;
 
+pub use scanner_cs_axaml::scan_axaml_source;
+pub use scanner_cs_proj::{parse_csproj_usings, CsProjInfo};
+
 use scanner_cs_lexer::{lex_csharp, CsTokKind, CsToken};
 use scanner_cs_refs::{
-    find_matching, ident_text_at, is_kw, kw_at, read_qualified_name, scan_tokens_for_refs,
-    skip_balanced_angles, TEST_ATTRS,
+    detect_extension_method_name, extract_static_member_name, find_matching, find_stmt_end,
+    ident_text_at, is_kw, kw_at, read_qualified_name, scan_tokens_for_refs, skip_balanced_angles,
+    skip_declaration_after_attrs, TEST_ATTRS,
 };
 
 pub fn scan_csharp_source(rel_path: &str, source: &str) -> Result<ScanResult, ScanError> {
@@ -21,6 +29,7 @@ pub fn scan_csharp_source(rel_path: &str, source: &str) -> Result<ScanResult, Sc
         tokens: &tokens,
         pos: 0,
         ns_stack: Vec::new(),
+        type_stack: Vec::new(),
         imports: BTreeSet::new(),
         modules: BTreeSet::new(),
         symbols: BTreeSet::new(),
@@ -56,6 +65,7 @@ struct CsParser<'a> {
     tokens: &'a [CsToken],
     pos: usize,
     ns_stack: Vec<String>,
+    type_stack: Vec<String>,
     imports: BTreeSet<String>,
     modules: BTreeSet<ModuleDecl>,
     symbols: BTreeSet<String>,
@@ -269,10 +279,16 @@ impl<'a> CsParser<'a> {
         let start = self.pos;
         let mut cursor = self.pos;
         let mut is_static = false;
+        let mut is_partial = false;
 
         while cursor < limit {
             if self.is_kw(cursor, "static") {
                 is_static = true;
+                cursor += 1;
+                continue;
+            }
+            if self.is_kw(cursor, "partial") {
+                is_partial = true;
                 cursor += 1;
                 continue;
             }
@@ -285,7 +301,6 @@ impl<'a> CsParser<'a> {
                         | "protected"
                         | "sealed"
                         | "abstract"
-                        | "partial"
                         | "readonly"
                         | "ref"
                         | "unsafe"
@@ -311,8 +326,19 @@ impl<'a> CsParser<'a> {
                 if kind == "record" && matches!(self.kw_at(self.pos), Some("class" | "struct")) {
                     self.pos += 1;
                 }
+                let mut pushed_type = false;
                 if let Some(name) = self.ident_text_at(self.pos).map(str::to_string) {
                     self.record_symbol(&name);
+                    if is_partial && kind != "enum" {
+                        let ns = self.current_ns();
+                        self.modules.insert(ModuleDecl {
+                            name: format!("{ns}::{name}"),
+                            is_pub: false,
+                            path_attr: Some("cs_partial".to_string()),
+                        });
+                    }
+                    self.type_stack.push(name);
+                    pushed_type = true;
                     self.pos += 1;
                 }
                 if matches!(self.peek(limit).map(|t| &t.kind), Some(CsTokKind::Lt)) {
@@ -338,6 +364,9 @@ impl<'a> CsParser<'a> {
                     self.pos = (body_end + 1).min(limit);
                 } else if matches!(self.peek(limit).map(|t| &t.kind), Some(CsTokKind::Semi)) {
                     self.pos += 1;
+                }
+                if pushed_type {
+                    self.type_stack.pop();
                 }
                 return true;
             }
@@ -400,20 +429,14 @@ impl<'a> CsParser<'a> {
         while p < limit {
             match self.tokens[p].kind {
                 CsTokKind::LBrace => {
-                    self.scan_tokens_for_refs(header_start, p);
-                    if is_static {
-                        self.detect_extension_method(header_start, p);
-                    }
+                    self.finish_member_header(header_start, p, is_static);
                     let body_end = self.find_matching_brace(p, limit);
                     self.scan_tokens_for_refs(p + 1, body_end);
                     self.pos = (body_end + 1).min(limit);
                     return;
                 }
                 CsTokKind::Semi => {
-                    self.scan_tokens_for_refs(header_start, p);
-                    if is_static {
-                        self.detect_extension_method(header_start, p);
-                    }
+                    self.finish_member_header(header_start, p, is_static);
                     self.pos = p + 1;
                     return;
                 }
@@ -430,75 +453,44 @@ impl<'a> CsParser<'a> {
         self.pos = limit;
     }
 
-    fn detect_extension_method(&mut self, header_start: usize, header_end: usize) {
-        for i in header_start..header_end {
-            if !matches!(self.tokens[i].kind, CsTokKind::LParen) {
-                continue;
+    fn finish_member_header(&mut self, header_start: usize, header_end: usize, is_static: bool) {
+        self.scan_tokens_for_refs(header_start, header_end);
+        if !is_static {
+            return;
+        }
+        if let Some(member) =
+            extract_static_member_name(self.tokens, header_start, header_end).map(str::to_string)
+        {
+            if !self.type_stack.is_empty() && self.type_stack.last().is_none_or(|t| t != &member) {
+                let ns = self.current_ns();
+                let type_joined = self.type_stack.join(".");
+                let full_type = if ns.is_empty() { type_joined } else { format!("{ns}.{type_joined}") };
+                self.modules.insert(ModuleDecl {
+                    name: format!("{full_type}::{member}"),
+                    is_pub: true,
+                    path_attr: Some("cs_static_member".to_string()),
+                });
             }
-            if i + 1 < header_end && self.is_kw(i + 1, "this") {
-                // Hitta metodnamnet före `<...>` och `(`
-                let mut name_idx = i.saturating_sub(1);
-                if name_idx > header_start && matches!(self.tokens[name_idx].kind, CsTokKind::Gt) {
-                    let mut depth = 1isize;
-                    while name_idx > header_start && depth > 0 {
-                        name_idx -= 1;
-                        match self.tokens[name_idx].kind {
-                            CsTokKind::Gt => depth += 1,
-                            CsTokKind::Lt => depth -= 1,
-                            _ => {}
-                        }
-                    }
-                    name_idx = name_idx.saturating_sub(1);
-                }
-                if let Some(method_name) = self.ident_text_at(name_idx).map(str::to_string) {
-                    self.record_symbol(&method_name);
-                    let ns = self.current_ns();
-                    self.modules.insert(ModuleDecl {
-                        name: format!("{ns}::{method_name}"),
-                        is_pub: true,
-                        path_attr: Some("cs_ext".to_string()),
-                    });
-                }
-            }
-            break;
+        }
+        if let Some(method_name) =
+            detect_extension_method_name(self.tokens, header_start, header_end).map(str::to_string)
+        {
+            self.record_symbol(&method_name);
+            let ns = self.current_ns();
+            self.modules.insert(ModuleDecl {
+                name: format!("{ns}::{method_name}"),
+                is_pub: true,
+                path_attr: Some("cs_ext".to_string()),
+            });
         }
     }
 
     fn skip_declaration_after_attrs(&mut self, limit: usize) {
-        while self.pos < limit {
-            match self.tokens[self.pos].kind {
-                CsTokKind::LBrace => {
-                    let end = self.find_matching_brace(self.pos, limit);
-                    self.pos = (end + 1).min(limit);
-                    return;
-                }
-                CsTokKind::Semi => {
-                    self.pos += 1;
-                    return;
-                }
-                CsTokKind::LParen => {
-                    let end = self.find_matching_paren(self.pos, limit);
-                    self.pos = (end + 1).min(limit);
-                }
-                CsTokKind::LBracket => {
-                    let end = self.find_matching_bracket(self.pos, limit);
-                    self.pos = (end + 1).min(limit);
-                }
-                _ => self.pos += 1,
-            }
-        }
+        skip_declaration_after_attrs(self.tokens, &mut self.pos, limit);
     }
 
     fn find_stmt_end(&self, limit: usize) -> usize {
-        let mut p = self.pos;
-        while p < limit {
-            match self.tokens[p].kind {
-                CsTokKind::Semi => return p + 1,
-                CsTokKind::LBrace => return self.find_matching_brace(p, limit) + 1,
-                _ => p += 1,
-            }
-        }
-        limit
+        find_stmt_end(self.tokens, self.pos, limit)
     }
 
     fn find_matching_brace(&self, open: usize, limit: usize) -> usize {

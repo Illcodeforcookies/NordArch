@@ -1,14 +1,16 @@
 use crate::analyzer::{InitDiscovery, InitDocCandidate};
+use crate::scanner_cs::parse_csproj_usings;
 use crate::schema::{
-    is_safe_rel_path, normalize_rel_path, strip_utf8_bom, ArchSpec, ObservedDoc, ObservedFile,
+    is_safe_rel_path, normalize_rel_path, strip_utf8_bom, ArchSpec, ObservedCsProject, ObservedDoc,
+    ObservedFile,
 };
 use std::collections::BTreeSet;
 use std::path::Path;
 use walkdir::WalkDir;
 
 use super::{
-    detect_language_by_ext, is_ignored_dir, is_pure_test_path, join_rel_os_path, scan_single_file,
-    write_bytes_atomic, StorageError,
+    apply_cs_projects_to_files, detect_language_by_ext, is_ignored_dir, is_pure_test_path,
+    join_rel_os_path, scan_single_file, write_bytes_atomic, StorageError,
 };
 
 const MAX_HEADINGS_PER_DOC: usize = 12;
@@ -73,6 +75,7 @@ pub fn discover_init_inputs(
     let mut root_dirs: BTreeSet<String> = BTreeSet::new();
     let mut has_root_level_src = false;
     let mut doc_paths: BTreeSet<String> = BTreeSet::new();
+    let mut cs_projects: Vec<ObservedCsProject> = Vec::new();
 
     let walker = WalkDir::new(project_root)
         .follow_links(false)
@@ -97,13 +100,27 @@ pub fn discover_init_inputs(
         if is_pure_test_path(&norm_rel) {
             continue;
         }
+        if norm_rel.to_ascii_lowercase().ends_with(".csproj") {
+            if let Ok(raw) = std::fs::read_to_string(entry.path()) {
+                let info = parse_csproj_usings(&norm_rel, &raw);
+                cs_projects.push(ObservedCsProject {
+                    path: info.path,
+                    dir: info.dir,
+                    size_bytes: 0,
+                    mtime_ns: 0,
+                    global_usings: info.global_usings,
+                    removed_usings: info.removed_usings,
+                });
+            }
+            continue;
+        }
 
         let lang = detect_language_by_ext(&norm_rel);
         let Some(lang_str) = lang else {
             continue;
         };
 
-        langs.insert(lang_str);
+        langs.insert(if lang_str == "axaml" { "csharp" } else { lang_str });
         if let Some((top, _)) = norm_rel.split_once('/') {
             root_dirs.insert(top.to_string());
         } else {
@@ -120,6 +137,10 @@ pub fn discover_init_inputs(
             0,
         )?;
         files.push(observed);
+    }
+
+    if !cs_projects.is_empty() {
+        apply_cs_projects_to_files(&mut files, &cs_projects);
     }
 
     let roots = if has_root_level_src || root_dirs.is_empty() {

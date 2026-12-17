@@ -166,6 +166,7 @@ fn atomic_layout_and_observed_writes_leave_no_tmp_files() {
             ..ObservedFile::default()
         }],
         docs: vec![],
+        cs_projects: vec![],
     };
     write_observed_cache_atomic(&obs_path, &snap).unwrap();
     assert!(obs_path.is_file());

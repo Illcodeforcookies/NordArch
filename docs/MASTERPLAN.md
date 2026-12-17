@@ -1,6 +1,6 @@
 # NordArch — Masterplan
 
-> **Status:** Fas 1 & Fas 2 klara · 3:1-städrunda klar (`0 / 3`) · **NordArch 1.0 leveransredo**  
+> **Status:** Etapp 10 klar (`1 / 3`) · Klar för **Fas 3 · Etapp 11**  
 > **Röd tråd:** Två gränssnitt mot en enda deterministisk sanning (`docs/arch.json`) — en 10-sekunders Fast Stadsplan för människan utan hårboll, och ett blixtsnabbt Agent-CLI (`< 50 ms`, 0 fasta tokens) som både bygger och vaktar ren arkitektur från minut 1.
 
 ---
@@ -73,3 +73,19 @@
    - Exakta AST-skannrar för C# och TypeScript/JavaScript (ren Rust, endast MIT/Apache-2.0/BSD/ISC-crates) + `includes`-filsplit i `docs/arch.json` för 200–500+ filer under `< 50 ms`.
 9. **Etapp 9 (Fas 2.4) — Övriga 3 One-Page-linser, Git-spöklager & `NorthImprove`-svitkoppling**
    - *Flödespartitur*, *Kantfallsmatris* och *Byggkloss-katalog* (UI + `flow`/`matrix`-CLI), Git-worktree spöklager (Före/Efter-röntgen mot `main`), extra färgteman samt löskopplad svitintegration med `NorthImprove` via `docs/arch.json`.
+
+### Fas 3 — NordCivil-skärpning, Kontraktskort & levande sidoskärm
+*(Körs i 3:1-rytm från `0 / 3` -> städrunda efter Etapp 12. Medvetet bortvalt som standard: ingen automatisk generering av tomma startkodfiler vid `+ Ny planerad kloss`, för att undvika tomma skal/skräpfiler. Inga specialkommentarer krävs i källkod.)*
+
+10. **Etapp 10 (Fas 3.1) — NordCivil-skärpning: C# `.csproj`, flerdels-`partial` & Avalonia `.axaml`**
+    - `global using` per närmaste `.csproj`-mapp inkl. `<Using Include/Remove/Static/Alias />` direkt ur `.csproj` (0 läckage mellan syskonprojekt som `NordCivil` och `NordGeo`; inga falska pilar för ärvda oanvända global usings).
+    - Skarp `partial`-hantering över 4–9 filer inkl. `<Typ>.axaml.cs` som huvudfil, 0 skencirklar mellan partial-syskon i samma klass och komplett sprängradie (`impact`) även när en delfil anges.
+    - Lättviktig, 100 % deterministisk Avalonia `.axaml`-läsare (ren Rust, 0 nya crates) för `x:Class`, `x:DataType` och egna `xmlns:`-kontroller (`using:` / `clr-namespace:`) samt `nordarch init`-stöd.
+11. **Etapp 11 (Fas 3.2) — Kontraktskort (publika signaturer & radnummer) och smartare AI-uppdrag**
+    - Publika kontrakt i Python, Rust, C# och TS/JS i `.nordarch/observed.json` (namn, slag, radnummer, publik signatur inkl. klassers publika metoder och fält/egenskaper, samt valfri första kommentar-rad om vanlig dokumentation finns).
+    - Riktat kommando `nordarch api <kloss|fil>` (`--max-tokens`, `--json`, `SV/EN`) + Kontraktsflik i Klosskortet (håller `focus` och Stadsplanen rena).
+    - Smartare *"Kopiera AI-uppdrag"* med valfria grannkloss-kontrakt + röda/gula kantfall + obligatorisk regel att AI:n alltid ska läsa filerna den faktiskt ändrar.
+12. **Etapp 12 (Fas 3.3) — Symbol-referenser, mjuka kvalitetstips, live-UI & 1-klicks `fil:rad`**
+    - Symbol-nivå referenskoll (*"Vem använder klassen/funktionen X?"*).
+    - Mjuka gula tips (aldrig falska röda fel): möjlig dubblett mellan klossar (med undantagslista i `arch.json`) samt troligen oanvänd publik symbol i `api`/Klosskort (med hänsyn till fasader, startpunkter och Avalonia `.axaml`).
+    - Automatisk live-uppdatering i UI:t (pausbar polling med lättvikts-fingeravtryck) och 1-klicks kopiera `fil:rad` / öppna i editor. *(Följs av 3:1-städrunda när räknaren når `3 / 3`.)*

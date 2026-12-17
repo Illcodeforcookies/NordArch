@@ -6,9 +6,9 @@ mod schema_validate;
 pub use schema_types::{
     is_safe_rel_path, is_valid_id, normalize_rel_path, strip_utf8_bom, ArchIncludeSpec, ArchSpec,
     BlockSpec, BlockStatus, CheckFinding, CheckReport, DocSpec, FlowSpec, FlowStep, ForbidTagRule,
-    LayoutSpec, MatrixCell, MatrixSpec, MetaSpec, ModuleDecl, ObservedDoc, ObservedFile,
-    ObservedSnapshot, ProposalPayload, ProposalSpec, ReexportRef, RulesSpec, ScanError,
-    ScanResult, SchemaError, Severity, UnmappedFileMode, ZonePos, ZoneSpec,
+    LayoutSpec, MatrixCell, MatrixSpec, MetaSpec, ModuleDecl, ObservedCsProject, ObservedDoc,
+    ObservedFile, ObservedSnapshot, ProposalPayload, ProposalSpec, ReexportRef, RulesSpec,
+    ScanError, ScanResult, SchemaError, Severity, UnmappedFileMode, ZonePos, ZoneSpec,
     OBSERVED_SCANNER_VERSION,
 };
 

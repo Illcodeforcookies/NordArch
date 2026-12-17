@@ -1,12 +1,13 @@
 use super::storage_includes::canonicalize_or_abs;
 use super::{
-    detect_enabled_language, is_pure_test_path, scan_bytes_to_observed, EnabledLangs,
-    StorageError, IGNORED_DIRS,
+    apply_cs_projects_to_files, detect_enabled_language, is_pure_test_path,
+    scan_bytes_to_observed, EnabledLangs, StorageError, IGNORED_DIRS,
 };
 use crate::analyzer::BlockMatcher;
+use crate::scanner_cs::parse_csproj_usings;
 use crate::schema::{
     is_safe_rel_path, merge_arch_includes, normalize_rel_path, ArchIncludeSpec, ArchSpec,
-    ObservedSnapshot, OBSERVED_SCANNER_VERSION,
+    ObservedCsProject, ObservedSnapshot, OBSERVED_SCANNER_VERSION,
 };
 use std::collections::BTreeSet;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -285,6 +286,7 @@ pub fn load_git_baseline(
 
     let tree_raw = run_git_bytes(project_root, &["ls-tree", "-r", "-z", "--name-only", &valid_ref])?;
     let mut targets: Vec<(String, String, Option<&'static str>)> = Vec::new();
+    let mut csproj_targets: Vec<(String, String)> = Vec::new();
     for entry in tree_raw.split(|&b| b == 0).filter(|s| !s.is_empty()) {
         let Ok(git_path) = std::str::from_utf8(entry) else {
             continue;
@@ -296,10 +298,14 @@ pub fn load_git_baseline(
         } else {
             continue;
         };
-        if !matches_any_root(&norm_rel, &spec.meta.roots)
-            || norm_rel.split('/').any(|s| IGNORED_DIRS.contains(&s))
-            || is_pure_test_path(&norm_rel)
-        {
+        if norm_rel.split('/').any(|s| IGNORED_DIRS.contains(&s)) || is_pure_test_path(&norm_rel) {
+            continue;
+        }
+        if lang_flags.cs && norm_rel.to_ascii_lowercase().ends_with(".csproj") {
+            csproj_targets.push((norm_rel, git_path.to_string()));
+            continue;
+        }
+        if !matches_any_root(&norm_rel, &spec.meta.roots) {
             continue;
         }
         let lang = detect_enabled_language(&norm_rel, &lang_flags);
@@ -307,7 +313,11 @@ pub fn load_git_baseline(
     }
     targets.sort_by(|a, b| a.0.cmp(&b.0));
 
-    let files = batch_scan_git_blobs(project_root, &valid_ref, &targets, &matcher)?;
+    let mut files = batch_scan_git_blobs(project_root, &valid_ref, &targets, &matcher)?;
+    let cs_projects = load_git_cs_projects(project_root, &valid_ref, &csproj_targets)?;
+    if !cs_projects.is_empty() {
+        apply_cs_projects_to_files(&mut files, &cs_projects);
+    }
     Ok((
         valid_ref,
         spec.clone(),
@@ -317,8 +327,30 @@ pub fn load_git_baseline(
             project: spec.meta.project,
             files,
             docs: Vec::new(),
+            cs_projects,
         },
     ))
+}
+
+fn load_git_cs_projects(
+    project_root: &Path,
+    git_ref: &str,
+    csproj_targets: &[(String, String)],
+) -> Result<Vec<ObservedCsProject>, StorageError> {
+    let mut out = Vec::with_capacity(csproj_targets.len());
+    for (norm_rel, git_path) in csproj_targets {
+        let text = git_show_text(project_root, git_ref, git_path)?;
+        let info = parse_csproj_usings(norm_rel, &text);
+        out.push(ObservedCsProject {
+            path: info.path,
+            dir: info.dir,
+            size_bytes: 0,
+            mtime_ns: 0,
+            global_usings: info.global_usings,
+            removed_usings: info.removed_usings,
+        });
+    }
+    Ok(out)
 }
 
 fn batch_scan_git_blobs(

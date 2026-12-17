@@ -53,17 +53,17 @@
       "summary": "Datamodell för arch.json, layout, observationer och deterministisk sortering (0 interna beroenden).",
       "paths": ["src/schema*.rs"],
       "facade": "src/schema.rs",
-      "symbols": ["ArchIncludeSpec", "ArchSpec", "BlockSpec", "CheckFinding", "CheckReport", "DocSpec", "LayoutSpec", "ModuleDecl", "ObservedDoc", "ObservedFile", "ObservedSnapshot", "ProposalPayload", "ProposalSpec", "ReexportRef", "RulesSpec", "ScanError", "ScanResult", "SchemaError", "ZoneSpec", "is_safe_rel_path", "is_valid_id", "merge_arch_includes", "normalize_rel_path"]
+      "symbols": ["ArchIncludeSpec", "ArchSpec", "BlockSpec", "CheckFinding", "CheckReport", "DocSpec", "LayoutSpec", "ModuleDecl", "ObservedCsProject", "ObservedDoc", "ObservedFile", "ObservedSnapshot", "ProposalPayload", "ProposalSpec", "ReexportRef", "RulesSpec", "ScanError", "ScanResult", "SchemaError", "ZoneSpec", "is_safe_rel_path", "is_valid_id", "merge_arch_includes", "normalize_rel_path"]
     },
     {
       "id": "scanner_cs",
       "zone": "analysis",
       "status": "active",
       "tags": ["pure"],
-      "summary": "Exakt C#-lexer & -AST-skanner i ren Rust (using, global using, namespace, partial, extensions, [Fact]/[Test]).",
+      "summary": "Exakt C#-lexer, -AST-, .csproj- och Avalonia .axaml-skanner i ren Rust (using, global using, namespace, partial, extensions, [Fact]/[Test]).",
       "paths": ["src/scanner_cs*.rs"],
       "facade": "src/scanner_cs.rs",
-      "symbols": ["scan_csharp_source"]
+      "symbols": ["CsProjInfo", "parse_csproj_usings", "scan_axaml_source", "scan_csharp_source"]
     },
     {
       "id": "scanner_py",
@@ -175,7 +175,7 @@
     {
       "id": "decisions",
       "path": "docs/DECISIONS.md",
-      "title": "Beslutslogg (D1–D11)",
+      "title": "Beslutslogg (D1–D12)",
       "summary": "Kronologisk logg över arkitekturvägval, licensspärr mot LGPL och prestandaoptimeringar.",
       "blocks": ["schema", "scanner_py", "scanner_rs", "analyzer"],
       "tags": ["decisions", "license"]

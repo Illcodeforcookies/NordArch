@@ -177,3 +177,92 @@ pub(super) fn scan_tokens_for_refs(
         i += 1;
     }
 }
+
+pub(super) fn skip_declaration_after_attrs(tokens: &[CsToken], pos: &mut usize, limit: usize) {
+    while *pos < limit {
+        match tokens[*pos].kind {
+            CsTokKind::LBrace => {
+                let end = find_matching(tokens, *pos, limit, &CsTokKind::LBrace, &CsTokKind::RBrace);
+                *pos = (end + 1).min(limit);
+                return;
+            }
+            CsTokKind::Semi => {
+                *pos += 1;
+                return;
+            }
+            CsTokKind::LParen => {
+                let end = find_matching(tokens, *pos, limit, &CsTokKind::LParen, &CsTokKind::RParen);
+                *pos = (end + 1).min(limit);
+            }
+            CsTokKind::LBracket => {
+                let end = find_matching(tokens, *pos, limit, &CsTokKind::LBracket, &CsTokKind::RBracket);
+                *pos = (end + 1).min(limit);
+            }
+            _ => *pos += 1,
+        }
+    }
+}
+
+pub(super) fn find_stmt_end(tokens: &[CsToken], start: usize, limit: usize) -> usize {
+    let mut p = start;
+    while p < limit {
+        match tokens[p].kind {
+            CsTokKind::Semi => return p + 1,
+            CsTokKind::LBrace => {
+                return find_matching(tokens, p, limit, &CsTokKind::LBrace, &CsTokKind::RBrace) + 1
+            }
+            _ => p += 1,
+        }
+    }
+    limit
+}
+
+pub(super) fn extract_static_member_name<'a>(
+    tokens: &'a [CsToken],
+    header_start: usize,
+    header_end: usize,
+) -> Option<&'a str> {
+    let mut last_ident: Option<&'a str> = None;
+    for i in header_start..header_end {
+        if matches!(
+            tokens[i].kind,
+            CsTokKind::LParen | CsTokKind::Lt | CsTokKind::Eq | CsTokKind::EqArrow
+        ) {
+            break;
+        }
+        if let Some(id) = ident_text_at(tokens, i) {
+            last_ident = Some(id);
+        }
+    }
+    last_ident
+}
+
+pub(super) fn detect_extension_method_name(
+    tokens: &[CsToken],
+    header_start: usize,
+    header_end: usize,
+) -> Option<&str> {
+    for i in header_start..header_end {
+        if !matches!(tokens[i].kind, CsTokKind::LParen) {
+            continue;
+        }
+        if i + 1 < header_end && is_kw(tokens, i + 1, "this") {
+            let mut name_idx = i.saturating_sub(1);
+            if name_idx > header_start && matches!(tokens[name_idx].kind, CsTokKind::Gt) {
+                let mut depth = 1isize;
+                while name_idx > header_start && depth > 0 {
+                    name_idx -= 1;
+                    match tokens[name_idx].kind {
+                        CsTokKind::Gt => depth += 1,
+                        CsTokKind::Lt => depth -= 1,
+                        _ => {}
+                    }
+                }
+                name_idx = name_idx.saturating_sub(1);
+            }
+            return ident_text_at(tokens, name_idx);
+        }
+        break;
+    }
+    None
+}

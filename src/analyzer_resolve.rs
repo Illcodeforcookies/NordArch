@@ -14,7 +14,7 @@ pub(super) fn build_file_edges(spec: &ArchSpec, files: &[ObservedFile]) -> Vec<F
         match detect_language(f) {
             Some("python") => has_py = true,
             Some("rust") => has_rs = true,
-            Some("csharp") => has_cs = true,
+            Some("csharp") | Some("axaml") => has_cs = true,
             Some("typescript") | Some("javascript") => has_ts = true,
             _ => {}
         }
@@ -38,7 +38,7 @@ pub(super) fn build_file_edges(spec: &ArchSpec, files: &[ObservedFile]) -> Vec<F
                     collect_rust_edges(file, &file_map, idx, &mut edges);
                 }
             }
-            Some("csharp") => {
+            Some("csharp") | Some("axaml") => {
                 if let Some(idx) = &cs_index {
                     collect_cs_edges(file, idx, &mut edges);
                 }
@@ -81,6 +81,8 @@ fn detect_language(file: &ObservedFile) -> Option<&str> {
         Some("rust")
     } else if file.path.to_ascii_lowercase().ends_with(".cs") {
         Some("csharp")
+    } else if file.path.to_ascii_lowercase().ends_with(".axaml") {
+        Some("axaml")
     } else if has_ts_or_js_ext(&file.path) {
         Some("typescript")
     } else {
