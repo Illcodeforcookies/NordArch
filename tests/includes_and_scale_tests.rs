@@ -6,6 +6,7 @@ use nordarch::schema::{merge_arch_includes, ArchIncludeSpec, ArchSpec, Severity}
 use nordarch::storage::{
     load_arch_spec_in_root, load_or_scan_project, mutate_arch_atomic_in_root,
 };
+use std::path::Path;
 use std::process::Command;
 
 fn nordarch_bin() -> &'static str {
@@ -245,11 +246,15 @@ fn init_supports_csharp_and_typescript_projects() {
     assert!(chk_ts.status.success(), "stdout: {}", String::from_utf8_lossy(&chk_ts.stdout));
 }
 
-#[test]
-fn synthetic_400_file_mixed_cs_ts_with_5_includes_passes_and_catches_traps() {
-    let dir = TempDirGuard::new("scale_400");
-    let root = dir.path();
+fn is_scale_400_fixture_ready(root: &Path) -> bool {
+    std::fs::read_to_string(root.join("fixture_ready.txt"))
+        .ok()
+        .as_deref()
+        == Some("v1:400\n")
+        && root.join("docs/arch.json").is_file()
+}
 
+fn write_scale_400_fixture_files(root: &Path) {
     write_utf8(
         &root.join("docs/arch.json"),
         r#"{
@@ -359,10 +364,37 @@ fn synthetic_400_file_mixed_cs_ts_with_5_includes_passes_and_catches_traps() {
         }
     }
     assert_eq!(cs_count + ts_count, 400);
+    write_utf8(&root.join("fixture_ready.txt"), "v1:400\n");
+}
 
-    let spec = load_arch_spec_in_root(root, &root.join("docs/arch.json")).unwrap();
-    let cache_path = root.join(".nordarch/observed.json");
-    let snap = load_or_scan_project(root, &spec, Some(&cache_path)).unwrap();
+fn ensure_scale_400_fixture(root: &std::path::Path) {
+    if is_scale_400_fixture_ready(root) {
+        return;
+    }
+    let parent = root.parent().expect("fixture_root måste ha förälder");
+    std::fs::create_dir_all(parent).unwrap();
+    let tmp_root = parent.join(format!("scale_400_v1_tmp_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp_root);
+    write_scale_400_fixture_files(&tmp_root);
+
+    if let Err(err) = std::fs::rename(&tmp_root, root) {
+        let _ = std::fs::remove_dir_all(&tmp_root);
+        if !is_scale_400_fixture_ready(root) {
+            panic!("Kunde inte flytta fixture till {}: {err}", root.display());
+        }
+    }
+}
+
+#[test]
+fn synthetic_400_file_mixed_cs_ts_with_5_includes_passes_and_catches_traps() {
+    let fixture_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("target/test_fixtures/scale_400_v1");
+    ensure_scale_400_fixture(&fixture_root);
+
+    let spec = load_arch_spec_in_root(&fixture_root, &fixture_root.join("docs/arch.json")).unwrap();
+    let cache_dir = TempDirGuard::new("scale_400_cache");
+    let cache_path = cache_dir.path().join("observed.json");
+    let snap = load_or_scan_project(&fixture_root, &spec, Some(&cache_path)).unwrap();
     assert_eq!(snap.files.len(), 400);
 
     let analysis = evaluate_architecture_with_docs(&spec, &snap.files, &snap.docs, true).unwrap();
