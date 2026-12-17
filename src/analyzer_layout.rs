@@ -61,6 +61,12 @@ pub fn compute_ui_model(
     let port_codes = assign_port_codes(&spec.blocks, &bus_ids);
 
     let files_by_block = group_files_by_block(&analysis.files);
+    let rejected_set: BTreeSet<&str> = spec
+        .rules
+        .rejected_paths
+        .iter()
+        .map(String::as_str)
+        .collect();
     let unmapped_files: Vec<UiUnmappedFile> = analysis
         .files
         .iter()
@@ -68,6 +74,7 @@ pub fn compute_ui_model(
         .map(|f| UiUnmappedFile {
             path: f.path.clone(),
             lines: f.lines,
+            rejected: rejected_set.contains(f.path.as_str()),
         })
         .collect();
 
@@ -228,6 +235,8 @@ pub fn compute_ui_model(
         block_edges,
         zone_edges,
         unmapped_files,
+        matrices: spec.matrices.clone(),
+        proposals: Vec::new(),
         docs,
         findings: analysis.report.findings.clone(),
     }

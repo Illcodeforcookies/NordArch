@@ -316,6 +316,7 @@ fn split_rust_crate_blocks_with_pub_use_in_lib_rs_produce_zero_false_cycles() {
             allow_cycles: false,
             unmapped_file_mode: UnmappedFileMode::WarnQuarantine,
             forbid_tag_deps: vec![],
+            rejected_paths: vec![],
         },
         zones: vec![ZoneSpec {
             id: "world".to_string(),

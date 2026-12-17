@@ -16,14 +16,84 @@ function statusLabel(health, status, lang) {
   return t(lang, "status.green");
 }
 
+function renderQuickActions(model, lang, blockId) {
+  const ro = Boolean(model.read_only);
+  const disabledAttr = ro ? ` disabled title="${esc(t(lang, "action.readonly_hint"))}"` : "";
+  const driftCount = (model.unmapped_files || []).length + (model.proposals || []).length;
+  return `<div class="section-block quick-actions">
+    <h3 class="section-title">${esc(t(lang, "actions.title"))}</h3>
+    <div class="action-btn-list">
+      <button id="btn-action-new-block" type="button" class="action-btn" data-block="${esc(blockId || "")}"${disabledAttr}>${esc(t(lang, "actions.new_block"))}</button>
+      <button id="btn-action-new-matrix" type="button" class="action-btn" data-block="${esc(blockId || "")}"${disabledAttr}>${esc(t(lang, "actions.new_matrix"))}</button>
+      <button id="btn-action-drift" type="button" class="action-btn" ${disabledAttr}>${esc(t(lang, "actions.drift", { n: driftCount }))}</button>
+    </div>
+  </div>`;
+}
+
+function bindQuickActions(panelEl, model, handlers) {
+  const blockObj = (model.blocks || []).find((b) => b.id === panelEl.querySelector("#btn-action-new-block")?.getAttribute("data-block"));
+  panelEl.querySelector("#btn-action-new-block")?.addEventListener("click", () => {
+    handlers.onOpenNewBlock(blockObj?.zone || "");
+  });
+  panelEl.querySelector("#btn-action-new-matrix")?.addEventListener("click", () => {
+    handlers.onOpenNewMatrix(blockObj?.id || "");
+  });
+  panelEl.querySelector("#btn-action-drift")?.addEventListener("click", () => {
+    handlers.onOpenDrift();
+  });
+}
+
+function proposalSummaryText(prop) {
+  const p = prop.payload || {};
+  if (p.kind === "block_add" && p.block) return `block_add: ${p.block.id} (${p.block.zone})`;
+  if (p.kind === "drift_map") return `drift_map: ${p.path} -> ${p.block}`;
+  if (p.kind === "matrix_set") return `matrix_set: ${p.matrix}[${p.cell}] (${p.owner})`;
+  return p.kind || "";
+}
+
 function renderDriftPanel(panelEl, model, lang, handlers) {
+  const ro = Boolean(model.read_only);
+  const disabledAttr = ro ? ` disabled title="${esc(t(lang, "action.readonly_hint"))}"` : "";
+  const proposals = model.proposals || [];
   const unmapped = model.unmapped_files || [];
+  const blocks = model.blocks || [];
+  const blockOptions = blocks.length
+    ? blocks.map((b) => `<option value="${esc(b.id)}">${esc(b.id)} (${esc(b.zone)})</option>`).join("")
+    : `<option value="">${esc(t(lang, "drift.no_blocks"))}</option>`;
+
+  const propHtml = proposals.length
+    ? proposals
+        .map(
+          (p) => `<div class="drift-card">
+            <div class="panel-title-row">
+              <strong>${esc(p.id)}</strong>
+              ${p.author ? `<span class="tag">${esc(p.author)}</span>` : ""}
+            </div>
+            <div class="file-row"><span class="file-path">${esc(proposalSummaryText(p))}</span></div>
+            ${p.reason ? `<p class="panel-summary">${esc(p.reason)}</p>` : ""}
+            <div class="drift-controls">
+              <button type="button" class="btn-approve-prop" data-prop-id="${esc(p.id)}"${disabledAttr}>${esc(t(lang, "drift.approve"))}</button>
+              <button type="button" class="btn-reject-prop" data-prop-id="${esc(p.id)}"${disabledAttr}>${esc(t(lang, "drift.reject"))}</button>
+            </div>
+          </div>`
+        )
+        .join("")
+    : `<p class="panel-summary">${esc(t(lang, "drift.proposals.empty"))}</p>`;
+
   const rows = unmapped.length
     ? unmapped
         .map(
-          (f) => `<div class="file-row">
-            <span class="file-path" title="${esc(f.path)}">${esc(f.path)}</span>
-            <span class="file-lines">${t(lang, "docs.lines", { n: f.lines })}</span>
+          (f, idx) => `<div class="drift-card${f.rejected ? " is-rejected" : ""}">
+            <div class="file-row">
+              <span class="file-path" title="${esc(f.path)}">${esc(f.path)}</span>
+              <span class="file-lines">${t(lang, "docs.lines", { n: f.lines })}</span>
+            </div>
+            ${f.rejected ? `<span class="badge badge-health red">${esc(t(lang, "drift.rejected_badge"))}</span>` : ""}
+            <div class="drift-controls">
+              <select class="drift-block-select" data-file-idx="${idx}"${ro || !blocks.length ? " disabled" : ""}>${blockOptions}</select>
+              <button type="button" class="btn-approve-file" data-file-path="${esc(f.path)}" data-file-idx="${idx}"${ro || !blocks.length ? " disabled" : ""}>${esc(t(lang, "drift.approve"))}</button>
+              <button type="button" class="btn-reject-file" data-file-path="${esc(f.path)}"${disabledAttr}>${esc(t(lang, "drift.reject"))}</button>
+            </div>
           </div>`
         )
         .join("")
@@ -33,14 +103,37 @@ function renderDriftPanel(panelEl, model, lang, handlers) {
     <div class="panel-header">
       <div class="panel-kicker">${esc(t(lang, "drift.kicker"))}</div>
       <div class="panel-title-row">
-        <h2 class="panel-title">${esc(t(lang, "drift.title", { n: unmapped.length }))}</h2>
+        <h2 class="panel-title">${esc(t(lang, "drift.title", { n: proposals.length + unmapped.length }))}</h2>
         <button id="btn-close-drift" type="button">${esc(t(lang, "panel.back"))}</button>
       </div>
       <p class="panel-summary">${t(lang, "drift.desc")}</p>
     </div>
-    <div class="section-block">${rows}</div>
+    <div class="section-block">
+      <h3 class="section-title">${esc(t(lang, "drift.proposals", { n: proposals.length }))}</h3>
+      ${propHtml}
+    </div>
+    <div class="section-block">
+      <h3 class="section-title">${esc(t(lang, "drift.unmapped", { n: unmapped.length }))}</h3>
+      ${rows}
+    </div>
   `;
   panelEl.querySelector("#btn-close-drift")?.addEventListener("click", () => handlers.onCloseDrift());
+  panelEl.querySelectorAll(".btn-approve-prop").forEach((btn) => {
+    btn.addEventListener("click", () => handlers.onApproveProposal(btn.getAttribute("data-prop-id")));
+  });
+  panelEl.querySelectorAll(".btn-reject-prop").forEach((btn) => {
+    btn.addEventListener("click", () => handlers.onRejectProposal(btn.getAttribute("data-prop-id")));
+  });
+  panelEl.querySelectorAll(".btn-approve-file").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const idx = btn.getAttribute("data-file-idx");
+      const sel = panelEl.querySelector(`.drift-block-select[data-file-idx="${idx}"]`);
+      if (sel && sel.value) handlers.onApproveDriftFile(btn.getAttribute("data-file-path"), sel.value);
+    });
+  });
+  panelEl.querySelectorAll(".btn-reject-file").forEach((btn) => {
+    btn.addEventListener("click", () => handlers.onRejectDriftFile(btn.getAttribute("data-file-path")));
+  });
 }
 
 function renderDocsPanel(panelEl, model, selectedDocId, lang, handlers) {
@@ -154,11 +247,13 @@ function renderOverviewPanel(panelEl, model, lang, handlers) {
       <div class="chip-list">${busHtml}</div>
     </div>
     ${docsHtml}
+    ${renderQuickActions(model, lang, "")}
     <div class="section-block">
       <h3 class="section-title">${esc(t(lang, "overview.findings", { n: (model.findings || []).length }))}</h3>
       ${problemHtml}
     </div>
   `;
+  bindQuickActions(panelEl, model, handlers);
   panelEl.querySelectorAll("[data-jump]").forEach((btn) => {
     btn.addEventListener("click", () => handlers.onSelectBlock(btn.getAttribute("data-jump")));
   });
@@ -271,6 +366,7 @@ function renderBlockPanel(panelEl, model, selectedIds, customIntent, lang, handl
     ${flowsHtml ? `<div class="section-block"><h3 class="section-title">${esc(t(lang, "block.flows", { n: primary.flows.length }))}</h3><div class="tag-row">${flowsHtml}</div></div>` : ""}
     ${matrixHtml ? `<div class="section-block"><h3 class="section-title">${esc(t(lang, "block.matrix", { n: primary.matrix_checks.length }))}</h3>${matrixHtml}</div>` : ""}
     ${symbolsHtml ? `<div class="section-block"><h3 class="section-title">${esc(t(lang, "block.symbols", { n: primary.symbols.length }))}</h3><div class="tag-row">${symbolsHtml}</div></div>` : ""}
+    ${renderQuickActions(model, lang, primary.id)}
     <div class="mission-box">
       <div class="panel-title-row">
         <h3 class="section-title">${esc(t(lang, "mission.title", { n: tokens }))}</h3>
@@ -282,6 +378,7 @@ function renderBlockPanel(panelEl, model, selectedIds, customIntent, lang, handl
     </div>
   `;
 
+  bindQuickActions(panelEl, model, handlers);
   panelEl.querySelectorAll("[data-jump]").forEach((btn) => {
     btn.addEventListener("click", () => handlers.onSelectBlock(btn.getAttribute("data-jump")));
   });

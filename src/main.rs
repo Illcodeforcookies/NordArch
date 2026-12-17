@@ -14,6 +14,8 @@ use std::env;
 use std::path::{Path, PathBuf};
 use std::process;
 
+mod main_write;
+
 #[derive(Debug)]
 struct CliFlags {
     root: Option<PathBuf>,
@@ -71,6 +73,10 @@ fn print_help(lang: OutputLang) {
                 "  nordarch focus <block|file>         Block/file details (--depth N)\n",
                 "  nordarch impact <block|file>        Downstream blast radius (--depth N)\n",
                 "  nordarch path <A> <B>               Test if A may import B (ALLOW/DENY)\n",
+                "  nordarch block add|update ...       Add or update block atomically in arch.json\n",
+                "  nordarch drift approve|reject ...   Map/reject unmapped files or proposals\n",
+                "  nordarch matrix set ...             Set or append edge-case matrix cell\n",
+                "  nordarch proposal add ...           Save AI proposal under .nordarch/proposals/\n",
                 "  nordarch ui [--port N] [--no-open]  Start local web server and City Plan UI\n",
                 "\n",
                 "Flags:\n",
@@ -107,6 +113,10 @@ fn print_help(lang: OutputLang) {
             "  nordarch focus <kloss|fil>         Detaljkort för kloss/fil (--depth N)\n",
             "  nordarch impact <kloss|fil>        Sprängradie nedströms (--depth N)\n",
             "  nordarch path <A> <B>              Pröva om A får importera B (ALLOW/DENY)\n",
+            "  nordarch block add|update ...      Skapa eller uppdatera kloss atomiskt i arch.json\n",
+            "  nordarch drift approve|reject ...  Godkänn/avslå driftfil eller förslag\n",
+            "  nordarch matrix set ...            Sätt eller lägg till kantfallscell i matris\n",
+            "  nordarch proposal add ...          Spara AI-förslag under .nordarch/proposals/\n",
             "  nordarch ui [--port N] [--no-open] Starta lokal webbserver och Fast Stadsplan-UI\n",
             "\n",
             "Flaggor:\n",
@@ -148,6 +158,21 @@ fn main() {
             .and_then(|w| OutputLang::from_flag(&w[1]).ok())
             .unwrap_or(OutputLang::Sv);
         print_help(help_lang);
+        return;
+    }
+
+    if matches!(args[0].as_str(), "block" | "drift" | "matrix" | "proposal") {
+        match main_write::run_write_command(&args) {
+            Ok(code) => {
+                if code != 0 {
+                    process::exit(code);
+                }
+            }
+            Err(msg) => {
+                eprintln!("Fel: {msg}");
+                process::exit(2);
+            }
+        }
         return;
     }
 
@@ -338,6 +363,7 @@ fn run_cli(args: &[String]) -> Result<i32, String> {
         } else {
             (Some(default_layout.clone()), Some(default_layout))
         };
+        let proposals_dir = Some(project_root.join(".nordarch").join("proposals"));
         serve_ui(
             UiServerConfig {
                 project_root,
@@ -345,6 +371,8 @@ fn run_cli(args: &[String]) -> Result<i32, String> {
                 cache_path,
                 layout_read_path,
                 layout_write_path,
+                proposals_dir,
+                arch_write_enabled: flags.root.is_none(),
                 port: flags.port.unwrap_or(0),
             },
             !flags.no_open,

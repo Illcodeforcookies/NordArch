@@ -4,11 +4,11 @@ mod schema_types;
 mod schema_validate;
 
 pub use schema_types::{
-    is_safe_rel_path, normalize_rel_path, strip_utf8_bom, ArchSpec, BlockSpec, BlockStatus,
-    CheckFinding, CheckReport, DocSpec, FlowSpec, FlowStep, ForbidTagRule, LayoutSpec, MatrixCell,
-    MatrixSpec, MetaSpec, ModuleDecl, ObservedDoc, ObservedFile, ObservedSnapshot, ReexportRef,
-    RulesSpec, ScanError, ScanResult, SchemaError, Severity, UnmappedFileMode, ZonePos, ZoneSpec,
-    OBSERVED_SCANNER_VERSION,
+    is_safe_rel_path, is_valid_id, normalize_rel_path, strip_utf8_bom, ArchSpec, BlockSpec,
+    BlockStatus, CheckFinding, CheckReport, DocSpec, FlowSpec, FlowStep, ForbidTagRule, LayoutSpec,
+    MatrixCell, MatrixSpec, MetaSpec, ModuleDecl, ObservedDoc, ObservedFile, ObservedSnapshot,
+    ProposalPayload, ProposalSpec, ReexportRef, RulesSpec, ScanError, ScanResult, SchemaError,
+    Severity, UnmappedFileMode, ZonePos, ZoneSpec, OBSERVED_SCANNER_VERSION,
 };
 
 impl ArchSpec {
@@ -56,6 +56,7 @@ impl ArchSpec {
         schema_validate::validate_flows(&self.flows, &block_ids)?;
         schema_validate::validate_matrices(&self.matrices, &block_ids)?;
         schema_validate::validate_docs(&self.docs, &block_ids)?;
+        schema_validate::validate_rejected_paths(&self.rules.rejected_paths)?;
         Ok(())
     }
 
@@ -95,6 +96,14 @@ impl ArchSpec {
             .collect();
         forbid_tag_deps.sort();
         forbid_tag_deps.dedup();
+
+        let mut rejected_paths: Vec<String> = self
+            .rules
+            .rejected_paths
+            .iter()
+            .map(|p| normalize_rel_path(p))
+            .collect();
+        sort_dedup(&mut rejected_paths);
 
         let mut zones: Vec<ZoneSpec> = self
             .zones
@@ -181,6 +190,7 @@ impl ArchSpec {
                 allow_cycles: self.rules.allow_cycles,
                 unmapped_file_mode: self.rules.unmapped_file_mode,
                 forbid_tag_deps,
+                rejected_paths,
             },
             zones,
             blocks,
@@ -205,6 +215,28 @@ impl ArchSpec {
             .iter()
             .map(|l| l.trim().to_string())
             .collect()
+    }
+}
+
+impl ProposalSpec {
+    pub fn from_json_str(raw: &str) -> Result<Self, SchemaError> {
+        let clean = strip_utf8_bom(raw);
+        let spec: ProposalSpec = serde_json::from_str(clean)
+            .map_err(|e| SchemaError::new(format!("Ogiltig förslags-JSON: {e}")))?;
+        spec.validate()?;
+        Ok(spec)
+    }
+
+    pub fn validate(&self) -> Result<(), SchemaError> {
+        schema_validate::validate_proposal(self)
+    }
+
+    pub fn to_canonical_json(&self) -> Result<String, SchemaError> {
+        self.validate()?;
+        let mut json = serde_json::to_string_pretty(self)
+            .map_err(|e| SchemaError::new(format!("Kunde inte serialisera förslag: {e}")))?;
+        json.push('\n');
+        Ok(json)
     }
 }
 

@@ -350,7 +350,15 @@ export function createMapCanvas(canvas, handlers) {
         state.zoomLevel = model.default_zoom === "system" ? "system" : "city";
         fitToRect(computeModelBounds(), 44, true);
       } else {
-        requestDraw();
+        const bounds = computeModelBounds();
+        const rect = canvas.getBoundingClientRect();
+        const p1 = worldToLocal(bounds.x, bounds.y);
+        const p2 = worldToLocal(bounds.x + bounds.w, bounds.y + bounds.h);
+        if (rect.width > 0 && rect.height > 0 && (p1.x < 8 || p1.y < 8 || p2.x > rect.width - 8 || p2.y > rect.height - 8)) {
+          fitToRect(bounds, 44, true);
+        } else {
+          requestDraw();
+        }
       }
     },
     setViewOptions({ zoomLevel, onlyProblems, hideDetours, theme, lang, selectedBlockIds, selectedZoneId, spotlightPrimary }) {

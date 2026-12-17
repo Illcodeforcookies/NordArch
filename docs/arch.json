@@ -53,7 +53,7 @@
       "summary": "Datamodell för arch.json, layout, observationer och deterministisk sortering (0 interna beroenden).",
       "paths": ["src/schema*.rs"],
       "facade": "src/schema.rs",
-      "symbols": ["ArchSpec", "BlockSpec", "CheckFinding", "CheckReport", "DocSpec", "LayoutSpec", "ModuleDecl", "ObservedDoc", "ObservedFile", "ObservedSnapshot", "ReexportRef", "RulesSpec", "ScanError", "ScanResult", "SchemaError", "ZoneSpec", "is_safe_rel_path", "normalize_rel_path"]
+      "symbols": ["ArchSpec", "BlockSpec", "CheckFinding", "CheckReport", "DocSpec", "LayoutSpec", "ModuleDecl", "ObservedDoc", "ObservedFile", "ObservedSnapshot", "ProposalPayload", "ProposalSpec", "ReexportRef", "RulesSpec", "ScanError", "ScanResult", "SchemaError", "ZoneSpec", "is_safe_rel_path", "is_valid_id", "normalize_rel_path"]
     },
     {
       "id": "scanner_py",
@@ -80,20 +80,20 @@
       "zone": "analysis",
       "status": "active",
       "tags": ["pure"],
-      "summary": "Filgraf, DFS-cirkelkontroll, zon-/tagg-/fasadregler, transitiv reduktion, impact och klosslayout.",
+      "summary": "Filgraf, DFS-cirkelkontroll, zon-/tagg-/fasadregler, transitiv reduktion, impact, patch-motor och klosslayout.",
       "paths": ["src/analyzer*.rs"],
       "facade": "src/analyzer.rs",
-      "symbols": ["BlockMatcher", "check_path", "compute_focus", "compute_impact", "compute_overview", "compute_ui_model", "evaluate_architecture", "evaluate_architecture_with_docs", "find_matches", "generate_initial_arch", "transitive_reduction"]
+      "symbols": ["BlockAddInput", "BlockMatcher", "BlockUpdateInput", "MatrixSetInput", "PatchResult", "apply_block_add", "apply_block_update", "apply_drift_approve_file", "apply_drift_reject_file", "apply_matrix_set", "apply_proposal", "check_path", "compute_focus", "compute_impact", "compute_overview", "compute_ui_model", "evaluate_architecture", "evaluate_architecture_with_docs", "find_matches", "generate_initial_arch", "transitive_reduction"]
     },
     {
       "id": "storage",
       "zone": "adapters",
       "status": "active",
       "tags": ["io"],
-      "summary": "Skrivskyddad projektläsning (--root/--arch), .nordarch/observed.json-cache och atomisk filskrivning.",
+      "summary": "Skrivskyddad projektläsning (--root/--arch), .nordarch-cache, förslag och atomisk fillås-skrivning.",
       "paths": ["src/storage*.rs"],
       "facade": "src/storage.rs",
-      "symbols": ["StorageError", "collect_project_files", "discover_init_inputs", "load_arch_spec", "load_layout_spec", "load_or_scan_project", "observe_spec_docs", "write_arch_atomic", "write_layout_atomic", "write_observed_cache_atomic"]
+      "symbols": ["StorageError", "collect_project_files", "delete_proposal", "discover_init_inputs", "load_arch_spec", "load_layout_spec", "load_or_scan_project", "load_proposal", "load_proposals", "mutate_arch_atomic", "observe_spec_docs", "write_arch_atomic", "write_layout_atomic", "write_observed_cache_atomic", "write_proposal_atomic"]
     },
     {
       "id": "agent_format",
@@ -103,14 +103,14 @@
       "summary": "Kompakt radtextformatering för Agent-CLI med hårt --max-tokens-tak och --json-stöd.",
       "paths": ["src/agent_format*.rs"],
       "facade": "src/agent_format.rs",
-      "symbols": ["FormatOptions", "OutputLang", "estimate_tokens", "format_check", "format_find", "format_focus", "format_impact", "format_init", "format_overview", "format_path"]
+      "symbols": ["FormatOptions", "OutputLang", "estimate_tokens", "format_check", "format_find", "format_focus", "format_impact", "format_init", "format_overview", "format_patch_result", "format_path", "format_proposal_written"]
     },
     {
       "id": "local_server",
       "zone": "adapters",
       "status": "active",
       "tags": ["io", "http"],
-      "summary": "Lokal HTTP+JSON-server (127.0.0.1 via tiny_http) som serverar inbäddat UI och layoutsparning.",
+      "summary": "Lokal HTTP+JSON-server (127.0.0.1 via tiny_http) som serverar inbäddat UI, layout- och arch-API.",
       "paths": ["src/local_server*.rs"],
       "facade": "src/local_server.rs",
       "symbols": ["UiServerConfig", "serve_ui", "start_ui_server"]
@@ -120,8 +120,8 @@
       "zone": "interface",
       "status": "active",
       "tags": ["io", "shell"],
-      "summary": "Tunt CLI-skal (0 affärslogik) för nordarch init/check/overview/find/focus/impact/path/ui med --lang sv|en.",
-      "paths": ["src/lib.rs", "src/main.rs"],
+      "summary": "Tunt CLI-skal (0 affärslogik) för nordarch init/check/overview/find/focus/impact/path/ui samt block/drift/matrix/proposal-skrivning.",
+      "paths": ["src/lib.rs", "src/main*.rs"],
       "facade": "src/main.rs",
       "symbols": ["main"]
     },
@@ -130,7 +130,7 @@
       "zone": "interface",
       "status": "active",
       "tags": ["ui"],
-      "summary": "Byggfri HTML5 Canvas + CSS + ES-moduler (Nivå 1–3 zoom, Ctrl+K, Dokumentvy, SV/EN, Kopiera AI-uppdrag).",
+      "summary": "Byggfri HTML5 Canvas + CSS + ES-moduler (Nivå 1–3 zoom, Ctrl+K, Dokumentvy, SV/EN, snabbåtgärder, AI-uppdrag).",
       "paths": ["ui/**"],
       "facade": "ui/index.html"
     }
@@ -155,7 +155,7 @@
     {
       "id": "decisions",
       "path": "docs/DECISIONS.md",
-      "title": "Beslutslogg (D1–D7)",
+      "title": "Beslutslogg (D1–D9)",
       "summary": "Kronologisk logg över arkitekturvägval, licensspärr mot LGPL och prestandaoptimeringar.",
       "blocks": ["schema", "scanner_py", "scanner_rs", "analyzer"],
       "tags": ["decisions", "license"]

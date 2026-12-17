@@ -68,6 +68,8 @@ pub struct RulesSpec {
     pub unmapped_file_mode: UnmappedFileMode,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub forbid_tag_deps: Vec<ForbidTagRule>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rejected_paths: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -106,6 +108,7 @@ pub struct BlockSpec {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tags: Vec<String>,
     pub summary: String,
+    #[serde(default)]
     pub paths: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub facade: Option<String>,
@@ -156,6 +159,43 @@ pub struct MatrixCell {
     pub owner: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub test: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ProposalSpec {
+    pub schema_version: u32,
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author: Option<String>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub reason: String,
+    pub payload: ProposalPayload,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum ProposalPayload {
+    BlockAdd {
+        block: BlockSpec,
+    },
+    DriftMap {
+        path: String,
+        block: String,
+    },
+    MatrixSet {
+        matrix: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        name: Option<String>,
+        cell: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        row: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        col: Option<String>,
+        expect: String,
+        owner: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        test: Option<String>,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -357,4 +397,13 @@ pub fn is_safe_rel_path(raw: &str) -> bool {
         && !trimmed.starts_with('\\')
         && !trimmed.split(['/', '\\']).any(|seg| seg == "..")
         && trimmed.as_bytes().get(1) != Some(&b':')
+}
+
+pub fn is_valid_id(raw: &str) -> bool {
+    let trimmed = raw.trim();
+    !trimmed.is_empty()
+        && trimmed.len() <= 80
+        && trimmed
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }

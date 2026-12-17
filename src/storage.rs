@@ -7,8 +7,13 @@ use crate::schema::{
 };
 #[path = "storage_docs.rs"]
 mod storage_docs;
+#[path = "storage_write.rs"]
+mod storage_write;
 
 pub use storage_docs::{discover_init_inputs, observe_spec_docs, write_arch_atomic};
+pub use storage_write::{
+    delete_proposal, load_proposal, load_proposals, mutate_arch_atomic, write_proposal_atomic,
+};
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::fmt;

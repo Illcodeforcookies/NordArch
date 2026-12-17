@@ -15,6 +15,8 @@ mod analyzer_init;
 mod analyzer_layout;
 #[path = "analyzer_layout_edges.rs"]
 mod analyzer_layout_edges;
+#[path = "analyzer_patch.rs"]
+mod analyzer_patch;
 #[path = "analyzer_path.rs"]
 mod analyzer_path;
 #[path = "analyzer_query.rs"]
@@ -32,6 +34,10 @@ mod analyzer_types;
 
 pub use analyzer_init::generate_initial_arch;
 pub use analyzer_layout::compute_ui_model;
+pub use analyzer_patch::{
+    apply_block_add, apply_block_update, apply_drift_approve_file, apply_drift_reject_file,
+    apply_matrix_set, apply_proposal, BlockAddInput, BlockUpdateInput, MatrixSetInput, PatchResult,
+};
 pub use analyzer_types::{
     AnalyzerError, ArchitectureAnalysis, BlockEdge, DocFindMatch, EdgeKind, FileEdge, FindMatch,
     FindReport, FocusDoc, FocusFile, FocusReport, ImpactEntry, ImpactReport, InitDiscovery,
@@ -331,6 +337,12 @@ fn check_files(
     findings: &mut BTreeSet<CheckFinding>,
 ) {
     let max_lines = spec.rules.max_file_lines;
+    let rejected_set: BTreeSet<&str> = spec
+        .rules
+        .rejected_paths
+        .iter()
+        .map(String::as_str)
+        .collect();
     for f in files {
         if let Some(err) = &f.parse_error {
             findings.insert(CheckFinding {
@@ -361,6 +373,19 @@ fn check_files(
         }
 
         if f.block_id.is_none() {
+            if rejected_set.contains(f.path.as_str()) {
+                findings.insert(CheckFinding {
+                    severity: Severity::Red,
+                    rule: "rejected_drift".to_string(),
+                    message: format!(
+                        "Avslagen drift-fil finns kvar på disk: {} (ta bort filen eller godkänn till en kloss)",
+                        f.path
+                    ),
+                    path: Some(f.path.clone()),
+                    block_id: None,
+                });
+                continue;
+            }
             match spec.rules.unmapped_file_mode {
                 UnmappedFileMode::Ignore => {}
                 UnmappedFileMode::Error => {

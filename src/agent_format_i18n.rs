@@ -237,6 +237,9 @@ pub(super) fn localize_finding_message(rule: &str, msg: &str, lang: OutputLang) 
         "missing_doc" => msg
             .replacen("Dokument ", "Document ", 1)
             .replace(" saknas på disk: ", " missing on disk: "),
+        "rejected_drift" => msg
+            .replacen("Avslagen drift-fil finns kvar på disk: ", "Rejected drift file still on disk: ", 1)
+            .replace("(ta bort filen eller godkänn till en kloss)", "(delete file or approve to a block)"),
         "parse_error" => msg.replacen("Kunde inte parsa AST:", "Failed to parse AST:", 1),
         _ => msg.to_string(),
     }

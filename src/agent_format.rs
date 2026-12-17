@@ -1,7 +1,10 @@
 #[path = "agent_format_i18n.rs"]
 mod agent_format_i18n;
+#[path = "agent_format_write.rs"]
+mod agent_format_write;
 
 pub use agent_format_i18n::OutputLang;
+pub use agent_format_write::{format_patch_result, format_proposal_written};
 
 use crate::analyzer::{
     FindReport, FocusFile, FocusReport, ImpactReport, OverviewReport, PathDecision,

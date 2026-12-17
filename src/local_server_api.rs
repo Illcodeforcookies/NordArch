@@ -1,0 +1,191 @@
+use crate::analyzer::{
+    apply_block_add, apply_block_update, apply_drift_approve_file, apply_drift_reject_file,
+    apply_matrix_set, apply_proposal, BlockAddInput, BlockUpdateInput, MatrixSetInput, PatchResult,
+};
+use crate::storage::{delete_proposal, load_proposal, mutate_arch_atomic};
+use serde::Deserialize;
+use tiny_http::Request;
+
+use super::local_server_http::{
+    is_allowed_origin, read_limited_body, respond_error, respond_json, UiServerConfig,
+    MAX_LAYOUT_BODY_BYTES,
+};
+
+#[derive(Deserialize)]
+struct DriftApproveBody {
+    proposal_id: Option<String>,
+    path: Option<String>,
+    block: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct DriftRejectBody {
+    proposal_id: Option<String>,
+    path: Option<String>,
+}
+
+enum ApiWriteErr {
+    BadRequest(String),
+    Storage(String),
+}
+
+pub(super) fn handle_write_post(req: Request, path: &str, config: &UiServerConfig) {
+    let Some((req, body)) = guard_and_read_body(req, config) else {
+        return;
+    };
+
+    let outcome: Result<PatchResult, ApiWriteErr> = match path {
+        "/api/block" => handle_block_add(&body, config),
+        "/api/block/update" => handle_block_update(&body, config),
+        "/api/matrix" => handle_matrix_set(&body, config),
+        "/api/drift/approve" => handle_drift_approve(&body, config),
+        "/api/drift/reject" => handle_drift_reject(&body, config),
+        _ => {
+            respond_error(req, 404, "Okänd skrivresurs.");
+            return;
+        }
+    };
+
+    match outcome {
+        Ok(res) => match serde_json::to_string(&res) {
+            Ok(json) => respond_json(req, 200, &json),
+            Err(e) => respond_error(req, 500, &format!("Serialiseringsfel: {e}")),
+        },
+        Err(ApiWriteErr::BadRequest(msg)) => respond_error(req, 400, &msg),
+        Err(ApiWriteErr::Storage(msg)) => respond_error(req, 500, &msg),
+    }
+}
+
+fn guard_and_read_body(mut req: Request, config: &UiServerConfig) -> Option<(Request, Vec<u8>)> {
+    if !is_allowed_origin(&req) {
+        respond_error(req, 403, "Otillåten Origin-header för lokal skrivning.");
+        return None;
+    }
+    if !config.arch_write_enabled {
+        let body = serde_json::json!({
+            "error": "Skrivskyddat läge (--root): skrivande åtgärder är inaktiverade.",
+            "read_only": true,
+        })
+        .to_string();
+        respond_json(req, 403, &body);
+        return None;
+    }
+    if let Some(len) = req.body_length() {
+        if len > MAX_LAYOUT_BODY_BYTES {
+            respond_error(req, 413, "Request-body överstiger maxgränsen (256 KB).");
+            return None;
+        }
+    }
+    match read_limited_body(&mut req, MAX_LAYOUT_BODY_BYTES) {
+        Ok(bytes) => Some((req, bytes)),
+        Err(code) => {
+            respond_error(
+                req,
+                code,
+                if code == 413 {
+                    "Request-body överstiger maxgränsen (256 KB)."
+                } else {
+                    "Kunde inte läsa request-body."
+                },
+            );
+            None
+        }
+    }
+}
+
+fn handle_block_add(body: &[u8], config: &UiServerConfig) -> Result<PatchResult, ApiWriteErr> {
+    let input: BlockAddInput = parse_json(body)?;
+    mutate_with_validation(config, |spec| apply_block_add(spec, &input))
+}
+
+fn handle_block_update(body: &[u8], config: &UiServerConfig) -> Result<PatchResult, ApiWriteErr> {
+    let input: BlockUpdateInput = parse_json(body)?;
+    mutate_with_validation(config, |spec| apply_block_update(spec, &input))
+}
+
+fn handle_matrix_set(body: &[u8], config: &UiServerConfig) -> Result<PatchResult, ApiWriteErr> {
+    let input: MatrixSetInput = parse_json(body)?;
+    mutate_with_validation(config, |spec| apply_matrix_set(spec, &input))
+}
+
+fn handle_drift_approve(body: &[u8], config: &UiServerConfig) -> Result<PatchResult, ApiWriteErr> {
+    let input: DriftApproveBody = parse_json(body)?;
+    if let Some(prop_id) = input.proposal_id.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        let dir = config
+            .proposals_dir
+            .as_deref()
+            .ok_or_else(|| ApiWriteErr::BadRequest("Förslagsmapp är inte konfigurerad.".to_string()))?;
+        let proposal = load_proposal(dir, prop_id).map_err(|e| ApiWriteErr::BadRequest(e.to_string()))?;
+        let res = mutate_with_validation(config, |spec| apply_proposal(spec, &proposal))?;
+        delete_proposal(dir, prop_id).map_err(|e| ApiWriteErr::Storage(e.to_string()))?;
+        return Ok(res);
+    }
+    let path = input
+        .path
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| ApiWriteErr::BadRequest("Ange path+block eller proposal_id.".to_string()))?;
+    let block = input
+        .block
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| ApiWriteErr::BadRequest("Ange block för att mappa driftfil.".to_string()))?;
+    mutate_with_validation(config, |spec| apply_drift_approve_file(spec, path, block))
+}
+
+fn handle_drift_reject(body: &[u8], config: &UiServerConfig) -> Result<PatchResult, ApiWriteErr> {
+    let input: DriftRejectBody = parse_json(body)?;
+    if let Some(prop_id) = input.proposal_id.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        let dir = config
+            .proposals_dir
+            .as_deref()
+            .ok_or_else(|| ApiWriteErr::BadRequest("Förslagsmapp är inte konfigurerad.".to_string()))?;
+        delete_proposal(dir, prop_id).map_err(|e| ApiWriteErr::BadRequest(e.to_string()))?;
+        return Ok(PatchResult {
+            action: "proposal_reject".to_string(),
+            target: prop_id.to_string(),
+            detail: "deleted".to_string(),
+            changed: true,
+        });
+    }
+    let path = input
+        .path
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| ApiWriteErr::BadRequest("Ange path eller proposal_id.".to_string()))?;
+    mutate_with_validation(config, |spec| apply_drift_reject_file(spec, path))
+}
+
+fn parse_json<T: for<'de> Deserialize<'de>>(bytes: &[u8]) -> Result<T, ApiWriteErr> {
+    serde_json::from_slice(bytes).map_err(|e| ApiWriteErr::BadRequest(format!("Ogiltig JSON: {e}")))
+}
+
+fn mutate_with_validation<F>(
+    config: &UiServerConfig,
+    patcher: F,
+) -> Result<PatchResult, ApiWriteErr>
+where
+    F: FnOnce(&crate::schema::ArchSpec) -> Result<(crate::schema::ArchSpec, PatchResult), crate::analyzer::AnalyzerError>,
+{
+    let mut validation_err: Option<String> = None;
+    let res = mutate_arch_atomic(&config.arch_path, |spec| match patcher(spec) {
+        Ok(ok) => Ok(ok),
+        Err(err) => {
+            validation_err = Some(err.to_string());
+            Err(err.to_string())
+        }
+    });
+    match res {
+        Ok(patch_res) => Ok(patch_res),
+        Err(storage_err) => {
+            if let Some(msg) = validation_err {
+                Err(ApiWriteErr::BadRequest(msg))
+            } else {
+                Err(ApiWriteErr::Storage(storage_err.to_string()))
+            }
+        }
+    }
+}

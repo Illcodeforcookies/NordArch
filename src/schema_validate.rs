@@ -1,5 +1,6 @@
 use super::schema_types::{
-    is_safe_rel_path, BlockSpec, DocSpec, FlowSpec, MatrixSpec, SchemaError, ZoneSpec,
+    is_safe_rel_path, is_valid_id, BlockSpec, BlockStatus, DocSpec, FlowSpec, MatrixSpec,
+    ProposalPayload, ProposalSpec, SchemaError, ZoneSpec,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -98,15 +99,26 @@ pub(super) fn validate_blocks(
                 b.zone
             )));
         }
-        if b.paths.is_empty() || b.paths.iter().any(|p| p.trim().is_empty()) {
+        if b.status != BlockStatus::Planned
+            && (b.paths.is_empty() || b.paths.iter().any(|p| p.trim().is_empty()))
+        {
             return Err(SchemaError::new(format!(
                 "Byggkloss '{id}' måste ha minst en giltig sökväg i paths."
             )));
         }
-        if let Some(facade) = &b.facade {
-            if facade.trim().is_empty() {
+        for p in &b.paths {
+            if !is_safe_rel_path(p) {
                 return Err(SchemaError::new(format!(
-                    "Byggkloss '{id}' har tom facade."
+                    "Byggkloss '{id}' har ogiltig relativ sökväg '{}'.",
+                    p
+                )));
+            }
+        }
+        if let Some(facade) = &b.facade {
+            if facade.trim().is_empty() || !is_safe_rel_path(facade) {
+                return Err(SchemaError::new(format!(
+                    "Byggkloss '{id}' har ogiltig facade '{}'.",
+                    facade
                 )));
             }
         }
@@ -237,6 +249,94 @@ pub(super) fn validate_docs(
                 return Err(SchemaError::new(format!(
                     "Dokument '{id}' pekar på okänd byggkloss '{trimmed}'."
                 )));
+            }
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn validate_rejected_paths(paths: &[String]) -> Result<(), SchemaError> {
+    for p in paths {
+        if !is_safe_rel_path(p) {
+            return Err(SchemaError::new(format!(
+                "rules.rejected_paths innehåller ogiltig relativ sökväg '{}'.",
+                p
+            )));
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn validate_proposal(p: &ProposalSpec) -> Result<(), SchemaError> {
+    if p.schema_version != 1 {
+        return Err(SchemaError::new(format!(
+            "Stödjer bara schema_version == 1 i förslag (fick {}).",
+            p.schema_version
+        )));
+    }
+    if !is_valid_id(&p.id) || p.id.trim() != p.id {
+        return Err(SchemaError::new(format!(
+            "Ogiltigt förslags-id '{}': använd bara bokstäver, siffror, '_' eller '-'.",
+            p.id
+        )));
+    }
+    match &p.payload {
+        ProposalPayload::BlockAdd { block } => {
+            if !is_valid_id(&block.id) || block.zone.trim().is_empty() || block.summary.trim().is_empty() {
+                return Err(SchemaError::new(
+                    "Förslagets byggkloss kräver giltigt id, zone och summary.",
+                ));
+            }
+            if block.status != BlockStatus::Planned && block.paths.is_empty() {
+                return Err(SchemaError::new(
+                    "Aktiv/utgående byggkloss i förslag kräver minst en sökväg i paths.",
+                ));
+            }
+            for pat in &block.paths {
+                if !is_safe_rel_path(pat) {
+                    return Err(SchemaError::new(format!(
+                        "Förslagets byggkloss har ogiltig sökväg '{pat}'."
+                    )));
+                }
+            }
+            if let Some(facade) = &block.facade {
+                if facade.trim().is_empty() || !is_safe_rel_path(facade) {
+                    return Err(SchemaError::new(format!(
+                        "Förslagets byggkloss har ogiltig facade '{facade}'."
+                    )));
+                }
+            }
+        }
+        ProposalPayload::DriftMap { path, block } => {
+            if !is_safe_rel_path(path) || !is_valid_id(block) {
+                return Err(SchemaError::new(
+                    "drift_map-förslag kräver giltig relativ sökväg och giltigt block-id.",
+                ));
+            }
+        }
+        ProposalPayload::MatrixSet {
+            matrix,
+            cell,
+            expect,
+            owner,
+            test,
+            ..
+        } => {
+            if !is_valid_id(matrix)
+                || cell.trim().is_empty()
+                || expect.trim().is_empty()
+                || !is_valid_id(owner)
+            {
+                return Err(SchemaError::new(
+                    "matrix_set-förslag kräver giltigt matrix-id, cell, expect och owner.",
+                ));
+            }
+            if let Some(t) = test {
+                if !is_safe_rel_path(t) {
+                    return Err(SchemaError::new(format!(
+                        "matrix_set-förslag har ogiltig test-sökväg '{t}'."
+                    )));
+                }
             }
         }
     }

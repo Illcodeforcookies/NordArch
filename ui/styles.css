@@ -154,9 +154,8 @@ kbd {
 .link-chip { font-family: var(--mono); font-size: 11px; padding: 3px 7px; border-radius: 6px; background: var(--surface-alt); }
 
 .mission-box {
-  position: sticky; bottom: -14px; margin-top: auto;
+  margin-top: auto;
   padding: 10px; border-radius: 8px; background: #f6f9ff; border: 1px solid #c5d7fb;
-  box-shadow: 0 -4px 12px rgba(255, 255, 255, 0.92);
   display: flex; flex-direction: column; gap: 6px;
 }
 .mission-input {
@@ -189,6 +188,37 @@ kbd {
 }
 .doc-card.active { border-color: var(--accent); background: #f5f9ff; }
 .doc-headings { display: flex; flex-wrap: wrap; gap: 4px; }
+
+.quick-actions { gap: 6px; }
+.action-btn-list { display: flex; flex-direction: column; gap: 5px; }
+.action-btn { width: 100%; justify-content: flex-start; font-weight: 600; padding: 6px 9px; background: var(--surface-alt); }
+.action-btn:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+
+.drift-card {
+  display: flex; flex-direction: column; gap: 6px; padding: 8px 9px;
+  border-radius: 8px; border: 1px solid var(--border); background: var(--surface-alt);
+}
+.drift-card.is-rejected { border-color: var(--red-border); background: var(--red-soft); }
+.drift-controls { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.drift-block-select {
+  flex: 1; min-width: 110px; font-family: var(--mono); font-size: 11px;
+  padding: 4px 6px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--surface); color: var(--text);
+}
+.btn-approve-file, .btn-approve-prop { border-color: #86efac; color: var(--green); font-weight: 600; }
+.btn-reject-file, .btn-reject-prop { border-color: var(--red-border); color: var(--red); font-weight: 600; }
+
+.action-modal { padding: 14px; width: min(500px, 92vw); }
+.action-form { display: flex; flex-direction: column; gap: 10px; }
+.action-head { display: flex; align-items: center; justify-content: space-between; }
+.action-head h3 { margin: 0; font-size: 15px; font-weight: 700; }
+.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.form-field { display: flex; flex-direction: column; gap: 3px; font-size: 11px; font-weight: 600; color: var(--text-muted); }
+.form-field input, .form-field select {
+  width: 100%; padding: 6px 8px; border: 1px solid var(--border-strong); border-radius: 6px;
+  font-family: inherit; font-size: 12px; background: var(--surface); color: var(--text);
+}
+.action-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+.action-foot .primary-btn { width: auto; }
 
 .toast {
   position: fixed; right: 360px; bottom: 58px; background: #152232; color: #ffffff;

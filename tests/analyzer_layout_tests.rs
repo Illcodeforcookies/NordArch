@@ -24,6 +24,7 @@ fn sample_spec() -> ArchSpec {
                 to_tags: vec!["io".to_string()],
                 reason: "Ren logik får ej röra I/O".to_string(),
             }],
+            rejected_paths: vec![],
         },
         zones: vec![
             ZoneSpec {
@@ -319,6 +320,7 @@ fn ui_model_500_nodes_has_zero_overlaps_and_fast_layout() {
             allow_cycles: false,
             unmapped_file_mode: UnmappedFileMode::WarnQuarantine,
             forbid_tag_deps: vec![],
+            rejected_paths: vec![],
         },
         zones,
         blocks,

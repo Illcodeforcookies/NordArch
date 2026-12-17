@@ -1,19 +1,28 @@
 use crate::analyzer::{compute_ui_model, evaluate_architecture_with_docs};
 use crate::schema::LayoutSpec;
 use crate::storage::{
-    load_arch_spec, load_layout_spec, load_or_scan_project, write_layout_atomic,
+    load_arch_spec, load_layout_spec, load_or_scan_project, load_proposals, write_layout_atomic,
 };
-use std::fmt;
-use std::io::{Read, Write};
-use std::path::{Path, PathBuf};
+use std::io::Write;
+use std::path::Path;
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
-use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
+use tiny_http::{Method, Request, Server};
 
-const MAX_LAYOUT_BODY_BYTES: usize = 262_144;
+#[path = "local_server_http.rs"]
+mod local_server_http;
+#[path = "local_server_api.rs"]
+mod local_server_api;
+
+pub use local_server_http::{LocalServerError, UiServerConfig};
+use local_server_http::{
+    is_allowed_origin, read_limited_body, respond_error, respond_json, respond_text,
+    MAX_LAYOUT_BODY_BYTES,
+};
+
 const WORKER_THREADS: usize = 4;
 
 const UI_INDEX_HTML: &str = include_str!("../ui/index.html");
@@ -25,37 +34,7 @@ const UI_PANEL_JS: &str = include_str!("../ui/panel.js");
 const UI_PROMPT_JS: &str = include_str!("../ui/prompt.js");
 const UI_I18N_JS: &str = include_str!("../ui/i18n.js");
 const UI_SPOTLIGHT_JS: &str = include_str!("../ui/spotlight.js");
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct LocalServerError {
-    pub message: String,
-}
-
-impl LocalServerError {
-    fn new(message: impl Into<String>) -> Self {
-        Self {
-            message: message.into(),
-        }
-    }
-}
-
-impl fmt::Display for LocalServerError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}", self.message)
-    }
-}
-
-impl std::error::Error for LocalServerError {}
-
-#[derive(Debug, Clone)]
-pub struct UiServerConfig {
-    pub project_root: PathBuf,
-    pub arch_path: PathBuf,
-    pub cache_path: Option<PathBuf>,
-    pub layout_read_path: Option<PathBuf>,
-    pub layout_write_path: Option<PathBuf>,
-    pub port: u16,
-}
+const UI_ACTIONS_JS: &str = include_str!("../ui/actions.js");
 
 pub struct UiServerHandle {
     port: u16,
@@ -186,11 +165,14 @@ fn handle_request(mut req: Request, config: &UiServerConfig) {
         (Method::Get, "/spotlight.js") => {
             respond_text(req, 200, "application/javascript; charset=utf-8", UI_SPOTLIGHT_JS);
         }
+        (Method::Get, "/actions.js") => {
+            respond_text(req, 200, "application/javascript; charset=utf-8", UI_ACTIONS_JS);
+        }
         (Method::Get, "/api/health") => {
             let body = serde_json::json!({
                 "ok": true,
                 "version": env!("CARGO_PKG_VERSION"),
-                "read_only": config.layout_write_path.is_none(),
+                "read_only": !config.arch_write_enabled,
             })
             .to_string();
             respond_json(req, 200, &body);
@@ -258,6 +240,16 @@ fn handle_request(mut req: Request, config: &UiServerConfig) {
             }
             respond_json(req, 200, r#"{"reset":true,"read_only":false}"#);
         }
+        (
+            Method::Post,
+            "/api/block"
+            | "/api/block/update"
+            | "/api/matrix"
+            | "/api/drift/approve"
+            | "/api/drift/reject",
+        ) => {
+            local_server_api::handle_write_post(req, path, config);
+        }
         _ => respond_error(req, 404, "Okänd resurs."),
     }
 }
@@ -285,36 +277,12 @@ fn build_ui_model_json(config: &UiServerConfig) -> Result<String, LocalServerErr
         None => None,
     };
     let mut model = compute_ui_model(&analysis, saved_layout.as_ref());
-    model.read_only = config.layout_write_path.is_none();
+    model.read_only = !config.arch_write_enabled;
+    if let Some(dir) = &config.proposals_dir {
+        model.proposals = load_proposals(dir).map_err(|e| LocalServerError::new(e.to_string()))?;
+    }
     serde_json::to_string(&model)
         .map_err(|e| LocalServerError::new(format!("Kunde inte serialisera UI-modell: {e}")))
-}
-
-fn is_allowed_origin(req: &Request) -> bool {
-    let Some(origin_hdr) = req
-        .headers()
-        .iter()
-        .find(|h| h.field.as_str().as_str().eq_ignore_ascii_case("origin"))
-    else {
-        return true;
-    };
-    let val = origin_hdr.value.as_str().trim();
-    val.starts_with("http://127.0.0.1:")
-        || val == "http://127.0.0.1"
-        || val.starts_with("http://localhost:")
-        || val == "http://localhost"
-}
-
-fn read_limited_body(req: &mut Request, limit: usize) -> Result<Vec<u8>, u16> {
-    let mut buf = Vec::new();
-    req.as_reader()
-        .take((limit + 1) as u64)
-        .read_to_end(&mut buf)
-        .map_err(|_| 400u16)?;
-    if buf.len() > limit {
-        return Err(413);
-    }
-    Ok(buf)
 }
 
 fn parse_and_validate_layout(bytes: &[u8]) -> Result<LayoutSpec, String> {
@@ -364,24 +332,4 @@ fn launch_edge_app(url: &str) -> Result<(), String> {
         }
     }
     Err("Hittade inte msedge.exe".to_string())
-}
-
-fn respond_text(req: Request, status: u16, content_type: &str, body: &str) {
-    let mut resp = Response::from_string(body).with_status_code(StatusCode(status));
-    if let Ok(h) = Header::from_bytes("Content-Type", content_type) {
-        resp.add_header(h);
-    }
-    if let Ok(h) = Header::from_bytes("Cache-Control", "no-store") {
-        resp.add_header(h);
-    }
-    let _ = req.respond(resp);
-}
-
-fn respond_json(req: Request, status: u16, json_body: &str) {
-    respond_text(req, status, "application/json; charset=utf-8", json_body);
-}
-
-fn respond_error(req: Request, status: u16, message: &str) {
-    let body = serde_json::json!({ "error": message }).to_string();
-    respond_json(req, status, &body);
 }

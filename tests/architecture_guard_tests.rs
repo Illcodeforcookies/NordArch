@@ -33,10 +33,12 @@ fn pure_modules_have_zero_io_or_storage_dependencies() {
         "analyzer_graph.rs",
         "analyzer_layout.rs",
         "analyzer_layout_edges.rs",
+        "analyzer_patch.rs",
         "analyzer_query.rs",
         "analyzer_path.rs",
         "agent_format.rs",
         "agent_format_i18n.rs",
+        "agent_format_write.rs",
     ] {
         let path = repo_root().join("src").join(file);
         let src = std::fs::read_to_string(&path)

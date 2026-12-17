@@ -12,6 +12,7 @@
   <link rel="modulepreload" href="/panel.js" />
   <link rel="modulepreload" href="/prompt.js" />
   <link rel="modulepreload" href="/spotlight.js" />
+  <link rel="modulepreload" href="/actions.js" />
 </head>
 <body>
   <div class="app-shell">
@@ -111,6 +112,10 @@
       <div id="spotlight-meta" class="spotlight-meta"></div>
       <ul id="spotlight-results" class="spotlight-results" role="listbox"></ul>
     </div>
+  </div>
+
+  <div id="action-modal-backdrop" class="spotlight-backdrop hidden">
+    <div id="action-modal" class="spotlight-modal action-modal" role="dialog" aria-modal="true" aria-label="Snabbåtgärd"></div>
   </div>
 
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>

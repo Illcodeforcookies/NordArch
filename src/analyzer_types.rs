@@ -1,4 +1,7 @@
-use crate::schema::{ArchSpec, BlockStatus, CheckFinding, CheckReport, ObservedDoc, ObservedFile};
+use crate::schema::{
+    ArchSpec, BlockStatus, CheckFinding, CheckReport, MatrixSpec, ObservedDoc, ObservedFile,
+    ProposalSpec,
+};
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
@@ -358,6 +361,8 @@ pub struct UiZoneEdge {
 pub struct UiUnmappedFile {
     pub path: String,
     pub lines: usize,
+    #[serde(default)]
+    pub rejected: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -393,6 +398,10 @@ pub struct UiModel {
     pub block_edges: Vec<UiBlockEdge>,
     pub zone_edges: Vec<UiZoneEdge>,
     pub unmapped_files: Vec<UiUnmappedFile>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub matrices: Vec<MatrixSpec>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub proposals: Vec<ProposalSpec>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub docs: Vec<UiDoc>,
     pub findings: Vec<CheckFinding>,

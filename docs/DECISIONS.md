@@ -46,3 +46,9 @@
   - Lade till lättviktigt dokumentindex (`docs[]` i `docs/arch.json`, rubrikskanning, `missing_doc`, sökbart i `find` & `Ctrl+K`, länkat på Klosskort & i AI-uppdrag) utan brus på själva Stadsplanen.
   - Implementerade full tvåspråkighet (`SV / EN` i `ui/i18n.js`, `prompt.js`, `--lang sv|en` i `agent_format_i18n.rs`, sparat i `arch.layout.json`), samt färgblind-säker Okabe–Ito-palett (`theme = "colorblind"` i `arch.layout.json`: blå/amber/magenta) kombinerad med distinkta statusformer (`✓` / `▲` / `✕` / `◇`), problemsymboler (`↺` cirkel, `⊘` beroende/fasad, `↕` lång fil, `⚠` övrigt) och streckade brottpilar med `✕`-bricka.
   - Skapade färdig AI-agentmall i `docs/AGENT_SETUP.md` och kopplade in NordArchs egna 6 kärndokument i `docs/arch.json`.
+
+- **D9 (2026-12-17) — Etapp 7: Delad ren patch-motor, atomiska fillås, `rejected_paths`, förslag och skrivskyddat `--root`-UI:**
+  - All förändring av `docs/arch.json` går 1:1 från både Agent-CLI (`src/main_write.rs`) och Människo-UI:ts lokala skriv-API (`src/local_server_api.rs` via acyklisk `src/local_server_http.rs`) genom en enda ren patch-motor (`src/analyzer_patch.rs`) och fillås + `.tmp` + `rename` (`src/storage_write.rs`).
+  - Planerade klossar (`status = "planned"`) tillåter tom `paths`-lista i schemat medan aktiva/utgående klossar fortsatt kräver minst en giltig relativ sökväg.
+  - Avslagen drift sparas i `rules.rejected_paths` och ger röd `rejected_drift`-träff i `nordarch check` om filen ligger kvar på disk; AI-agenter skriver endast till `.nordarch/proposals/<id>.json` (`ProposalSpec`) utan att någonsin mutera `docs/arch.json` direkt.
+  - I skrivskyddat `--root`-läge inaktiveras alla skrivknappar i UI:t (`disabled`), alla muterande `POST /api/*`-anrop nekas med HTTP `403`, och 0 filer skapas eller ändras i målmappen.

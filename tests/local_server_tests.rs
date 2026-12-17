@@ -2,6 +2,8 @@ mod common;
 
 use common::{snapshot_tree, write_utf8, TempDirGuard};
 use nordarch::local_server::{start_ui_server, UiServerConfig};
+use nordarch::schema::{BlockStatus, ProposalPayload, ProposalSpec};
+use nordarch::storage::{load_arch_spec, write_proposal_atomic};
 use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::net::TcpStream;
@@ -111,6 +113,8 @@ fn local_server_serves_assets_model_and_saves_layout_atomically() {
         cache_path: Some(cache_dir.path().join("observed.json")),
         layout_read_path: Some(layout_path.clone()),
         layout_write_path: Some(layout_path.clone()),
+        proposals_dir: Some(root.join(".nordarch").join("proposals")),
+        arch_write_enabled: true,
         port: 0,
     })
     .expect("start_ui_server");
@@ -126,6 +130,7 @@ fn local_server_serves_assets_model_and_saves_layout_atomically() {
         ("/prompt.js", "javascript"),
         ("/i18n.js", "javascript"),
         ("/spotlight.js", "javascript"),
+        ("/actions.js", "javascript"),
     ] {
         let resp = http_request(port, "GET", path, &[], "");
         assert_eq!(resp.status, 200, "GET {path} gav {}", resp.status);
@@ -232,6 +237,8 @@ fn local_server_read_only_never_writes_target_directory() {
         cache_path: None,
         layout_read_path: Some(root.join("docs").join("arch.layout.json")),
         layout_write_path: None,
+        proposals_dir: Some(root.join(".nordarch").join("proposals")),
+        arch_write_enabled: false,
         port: 0,
     })
     .expect("start_ui_server read_only");
@@ -256,10 +263,122 @@ fn local_server_read_only_never_writes_target_directory() {
     assert_eq!(reset_resp.status, 200);
     assert!(reset_resp.body.contains("\"read_only\":true"));
 
+    // Skrivskyddat läge måste returnera 403 på samtliga skrivande API-endpoints
+    for (ep, body) in [
+        ("/api/block", r#"{"id":"x","zone":"app","summary":"X"}"#),
+        ("/api/block/update", r#"{"id":"cli","summary":"X"}"#),
+        ("/api/matrix", r#"{"matrix":"m","cell":"0:0","row":"R","col":"C","expect":"E","owner":"cli"}"#),
+        ("/api/drift/approve", r#"{"path":"src/ny.py","block":"cli"}"#),
+        ("/api/drift/reject", r#"{"path":"src/ny.py"}"#),
+    ] {
+        let resp = http_request(port, "POST", ep, &[("Content-Type", "application/json")], body);
+        assert_eq!(resp.status, 403, "{ep} ska ge 403 i skrivskyddat läge");
+    }
+
     handle.shutdown();
     assert_eq!(
         before,
         snapshot_tree(root),
         "Skrivskyddat läge får aldrig skapa eller ändra filer i målmappen"
     );
+}
+
+#[test]
+fn local_server_write_endpoints_mutate_arch_and_proposals_atomically() {
+    let repo = setup_test_project();
+    let root = repo.path();
+    write_utf8(&root.join("src/drift_1.py"), "# drift 1\n");
+    write_utf8(&root.join("src/drift_2.py"), "# drift 2\n");
+    let props_dir = root.join(".nordarch").join("proposals");
+    write_proposal_atomic(
+        &props_dir,
+        &ProposalSpec {
+            schema_version: 1,
+            id: "prop_http".to_string(),
+            author: Some("agent".to_string()),
+            reason: "Mappa drift_1".to_string(),
+            payload: ProposalPayload::DriftMap {
+                path: "src/drift_1.py".to_string(),
+                block: "cli".to_string(),
+            },
+        },
+    )
+    .unwrap();
+
+    let handle = start_ui_server(UiServerConfig {
+        project_root: root.to_path_buf(),
+        arch_path: root.join("docs").join("arch.json"),
+        cache_path: None,
+        layout_read_path: None,
+        layout_write_path: Some(root.join("docs").join("arch.layout.json")),
+        proposals_dir: Some(props_dir.clone()),
+        arch_write_enabled: true,
+        port: 0,
+    })
+    .unwrap();
+    let port = handle.port();
+
+    // Främmande Origin -> 403, ogiltig payload -> 400
+    let bad_origin = http_request(
+        port,
+        "POST",
+        "/api/block",
+        &[("Origin", "https://evil.example")],
+        r#"{"id":"new_b","zone":"app","summary":"Ny"}"#,
+    );
+    assert_eq!(bad_origin.status, 403);
+    let bad_block = http_request(port, "POST", "/api/block", &[], r#"{"id":"../bad","zone":"app","summary":"X"}"#);
+    assert_eq!(bad_block.status, 400);
+
+    // POST /api/block + /api/block/update + /api/matrix
+    let add_b = http_request(
+        port,
+        "POST",
+        "/api/block",
+        &[],
+        r#"{"id":"new_b","zone":"app","status":"planned","summary":"Planerad kloss"}"#,
+    );
+    assert_eq!(add_b.status, 200, "{}", add_b.body);
+
+    let upd_b = http_request(
+        port,
+        "POST",
+        "/api/block/update",
+        &[],
+        r#"{"id":"new_b","summary":"Uppdaterad kloss"}"#,
+    );
+    assert_eq!(upd_b.status, 200, "{}", upd_b.body);
+
+    let mat = http_request(
+        port,
+        "POST",
+        "/api/matrix",
+        &[],
+        r#"{"matrix":"edges","name":"Kantfall","cell":"0:0","row":"Tom","col":"Standard","expect":"Fel","owner":"new_b"}"#,
+    );
+    assert_eq!(mat.status, 200, "{}", mat.body);
+
+    // POST /api/drift/approve (proposal) + /api/drift/reject (fil)
+    let app_p = http_request(port, "POST", "/api/drift/approve", &[], r#"{"proposal_id":"prop_http"}"#);
+    assert_eq!(app_p.status, 200, "{}", app_p.body);
+    assert!(!props_dir.join("prop_http.json").exists());
+
+    let rej_f = http_request(port, "POST", "/api/drift/reject", &[], r#"{"path":"src/drift_2.py"}"#);
+    assert_eq!(rej_f.status, 200, "{}", rej_f.body);
+
+    let spec = load_arch_spec(&root.join("docs").join("arch.json")).unwrap();
+    let new_b = spec.blocks.iter().find(|b| b.id == "new_b").unwrap();
+    assert_eq!(new_b.status, BlockStatus::Planned);
+    assert_eq!(new_b.summary, "Uppdaterad kloss");
+    assert_eq!(spec.matrices.len(), 1);
+    assert_eq!(spec.rules.rejected_paths, vec!["src/drift_2.py"]);
+    assert!(spec
+        .blocks
+        .iter()
+        .find(|b| b.id == "cli")
+        .unwrap()
+        .paths
+        .contains(&"src/drift_1.py".to_string()));
+
+    handle.shutdown();
 }

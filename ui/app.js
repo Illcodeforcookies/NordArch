@@ -1,3 +1,4 @@
+import { createActionController } from "./actions.js";
 import { createMapCanvas } from "./canvas.js";
 import { applyStaticTranslations, applyTheme, normalizeLang, normalizeTheme, statusGlyph, t } from "./i18n.js";
 import { renderSidePanel } from "./panel.js";
@@ -37,6 +38,8 @@ const els = {
   spotlightInput: document.getElementById("spotlight-input"),
   spotlightMeta: document.getElementById("spotlight-meta"),
   spotlightResults: document.getElementById("spotlight-results"),
+  actionBackdrop: document.getElementById("action-modal-backdrop"),
+  actionModal: document.getElementById("action-modal"),
   toast: document.getElementById("toast"),
 };
 
@@ -143,7 +146,7 @@ function updateTopbar() {
   els.countBlocks.textContent = String(m.block_count);
   els.countProblems.textContent = String(problemCount);
   els.countRedundant.textContent = String(m.redundant_edge_count);
-  els.countDrift.textContent = String((m.unmapped_files || []).length);
+  els.countDrift.textContent = String((m.unmapped_files || []).length + (m.proposals || []).length);
   els.countDocs.textContent = String((m.docs || []).length);
 
   els.btnZoomSystem.classList.toggle("active", appState.zoomLevel === "system");
@@ -189,6 +192,29 @@ const panelHandlers = {
   onCloseDrift() {
     appState.showDrift = false;
     syncView();
+  },
+  onOpenDrift() {
+    appState.showDocs = false;
+    appState.showDrift = true;
+    syncView();
+  },
+  onOpenNewBlock(defaultZoneId) {
+    actions.openNewBlockModal(defaultZoneId);
+  },
+  onOpenNewMatrix(defaultOwnerId) {
+    actions.openNewMatrixModal(defaultOwnerId);
+  },
+  onApproveDriftFile(path, block) {
+    actions.approveDriftFile(path, block);
+  },
+  onRejectDriftFile(path) {
+    actions.rejectDriftFile(path);
+  },
+  onApproveProposal(proposalId) {
+    actions.approveProposal(proposalId);
+  },
+  onRejectProposal(proposalId) {
+    actions.rejectProposal(proposalId);
   },
   onOpenDoc(docId) {
     appState.showDrift = false;
@@ -292,6 +318,24 @@ async function resetLayout() {
   await loadModel(false);
   showToast(t(appState.lang, "layout.reset_ok"));
 }
+
+const actions = createActionController({
+  backdrop: els.actionBackdrop,
+  modal: els.actionModal,
+  getModel: () => appState.model,
+  getLang: () => appState.lang,
+  showToast,
+  async onMutated({ selectBlockId }) {
+    if (selectBlockId) {
+      appState.showDrift = false;
+      appState.showDocs = false;
+      appState.selectedBlockIds = [selectBlockId];
+      appState.spotlightPrimary = selectBlockId;
+      appState.customIntent = null;
+    }
+    await loadModel(true);
+  },
+});
 
 const spotlight = createSpotlight({
   backdrop: els.spotlightBackdrop,
@@ -399,7 +443,9 @@ window.addEventListener("keydown", (ev) => {
     ev.preventDefault();
     spotlight.open();
   } else if (ev.key === "Escape") {
-    if (spotlight.isOpen()) {
+    if (actions.isOpen()) {
+      actions.close();
+    } else if (spotlight.isOpen()) {
       spotlight.close();
     } else if (appState.spotlightPrimary || appState.selectedZoneId || appState.selectedBlockIds.length) {
       appState.selectedBlockIds = [];
