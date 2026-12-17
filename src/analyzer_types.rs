@@ -1,4 +1,4 @@
-use crate::schema::{ArchSpec, BlockStatus, CheckFinding, CheckReport, ObservedFile};
+use crate::schema::{ArchSpec, BlockStatus, CheckFinding, CheckReport, ObservedDoc, ObservedFile};
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
@@ -55,9 +55,27 @@ pub struct TransitiveReduction {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct InitDocCandidate {
+    pub path: String,
+    pub title: String,
+    pub summary: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct InitDiscovery {
+    pub project: String,
+    pub languages: Vec<String>,
+    pub roots: Vec<String>,
+    pub files: Vec<ObservedFile>,
+    pub docs: Vec<InitDocCandidate>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ArchitectureAnalysis {
     pub spec: ArchSpec,
     pub files: Vec<ObservedFile>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub docs: Vec<ObservedDoc>,
     pub file_edges: Vec<FileEdge>,
     pub block_edges: Vec<BlockEdge>,
     pub cycles: Vec<Vec<String>>,
@@ -117,11 +135,36 @@ pub struct FindMatch {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct DocFindMatch {
+    pub doc_id: String,
+    pub path: String,
+    pub title: String,
+    pub summary: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub blocks: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub headings: Vec<String>,
+    pub exists: bool,
+    pub score: u8,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct FindReport {
     pub query: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub zone_filter: Option<String>,
     pub matches: Vec<FindMatch>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub doc_matches: Vec<DocFindMatch>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct FocusDoc {
+    pub id: String,
+    pub path: String,
+    pub title: String,
+    pub summary: String,
+    pub exists: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -158,6 +201,8 @@ pub struct FocusReport {
     pub flows: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub matrix_checks: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub docs: Vec<FocusDoc>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub findings: Vec<CheckFinding>,
 }
@@ -256,7 +301,11 @@ pub struct UiBlock {
     pub dependencies: Vec<String>,
     pub flows: Vec<String>,
     pub matrix_checks: Vec<UiMatrixCheck>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub docs: Vec<String>,
     pub forbid_summary: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub forbid_summary_en: String,
     pub impact_count: usize,
     pub is_bus: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -311,11 +360,28 @@ pub struct UiUnmappedFile {
     pub lines: usize,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct UiDoc {
+    pub id: String,
+    pub path: String,
+    pub title: String,
+    pub summary: String,
+    pub blocks: Vec<String>,
+    pub tags: Vec<String>,
+    pub headings: Vec<String>,
+    pub lines: usize,
+    pub exists: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct UiModel {
     pub project: String,
     pub default_zoom: String,
     pub read_only: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lang: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub theme: Option<String>,
     pub max_file_lines: usize,
     pub file_count: usize,
     pub block_count: usize,
@@ -327,5 +393,7 @@ pub struct UiModel {
     pub block_edges: Vec<UiBlockEdge>,
     pub zone_edges: Vec<UiZoneEdge>,
     pub unmapped_files: Vec<UiUnmappedFile>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub docs: Vec<UiDoc>,
     pub findings: Vec<CheckFinding>,
 }

@@ -1,0 +1,60 @@
+# NordArch — Färdig AI-agentmall & 1-sekunds start (`AGENT_SETUP`)
+
+Den här guiden visar hur du kopplar in NordArch från minut 1 i valfritt projekt (Python eller Rust) så att alla AI-agenter använder den deterministiska arkitekturkartan i stället för att slösa tokens på att läsa hela kodbasen.
+
+---
+
+## 1. 1-sekunds uppstart i ett projekt
+
+```powershell
+# 1. Förhandsgranska föreslagen karta (skriver 0 filer)
+nordarch init --lang sv
+
+# 2. Skriv docs/arch.json atomiskt
+nordarch init --write --lang sv
+
+# 3. Kontrollera direkt efteråt
+nordarch check --strict
+```
+
+*(För engelska kommandon och beskrivningar, använd `--lang en`.)*
+
+---
+
+## 2. Färdig regeltext att klistra in i `AGENTS.md` (Svenska)
+
+```markdown
+## Arkitektur & Token-snål navigation (NordArch)
+- Före ändring eller sökning i kodbasen: fråga `nordarch` i stället för att läsa många källfiler.
+  - Snabb översikt: `nordarch overview`
+  - Hitta kloss, symbol eller dokument: `nordarch find <ord>`
+  - Granska ansvar, filer, dokument & regler för en kloss: `nordarch focus <kloss>`
+  - Räkna sprängradie före gränssnittsändring: `nordarch impact <kloss>`
+  - Pröva om import är tillåten före ny koppling: `nordarch path <A> <B>`
+- Före leverans/commit: `nordarch check --strict` måste ge exit 0 (`0 red · 0 yellow`).
+```
+
+---
+
+## 3. Ready-to-paste rule for `AGENTS.md` (English)
+
+```markdown
+## Architecture & Low-Token Navigation (NordArch)
+- Before reading multiple source files or adding dependencies, query `nordarch` first:
+  - Compact map: `nordarch overview`
+  - Find block, symbol or doc: `nordarch find <query>`
+  - Inspect files, docs and rules for a block: `nordarch focus <block>`
+  - Check blast radius before API changes: `nordarch impact <block>`
+  - Verify whether A may import B: `nordarch path <A> <B>`
+- Before finishing any change, run `nordarch check --strict` (must exit 0).
+```
+
+---
+
+## 4. Kvalitetshook / release-gate (1 rad)
+
+Lägg in denna rad i projektets stopp-hook eller release-skript:
+
+```powershell
+& nordarch check --strict; if ($LASTEXITCODE -ne 0) { throw "Arkitekturkontroll misslyckades!" }
+```

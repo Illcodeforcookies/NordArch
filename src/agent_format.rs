@@ -1,7 +1,15 @@
+#[path = "agent_format_i18n.rs"]
+mod agent_format_i18n;
+
+pub use agent_format_i18n::OutputLang;
+
 use crate::analyzer::{
     FindReport, FocusFile, FocusReport, ImpactReport, OverviewReport, PathDecision,
 };
-use crate::schema::{BlockStatus, CheckReport, Severity};
+use crate::schema::{ArchSpec, BlockStatus, CheckReport, Severity};
+use agent_format_i18n::{
+    format_init_lines, labels_for, localize_finding_message, localize_path_reason,
+};
 use serde::Serialize;
 
 pub const DEFAULT_MAX_TOKENS: usize = 220;
@@ -10,6 +18,7 @@ pub const DEFAULT_MAX_TOKENS: usize = 220;
 pub struct FormatOptions {
     pub max_tokens: usize,
     pub json: bool,
+    pub lang: OutputLang,
 }
 
 impl Default for FormatOptions {
@@ -17,6 +26,7 @@ impl Default for FormatOptions {
         Self {
             max_tokens: DEFAULT_MAX_TOKENS,
             json: false,
+            lang: OutputLang::En,
         }
     }
 }
@@ -25,49 +35,42 @@ pub fn estimate_tokens(text: &str) -> usize {
     let mut total = 0usize;
     let mut word_len = 0usize;
     let mut punct_len = 0usize;
-
     for ch in text.chars() {
         if ch.is_whitespace() {
-            if word_len > 0 {
-                total += word_len.div_ceil(4);
-                word_len = 0;
-            }
-            if punct_len > 0 {
-                total += punct_len.div_ceil(2);
-                punct_len = 0;
-            }
+            if word_len > 0 { total += word_len.div_ceil(4); word_len = 0; }
+            if punct_len > 0 { total += punct_len.div_ceil(2); punct_len = 0; }
         } else if ch.is_alphanumeric() || ch == '_' {
-            if punct_len > 0 {
-                total += punct_len.div_ceil(2);
-                punct_len = 0;
-            }
+            if punct_len > 0 { total += punct_len.div_ceil(2); punct_len = 0; }
             word_len += 1;
         } else {
-            if word_len > 0 {
-                total += word_len.div_ceil(4);
-                word_len = 0;
-            }
+            if word_len > 0 { total += word_len.div_ceil(4); word_len = 0; }
             punct_len += 1;
         }
     }
-    if word_len > 0 {
-        total += word_len.div_ceil(4);
-    }
-    if punct_len > 0 {
-        total += punct_len.div_ceil(2);
-    }
+    if word_len > 0 { total += word_len.div_ceil(4); }
+    if punct_len > 0 { total += punct_len.div_ceil(2); }
     total
+}
+
+pub fn format_init(spec: &ArchSpec, target_path: &str, written: bool, opts: &FormatOptions) -> String {
+    if opts.json {
+        return to_pretty_json(spec);
+    }
+    let (lines, hint) = format_init_lines(spec, target_path, written, opts.lang);
+    let l = labels_for(opts.lang);
+    apply_token_budget(&lines, opts.max_tokens, hint, l.more_word)
 }
 
 pub fn format_check(report: &CheckReport, opts: &FormatOptions) -> String {
     if opts.json {
         return to_pretty_json(report);
     }
-
-    let status = if report.red_count == 0 { "OK" } else { "FAIL" };
+    let l = labels_for(opts.lang);
+    let status = if report.red_count == 0 { l.ok } else { l.fail };
     let mut header = format!(
-        "{status} {} files · {} blocks · {} red · {} yellow",
-        report.file_count, report.block_count, report.red_count, report.yellow_count
+        "{status} {} {} · {} {} · {} {} · {} {}",
+        report.file_count, l.files_word, report.block_count, l.blocks_word,
+        report.red_count, l.red_word, report.yellow_count, l.yellow_word
     );
     if report.red_count == 0 && report.yellow_count == 1 && report.findings.len() == 1 {
         if let Some(first) = report.findings.first() {
@@ -77,46 +80,42 @@ pub fn format_check(report: &CheckReport, opts: &FormatOptions) -> String {
                 .map(short_file_name)
                 .or(first.block_id.as_deref())
                 .unwrap_or(&first.rule);
-            header.push_str(&format!(" ({loc} {})", first.message));
-            return apply_token_budget(&[header], opts.max_tokens, "use --json for full report");
+            let msg = localize_finding_message(&first.rule, &first.message, opts.lang);
+            header.push_str(&format!(" ({loc} {msg})"));
+            return apply_token_budget(&[header], opts.max_tokens, l.use_json_hint, l.more_word);
         }
     }
-
     let mut lines = vec![header];
     for f in &report.findings {
         let sev = severity_label(f.severity);
-        let target = f
-            .path
-            .as_deref()
-            .or(f.block_id.as_deref())
-            .unwrap_or("-");
-        lines.push(format!("{sev} [{}] {target}: {}", f.rule, f.message));
+        let target = f.path.as_deref().or(f.block_id.as_deref()).unwrap_or("-");
+        let msg = localize_finding_message(&f.rule, &f.message, opts.lang);
+        lines.push(format!("{sev} [{}] {target}: {msg}", f.rule));
     }
-
-    apply_token_budget(&lines, opts.max_tokens, "use --json or focus <block>")
+    apply_token_budget(&lines, opts.max_tokens, l.use_json_hint, l.more_word)
 }
 
 pub fn format_overview(report: &OverviewReport, opts: &FormatOptions) -> String {
     if opts.json {
         return to_pretty_json(report);
     }
-
+    let l = labels_for(opts.lang);
     let mut lines = Vec::new();
     let zone_chips: Vec<String> = report
         .zones
         .iter()
         .map(|z| match z.display.as_deref() {
-            Some(disp) if !disp.is_empty() => {
-                format!("L{} {}({},{})", z.layer, z.id, z.blocks.len(), disp)
-            }
+            Some(disp) if !disp.is_empty() => format!("L{} {}({},{})", z.layer, z.id, z.blocks.len(), disp),
             _ => format!("L{} {}({})", z.layer, z.id, z.blocks.len()),
         })
         .collect();
     lines.push(format!(
-        "OVERVIEW {} ({} files · {} blocks · {} red · {} yellow)",
-        report.project, report.file_count, report.block_count, report.red_count, report.yellow_count
+        "{} {} ({} {} · {} {} · {} {} · {} {})",
+        l.overview, report.project, report.file_count, l.files_word,
+        report.block_count, l.blocks_word, report.red_count, l.red_word,
+        report.yellow_count, l.yellow_word
     ));
-    lines.push(format!("ZONES: {}", zone_chips.join(" · ")));
+    lines.push(format!("{}: {}", l.zones, zone_chips.join(" · ")));
 
     for z in &report.zones {
         let block_items: Vec<String> = z
@@ -124,72 +123,45 @@ pub fn format_overview(report: &OverviewReport, opts: &FormatOptions) -> String 
             .iter()
             .map(|b| {
                 let mut meta = format!("{}f", b.file_count);
-                if b.status == BlockStatus::Planned {
-                    meta.push_str(",planned");
-                }
-                if b.red_count > 0 {
-                    meta.push_str(&format!(",{}R", b.red_count));
-                }
-                if b.yellow_count > 0 {
-                    meta.push_str(&format!(",{}Y", b.yellow_count));
-                }
+                if b.status == BlockStatus::Planned { meta.push_str(&format!(",{}", l.planned)); }
+                if b.red_count > 0 { meta.push_str(&format!(",{}R", b.red_count)); }
+                if b.yellow_count > 0 { meta.push_str(&format!(",{}Y", b.yellow_count)); }
                 format!("{}({meta})", b.id)
             })
             .collect();
         lines.push(format!(
             "L{} {}: {}",
-            z.layer,
-            z.id,
-            if block_items.is_empty() {
-                "-".to_string()
-            } else {
-                block_items.join(", ")
-            }
+            z.layer, z.id,
+            if block_items.is_empty() { "-".to_string() } else { block_items.join(", ") }
         ));
     }
-
     if !report.unmapped_files.is_empty() {
         let preview = join_capped(&report.unmapped_files, 5, ", ");
-        lines.push(format!(
-            "DRIFT ({} unmapped): {preview}",
-            report.unmapped_files.len()
-        ));
+        lines.push(format!("{} ({} {}): {preview}", l.drift, report.unmapped_files.len(), l.unmapped));
     }
-
-    apply_token_budget(&lines, opts.max_tokens, "narrow with --zone <id>")
+    apply_token_budget(&lines, opts.max_tokens, l.narrow_zone_hint, l.more_word)
 }
 
 pub fn format_find(report: &FindReport, opts: &FormatOptions) -> String {
     if opts.json {
         return to_pretty_json(report);
     }
-
-    if report.matches.is_empty() {
+    let l = labels_for(opts.lang);
+    if report.matches.is_empty() && report.doc_matches.is_empty() {
         return apply_token_budget(
-            &[format!("NO MATCH \"{}\"", report.query)],
-            opts.max_tokens,
-            "try broader query",
+            &[format!("{} \"{}\"", l.no_match, report.query)],
+            opts.max_tokens, l.broad_query_hint, l.more_word,
         );
     }
-
     let mut lines = Vec::new();
     for m in &report.matches {
-        let files_short: Vec<String> = m
-            .files
-            .iter()
-            .take(3)
-            .map(|p| short_file_name(p).to_string())
-            .collect();
-        let files_str = if files_short.is_empty() {
-            "-".to_string()
-        } else {
-            files_short.join(",")
-        };
+        let files_short: Vec<String> = m.files.iter().take(3).map(|p| short_file_name(p).to_string()).collect();
+        let files_str = if files_short.is_empty() { "-".to_string() } else { files_short.join(",") };
         let block_part = match &m.block_id {
-            Some(bid) => format!("block={bid}({files_str})"),
-            None => format!("unmapped({files_str})"),
+            Some(bid) => format!("{}{bid}({files_str})", l.block_eq),
+            None => format!("{}({files_str})", l.unmapped_tag),
         };
-        let mut line = format!("MATCH \"{}\": {block_part}", report.query);
+        let mut line = format!("{} \"{}\": {block_part}", l.match_word, report.query);
         if !m.symbols.is_empty() {
             line.push_str(&format!(" sym={}", join_capped(&m.symbols, 6, ",")));
         } else if let Some(summary) = &m.summary {
@@ -197,316 +169,219 @@ pub fn format_find(report: &FindReport, opts: &FormatOptions) -> String {
         }
         lines.push(line);
     }
-
-    apply_token_budget(&lines, opts.max_tokens, "narrow with --zone <id>")
+    for d in &report.doc_matches {
+        let status_mark = if d.exists { "" } else { " [MISSING]" };
+        let blk = if d.blocks.is_empty() {
+            String::new()
+        } else {
+            format!(" blocks={}", d.blocks.join(","))
+        };
+        let head = if d.headings.is_empty() {
+            String::new()
+        } else {
+            format!(" h={}", join_capped(&d.headings, 3, " / "))
+        };
+        lines.push(format!(
+            "{} \"{}\": {}({}){status_mark}{blk}{head}",
+            l.doc_tag, report.query, d.doc_id, d.path
+        ));
+    }
+    apply_token_budget(&lines, opts.max_tokens, l.narrow_zone_hint, l.more_word)
 }
 
 pub fn format_focus(report: &FocusReport, opts: &FormatOptions) -> String {
     if opts.json {
         return to_pretty_json(report);
     }
-
-    let status_str = match report.status {
-        BlockStatus::Active => "active",
-        BlockStatus::Planned => "planned",
-        BlockStatus::Deprecated => "deprecated",
+    let l = labels_for(opts.lang);
+    let status_str = match (report.status, opts.lang) {
+        (BlockStatus::Active, OutputLang::Sv) => "aktiv",
+        (BlockStatus::Planned, OutputLang::Sv) => "planerad",
+        (BlockStatus::Deprecated, OutputLang::Sv) => "utgående",
+        (BlockStatus::Active, OutputLang::En) => "active",
+        (BlockStatus::Planned, OutputLang::En) => "planned",
+        (BlockStatus::Deprecated, OutputLang::En) => "deprecated",
     };
-    let tags_str = if report.tags.is_empty() {
-        "-".to_string()
-    } else {
-        report.tags.join(",")
-    };
+    let tags_str = if report.tags.is_empty() { "-".to_string() } else { report.tags.join(",") };
     let mut header = format!(
-        "FOCUS {} [L{} {} · {} · tags={}]",
-        report.block_id, report.layer, report.zone_id, status_str, tags_str
+        "{} {} [L{} {} · {} · tags={}]",
+        l.focus, report.block_id, report.layer, report.zone_id, status_str, tags_str
     );
     if let Some(facade) = &report.facade {
         header.push_str(&format!(" facade={facade}"));
     }
-
     let mut lines = vec![
         header,
-        format!("SUMMARY: {}", report.summary),
+        format!("{}: {}", l.summary, report.summary),
         format!(
-            "CALLERS: [{}] · DEPS: [{}]",
-            join_capped(&report.callers, 8, ","),
-            join_capped(&report.dependencies, 8, ",")
+            "{}: [{}] · {}: [{}]",
+            l.callers, join_capped(&report.callers, 8, ","),
+            l.deps, join_capped(&report.dependencies, 8, ",")
         ),
     ];
-
     if !report.files.is_empty() {
         let mut ranked: Vec<&FocusFile> = report.files.iter().collect();
         ranked.sort_by(|a, b| {
-            let a_facade = report.facade.as_deref() == Some(a.path.as_str());
-            let b_facade = report.facade.as_deref() == Some(b.path.as_str());
-            b_facade
-                .cmp(&a_facade)
-                .then_with(|| b.lines.cmp(&a.lines))
-                .then_with(|| a.path.cmp(&b.path))
+            let af = report.facade.as_deref() == Some(a.path.as_str());
+            let bf = report.facade.as_deref() == Some(b.path.as_str());
+            bf.cmp(&af).then_with(|| b.lines.cmp(&a.lines)).then_with(|| a.path.cmp(&b.path))
         });
         let items: Vec<String> = ranked
             .iter()
             .map(|f| format!("{}({}/{})", short_file_name(&f.path), f.lines, f.max_lines))
             .collect();
-        lines.push(format!(
-            "FILES ({}): {}",
-            report.files.len(),
-            format_files_preview(&items, 6)
-        ));
+        lines.push(format!("{} ({}): {}", l.files_upper, report.files.len(), format_files_preview(&items, 6)));
     }
-
     for f in report.findings.iter().take(4) {
         let sev = severity_label(f.severity);
-        let loc = f
-            .path
-            .as_deref()
-            .map(short_file_name)
-            .unwrap_or(&report.block_id);
-        lines.push(format!("FINDING {sev} [{}] {loc}: {}", f.rule, f.message));
+        let loc = f.path.as_deref().map(short_file_name).unwrap_or(&report.block_id);
+        let msg = localize_finding_message(&f.rule, &f.message, opts.lang);
+        lines.push(format!("{} {sev} [{}] {loc}: {msg}", l.finding, f.rule));
     }
     if report.findings.len() > 4 {
-        lines.push(format!(
-            "FINDINGS: +{} more (use --json)",
-            report.findings.len() - 4
-        ));
+        lines.push(format!("{}: +{} {} ({})", l.findings, report.findings.len() - 4, l.more_word, l.use_json_hint));
     }
-
     if !report.symbols.is_empty() {
-        lines.push(format!("SYMBOLS: {}", join_capped(&report.symbols, 10, ",")));
+        lines.push(format!("{}: {}", l.symbols, join_capped(&report.symbols, 10, ",")));
     }
     if !report.flows.is_empty() {
-        lines.push(format!("FLOWS: [{}]", report.flows.join(",")));
+        lines.push(format!("{}: [{}]", l.flows, report.flows.join(",")));
     }
     if !report.matrix_checks.is_empty() {
-        lines.push(format!("MATRIX: {}", report.matrix_checks.join(" | ")));
+        lines.push(format!("{}: {}", l.matrix, report.matrix_checks.join(" | ")));
     }
-
-    let hint = if report.depth > 1 {
-        "narrow with --depth 1"
-    } else {
-        "use --max-tokens <N> or --json"
-    };
-    apply_token_budget(&lines, opts.max_tokens, hint)
+    if !report.docs.is_empty() {
+        let doc_items: Vec<String> = report.docs.iter().map(|d| format!("{}({})", d.id, d.path)).collect();
+        lines.push(format!("{}: {}", l.docs_upper, doc_items.join(", ")));
+    }
+    let hint = if report.depth > 1 { l.narrow_depth_hint } else { l.use_json_hint };
+    apply_token_budget(&lines, opts.max_tokens, hint, l.more_word)
 }
 
 pub fn format_impact(report: &ImpactReport, opts: &FormatOptions) -> String {
     if opts.json {
         return to_pretty_json(report);
     }
-
-    let depth_label = report
-        .max_depth
-        .map(|d| d.to_string())
-        .unwrap_or_else(|| "all".to_string());
-    let indirect_items: Vec<String> = report
-        .indirect
-        .iter()
-        .map(|e| format!("{}({})", e.id, e.depth))
-        .collect();
+    let l = labels_for(opts.lang);
+    let depth_label = report.max_depth.map(|d| d.to_string()).unwrap_or_else(|| l.all_word.to_string());
+    let indirect_items: Vec<String> = report.indirect.iter().map(|e| format!("{}({})", e.id, e.depth)).collect();
     let header = format!(
-        "IMPACT {} (depth {}): direct=[{}] · indirect=[{}] · flows=[{}]",
-        report.target,
-        depth_label,
-        join_capped(&report.direct, 8, ","),
-        join_capped(&indirect_items, 8, ","),
-        report.flows.join(",")
+        "{} {} ({} {}): {}=[{}] · {}=[{}] · {}=[{}]",
+        l.impact, report.target, l.depth, depth_label,
+        l.direct, join_capped(&report.direct, 8, ","),
+        l.indirect, join_capped(&indirect_items, 8, ","),
+        l.flows.to_lowercase(), report.flows.join(",")
     );
-
     let mut lines = vec![header];
     if !report.affected_files.is_empty() {
-        let items: Vec<String> = report
-            .affected_files
-            .iter()
-            .map(|p| short_file_name(p).to_string())
-            .collect();
-        lines.push(format!(
-            "FILES ({}): {}",
-            report.affected_files.len(),
-            format_files_preview(&items, 6)
-        ));
+        let items: Vec<String> = report.affected_files.iter().map(|p| short_file_name(p).to_string()).collect();
+        lines.push(format!("{} ({}): {}", l.files_upper, report.affected_files.len(), format_files_preview(&items, 6)));
     }
-
-    let hint = if report.max_depth == Some(1) {
-        "use --max-tokens <N> or --json"
-    } else {
-        "narrow with --depth 1"
-    };
-    apply_token_budget(&lines, opts.max_tokens, hint)
+    let hint = if report.max_depth == Some(1) { l.use_json_hint } else { l.narrow_depth_hint };
+    apply_token_budget(&lines, opts.max_tokens, hint, l.more_word)
 }
 
 pub fn format_path(decision: &PathDecision, opts: &FormatOptions) -> String {
     if opts.json {
         return to_pretty_json(decision);
     }
-
+    let l = labels_for(opts.lang);
     if decision.allowed {
-        let suffix = if decision.already_exists {
-            " (exists)"
-        } else {
-            ""
-        };
+        let suffix = if decision.already_exists { l.exists_tag } else { "" };
         return apply_token_budget(
-            &[format!("ALLOW {} -> {}{}", decision.from, decision.to, suffix)],
-            opts.max_tokens,
-            "use --json",
+            &[format!("{} {} -> {}{}", l.allow, decision.from, decision.to, suffix)],
+            opts.max_tokens, l.use_json_hint, l.more_word,
         );
     }
-
     let reason_str: Vec<String> = decision
         .reasons
         .iter()
-        .map(|r| format!("{} ({})", r.rule, r.detail))
+        .map(|r| {
+            let detail = localize_path_reason(&r.rule, &r.detail, opts.lang);
+            format!("{} ({detail})", r.rule)
+        })
         .collect();
-    let mut line = format!(
-        "DENY {} -> {}: {}",
-        decision.from,
-        decision.to,
-        reason_str.join("; ")
-    );
+    let mut line = format!("{} {} -> {}: {}", l.deny, decision.from, decision.to, reason_str.join("; "));
     if !decision.allowed_via.is_empty() {
-        line.push_str(&format!(". Allowed via: {}", decision.allowed_via.join(", ")));
+        line.push_str(&format!(". {}: {}", l.allowed_via, decision.allowed_via.join(", ")));
     }
-
-    apply_token_budget(&[line], opts.max_tokens, "use --json")
+    apply_token_budget(&[line], opts.max_tokens, l.use_json_hint, l.more_word)
 }
 
 fn severity_label(sev: Severity) -> &'static str {
-    match sev {
-        Severity::Red => "RED",
-        Severity::Yellow => "YELLOW",
-        Severity::Info => "INFO",
-    }
+    match sev { Severity::Red => "RED", Severity::Yellow => "YELLOW", Severity::Info => "INFO" }
 }
-
 fn to_pretty_json<T: Serialize>(value: &T) -> String {
     serde_json::to_string_pretty(value).unwrap_or_else(|e| format!("{{\"error\":\"{e}\"}}"))
 }
-
-fn short_file_name(path: &str) -> &str {
-    path.rsplit('/').next().unwrap_or(path)
-}
-
+fn short_file_name(path: &str) -> &str { path.rsplit('/').next().unwrap_or(path) }
 fn join_capped(items: &[String], limit: usize, sep: &str) -> String {
-    if items.len() <= limit {
-        return items.join(sep);
-    }
+    if items.len() <= limit { return items.join(sep); }
     let shown: Vec<&str> = items.iter().take(limit).map(String::as_str).collect();
     format!("{}{sep}(+{})", shown.join(sep), items.len() - limit)
 }
-
 fn format_files_preview(items: &[String], limit: usize) -> String {
-    if items.len() <= limit {
-        return items.join(", ");
-    }
+    if items.len() <= limit { return items.join(", "); }
     let shown: Vec<&str> = items.iter().take(limit).map(String::as_str).collect();
     format!("{} (+{})", shown.join(", "), items.len() - limit)
 }
 
-fn append_fitting_trailer(
-    prefix: &str,
-    remaining: usize,
-    hint: &str,
-    budget: usize,
-) -> Option<String> {
-    for trailer in [
-        format!("... (+{remaining} more; {hint})"),
-        format!("... (+{remaining})"),
-    ] {
+fn append_fitting_trailer(prefix: &str, remaining: usize, hint: &str, more: &str, budget: usize) -> Option<String> {
+    for trailer in [format!("... (+{remaining} {more}; {hint})"), format!("... (+{remaining})")] {
         let combined = format!("{prefix}\n{trailer}");
-        if estimate_tokens(&combined) <= budget {
-            return Some(combined);
-        }
+        if estimate_tokens(&combined) <= budget { return Some(combined); }
     }
     None
 }
 
-fn apply_token_budget(lines: &[String], max_tokens: usize, hint: &str) -> String {
+fn apply_token_budget(lines: &[String], max_tokens: usize, hint: &str, more: &str) -> String {
     let budget = max_tokens.max(1);
     let full = lines.join("\n");
-    if estimate_tokens(&full) <= budget {
-        return full;
-    }
-
+    if estimate_tokens(&full) <= budget { return full; }
     let mut kept: Vec<String> = Vec::new();
     for (idx, line) in lines.iter().enumerate() {
         let remaining = lines.len().saturating_sub(idx + 1);
         let mut candidate = kept.clone();
         candidate.push(line.clone());
-        if remaining > 0 {
-            candidate.push(format!("... (+{remaining} more; {hint})"));
-        }
-        if estimate_tokens(&candidate.join("\n")) <= budget {
-            kept.push(line.clone());
-        } else {
-            break;
-        }
+        if remaining > 0 { candidate.push(format!("... (+{remaining} {more}; {hint})")); }
+        if estimate_tokens(&candidate.join("\n")) <= budget { kept.push(line.clone()); } else { break; }
     }
-
     if !kept.is_empty() {
         let remaining = lines.len().saturating_sub(kept.len());
         let prefix = kept.join("\n");
-        if remaining == 0 {
-            return prefix;
-        }
-        if let Some(fitted) = append_fitting_trailer(&prefix, remaining, hint, budget) {
-            return fitted;
-        }
+        if remaining == 0 { return prefix; }
+        if let Some(fitted) = append_fitting_trailer(&prefix, remaining, hint, more, budget) { return fitted; }
     }
-
-    // När rader kapas får svaret aldrig tyst utelämna kapningsmarkör (så länge budget >= 2).
     let first = lines.first().map(String::as_str).unwrap_or("");
     let remaining = lines.len().saturating_sub(1);
     if remaining > 0 {
-        if let Some(fitted) = append_fitting_trailer(first, remaining, hint, budget) {
-            return fitted;
-        }
-        for trailer in [
-            format!("... (+{remaining} more; {hint})"),
-            format!("... (+{remaining})"),
-        ] {
-            let trailer_tokens = estimate_tokens(&trailer);
-            if budget > trailer_tokens + 2 {
-                let clipped = truncate_to_token_budget(first, budget - trailer_tokens);
+        if let Some(fitted) = append_fitting_trailer(first, remaining, hint, more, budget) { return fitted; }
+        for trailer in [format!("... (+{remaining} {more}; {hint})"), format!("... (+{remaining})")] {
+            let tt = estimate_tokens(&trailer);
+            if budget > tt + 2 {
+                let clipped = truncate_to_token_budget(first, budget - tt);
                 let combined = format!("{clipped}\n{trailer}");
-                if estimate_tokens(&combined) <= budget {
-                    return combined;
-                }
+                if estimate_tokens(&combined) <= budget { return combined; }
             }
         }
     }
-
     truncate_to_token_budget(first, budget)
 }
 
 fn truncate_to_token_budget(text: &str, max_tokens: usize) -> String {
     let budget = max_tokens.max(1);
-    if budget == 1 {
-        return ".".to_string();
-    }
-    if estimate_tokens(text) <= budget {
-        return text.to_string();
-    }
+    if budget == 1 { return ".".to_string(); }
+    if estimate_tokens(text) <= budget { return text.to_string(); }
     let chars: Vec<char> = text.chars().collect();
-    let mut lo = 0usize;
-    let mut hi = chars.len();
+    let (mut lo, mut hi) = (0usize, chars.len());
     while lo < hi {
         let mid = (lo + hi).div_ceil(2);
-        let prefix: String = chars[..mid].iter().collect();
-        let cand = format!("{prefix}...");
-        if estimate_tokens(&cand) <= budget {
-            lo = mid;
-        } else {
-            hi = mid - 1;
-        }
+        let cand = format!("{}...", chars[..mid].iter().collect::<String>());
+        if estimate_tokens(&cand) <= budget { lo = mid; } else { hi = mid - 1; }
     }
     if lo == 0 {
-        if estimate_tokens("...") <= budget {
-            "...".to_string()
-        } else {
-            ".".to_string()
-        }
+        if estimate_tokens("...") <= budget { "...".to_string() } else { ".".to_string() }
     } else {
-        let prefix: String = chars[..lo].iter().collect();
-        format!("{prefix}...")
+        format!("{}...", chars[..lo].iter().collect::<String>())
     }
 }

@@ -5,6 +5,10 @@ use crate::schema::{
     normalize_rel_path, strip_utf8_bom, ArchSpec, LayoutSpec, ObservedFile, ObservedSnapshot,
     OBSERVED_SCANNER_VERSION,
 };
+#[path = "storage_docs.rs"]
+mod storage_docs;
+
+pub use storage_docs::{discover_init_inputs, observe_spec_docs, write_arch_atomic};
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::fmt;
@@ -106,7 +110,7 @@ fn write_json_atomic<T: Serialize>(
     write_bytes_atomic(path, json.as_bytes())
 }
 
-fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> Result<(), StorageError> {
+pub(super) fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> Result<(), StorageError> {
     let parent = path
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
@@ -209,11 +213,13 @@ pub fn load_or_scan_project(
         cache_dirty = true;
     }
 
+    let docs = observe_spec_docs(project_root, spec);
     let snapshot = ObservedSnapshot {
         schema_version: 1,
         scanner_version: OBSERVED_SCANNER_VERSION,
         project: spec.meta.project.clone(),
         files: out_files,
+        docs,
     };
 
     if cache_dirty {
@@ -326,7 +332,7 @@ fn discover_project_files(
     Ok(discovered)
 }
 
-fn join_rel_os_path(base: &Path, norm_rel: &str) -> PathBuf {
+pub(super) fn join_rel_os_path(base: &Path, norm_rel: &str) -> PathBuf {
     if norm_rel == "." {
         return base.to_path_buf();
     }
@@ -365,7 +371,7 @@ fn load_observed_cache(
     (map, true)
 }
 
-fn scan_single_file(
+pub(super) fn scan_single_file(
     rel_path: &str,
     full_path: &Path,
     block_id: Option<String>,
@@ -447,11 +453,11 @@ fn detect_enabled_language(rel_path: &str, enable_py: bool, enable_rs: bool) -> 
     }
 }
 
-fn is_pure_test_path(norm_rel: &str) -> bool {
+pub(super) fn is_pure_test_path(norm_rel: &str) -> bool {
     norm_rel.starts_with("tests/") || norm_rel.contains("/tests/")
 }
 
-fn is_ignored_dir(entry: &DirEntry) -> bool {
+pub(super) fn is_ignored_dir(entry: &DirEntry) -> bool {
     if entry.depth() == 0 || !entry.file_type().is_dir() {
         return false;
     }

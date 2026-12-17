@@ -1,5 +1,5 @@
-use crate::schema::{ArchSpec, BlockSpec, ObservedFile, ZoneSpec};
-use std::collections::BTreeMap;
+use crate::schema::{ArchSpec, BlockSpec, BlockStatus, CheckFinding, ObservedFile, Severity, ZoneSpec};
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct RuleViolation {
@@ -88,4 +88,47 @@ pub(super) fn check_facade_bypass(
             facade, entry_file_in_to_block
         ),
     })
+}
+
+pub(super) fn check_missing_symbols(
+    spec: &ArchSpec,
+    files: &[ObservedFile],
+    strict: bool,
+    findings: &mut BTreeSet<CheckFinding>,
+) {
+    let mut symbols_per_block: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    for f in files {
+        let Some(bid) = f.block_id.as_deref() else {
+            continue;
+        };
+        let set = symbols_per_block.entry(bid).or_default();
+        for sym in &f.symbols {
+            set.insert(sym.as_str());
+        }
+        for reexp in &f.reexports {
+            if let Some(name) = super::analyzer_resolve::reexport_exported_name(reexp) {
+                set.insert(name);
+            }
+        }
+    }
+
+    let sev = if strict { Severity::Red } else { Severity::Yellow };
+    for block in &spec.blocks {
+        if block.status != BlockStatus::Active || block.symbols.is_empty() {
+            continue;
+        }
+        let found = symbols_per_block.get(block.id.as_str());
+        for sym in &block.symbols {
+            let exists = found.is_some_and(|s| s.contains(sym.as_str()));
+            if !exists {
+                findings.insert(CheckFinding {
+                    severity: sev,
+                    rule: "missing_symbol".to_string(),
+                    message: format!("Officiell symbol '{}' saknas i klossen '{}'", sym, block.id),
+                    path: block.facade.clone(),
+                    block_id: Some(block.id.clone()),
+                });
+            }
+        }
+    }
 }

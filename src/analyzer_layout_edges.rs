@@ -67,9 +67,26 @@ pub(super) fn build_forbid_summary(
     zone: Option<&ZoneSpec>,
     block: &BlockSpec,
 ) -> String {
+    build_forbid_summary_lang(spec, zone, block, false)
+}
+
+pub(super) fn build_forbid_summary_en(
+    spec: &ArchSpec,
+    zone: Option<&ZoneSpec>,
+    block: &BlockSpec,
+) -> String {
+    build_forbid_summary_lang(spec, zone, block, true)
+}
+
+fn build_forbid_summary_lang(
+    spec: &ArchSpec,
+    zone: Option<&ZoneSpec>,
+    block: &BlockSpec,
+    is_en: bool,
+) -> String {
     let mut parts = Vec::new();
     if !spec.rules.allow_cycles {
-        parts.push("Inga cirklar".to_string());
+        parts.push(if is_en { "No cycles" } else { "Inga cirklar" }.to_string());
     }
     if let Some(z) = zone {
         let forbidden_zones: Vec<&str> = spec
@@ -83,13 +100,17 @@ pub(super) fn build_forbid_summary(
                 forbidden_zones.join(", ")
             } else {
                 format!(
-                    "{}, {} (+{} övriga)",
+                    "{}, {} (+{} {})",
                     forbidden_zones[0],
                     forbidden_zones[1],
-                    forbidden_zones.len() - 2
+                    forbidden_zones.len() - 2,
+                    if is_en { "more" } else { "övriga" }
                 )
             };
-            parts.push(format!("får EJ anropa {text}"));
+            parts.push(format!(
+                "{} {text}",
+                if is_en { "MUST NOT call" } else { "får EJ anropa" }
+            ));
         }
     }
     let mut forbidden_tags = BTreeSet::new();
@@ -102,10 +123,14 @@ pub(super) fn build_forbid_summary(
     }
     if !forbidden_tags.is_empty() {
         let tag_list: Vec<&str> = forbidden_tags.into_iter().collect();
-        parts.push(format!("får EJ dra in [{}]", tag_list.join(", ")));
+        parts.push(format!(
+            "{} [{}]",
+            if is_en { "MUST NOT depend on" } else { "får EJ dra in" },
+            tag_list.join(", ")
+        ));
     }
     if parts.is_empty() {
-        "Följ zongränser och fasad".to_string()
+        if is_en { "Follow zone boundaries and facade" } else { "Följ zongränser och fasad" }.to_string()
     } else {
         format!("{}.", parts.join("; "))
     }

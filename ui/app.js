@@ -1,4 +1,5 @@
 import { createMapCanvas } from "./canvas.js";
+import { applyStaticTranslations, applyTheme, normalizeLang, normalizeTheme, statusGlyph, t } from "./i18n.js";
 import { renderSidePanel } from "./panel.js";
 import { copyTextToClipboard } from "./prompt.js";
 
@@ -16,9 +17,14 @@ const els = {
   countRedundant: document.getElementById("count-redundant"),
   btnDrift: document.getElementById("btn-drift"),
   countDrift: document.getElementById("count-drift"),
+  btnDocs: document.getElementById("btn-docs"),
+  countDocs: document.getElementById("count-docs"),
   btnSearch: document.getElementById("btn-search"),
   btnFit: document.getElementById("btn-fit"),
   btnResetLayout: document.getElementById("btn-reset-layout"),
+  btnTheme: document.getElementById("btn-theme"),
+  btnLangSv: document.getElementById("btn-lang-sv"),
+  btnLangEn: document.getElementById("btn-lang-en"),
   btnZoomIn: document.getElementById("btn-zoom-in"),
   btnZoomOut: document.getElementById("btn-zoom-out"),
   btnZoom100: document.getElementById("btn-zoom-100"),
@@ -35,10 +41,14 @@ const els = {
 
 const appState = {
   model: null,
+  lang: normalizeLang(safeLocalGet("nordarch.lang")),
+  theme: normalizeTheme(safeLocalGet("nordarch.theme")),
   zoomLevel: "city",
   onlyProblems: false,
   hideDetours: true,
   showDrift: false,
+  showDocs: false,
+  selectedDocId: null,
   selectedBlockIds: [],
   selectedZoneId: null,
   spotlightPrimary: null,
@@ -48,6 +58,23 @@ const appState = {
   toastTimer: null,
   lastCopiedPrompt: "",
 };
+
+function safeLocalGet(key) {
+  try {
+    return window.localStorage?.getItem(key) || "sv";
+  } catch (err) {
+    console.warn("localStorage read failed:", err);
+    return "sv";
+  }
+}
+
+function safeLocalSet(key, val) {
+  try {
+    window.localStorage?.setItem(key, val);
+  } catch (err) {
+    console.warn("localStorage write failed:", err);
+  }
+}
 
 const mapCanvas = createMapCanvas(document.getElementById("map-canvas"), {
   onSelectBlock(blockId, additive) {
@@ -60,6 +87,7 @@ const mapCanvas = createMapCanvas(document.getElementById("map-canvas"), {
       return;
     }
     appState.showDrift = false;
+    appState.showDocs = false;
     appState.selectedZoneId = null;
     appState.spotlightPrimary = blockId;
     if (additive && appState.selectedBlockIds.length > 0) {
@@ -81,8 +109,8 @@ const mapCanvas = createMapCanvas(document.getElementById("map-canvas"), {
     syncView();
     mapCanvas.fitZone(zoneId);
   },
-  onZoneMoved(zoneId, x, y) {
-    saveZonePositions().catch((err) => showToast(`Kunde inte spara layout: ${err.message}`));
+  onZoneMoved() {
+    persistLayout(false).catch((err) => showToast(`Layout error: ${err.message}`));
   },
 });
 
@@ -99,18 +127,25 @@ function showToast(message) {
 function updateTopbar() {
   const m = appState.model;
   if (!m) return;
+  const lang = appState.lang;
   els.projectName.textContent = m.project;
   els.readonlyBadge.classList.toggle("hidden", !m.read_only);
 
   const problemCount = m.red_count + m.yellow_count;
   els.healthPill.className = `badge badge-health ${m.red_count > 0 ? "red" : m.yellow_count > 0 ? "yellow" : "green"}`;
-  els.healthPill.textContent = m.red_count > 0 ? `${m.red_count} röda` : m.yellow_count > 0 ? `${m.yellow_count} gula` : "Grön";
+  els.healthPill.textContent =
+    m.red_count > 0
+      ? `${statusGlyph("red", "active")} ${t(lang, "health.red_n", { n: m.red_count })}`
+      : m.yellow_count > 0
+      ? `${statusGlyph("yellow", "active")} ${t(lang, "health.yellow_n", { n: m.yellow_count })}`
+      : `${statusGlyph("green", "active")} ${t(lang, "health.green")}`;
 
   els.countZones.textContent = String(m.zones.length);
   els.countBlocks.textContent = String(m.block_count);
   els.countProblems.textContent = String(problemCount);
   els.countRedundant.textContent = String(m.redundant_edge_count);
   els.countDrift.textContent = String((m.unmapped_files || []).length);
+  els.countDocs.textContent = String((m.docs || []).length);
 
   els.btnZoomSystem.classList.toggle("active", appState.zoomLevel === "system");
   els.btnZoomCity.classList.toggle("active", appState.zoomLevel === "city");
@@ -121,14 +156,20 @@ function updateTopbar() {
   els.btnDetours.setAttribute("aria-pressed", String(appState.hideDetours));
   els.btnDrift.classList.toggle("active", appState.showDrift);
   els.btnDrift.setAttribute("aria-pressed", String(appState.showDrift));
+  els.btnDocs.classList.toggle("active", appState.showDocs);
+  els.btnDocs.setAttribute("aria-pressed", String(appState.showDocs));
+  els.btnTheme.classList.toggle("active", appState.theme === "colorblind");
+  els.btnTheme.setAttribute("aria-pressed", String(appState.theme === "colorblind"));
+  els.btnLangSv.classList.toggle("active", lang === "sv");
+  els.btnLangEn.classList.toggle("active", lang === "en");
 
   if (appState.spotlightPrimary) {
     els.stageBanner.classList.remove("hidden");
-    els.stageBannerText.textContent = `1-hopps strålkastare: ${appState.spotlightPrimary}`;
+    els.stageBannerText.textContent = t(lang, "banner.spotlight", { id: appState.spotlightPrimary });
   } else if (appState.selectedZoneId) {
     const z = m.zones.find((item) => item.id === appState.selectedZoneId);
     els.stageBanner.classList.remove("hidden");
-    els.stageBannerText.textContent = `Zonfokus: ${z ? z.name : appState.selectedZoneId}`;
+    els.stageBannerText.textContent = t(lang, "banner.zone", { name: z ? z.name : appState.selectedZoneId });
   } else {
     els.stageBanner.classList.add("hidden");
   }
@@ -139,6 +180,7 @@ const panelHandlers = {
     if (!blockId) return;
     appState.zoomLevel = "city";
     appState.showDrift = false;
+    appState.showDocs = false;
     appState.selectedZoneId = null;
     appState.selectedBlockIds = [blockId];
     appState.spotlightPrimary = blockId;
@@ -149,6 +191,16 @@ const panelHandlers = {
     appState.showDrift = false;
     syncView();
   },
+  onOpenDoc(docId) {
+    appState.showDrift = false;
+    appState.showDocs = true;
+    appState.selectedDocId = docId || null;
+    syncView();
+  },
+  onCloseDocs() {
+    appState.showDocs = false;
+    syncView();
+  },
   onIntentChange(text) {
     appState.customIntent = text;
   },
@@ -156,16 +208,20 @@ const panelHandlers = {
     appState.lastCopiedPrompt = promptText;
     window.__NORDARCH_LAST_PROMPT__ = promptText;
     const ok = await copyTextToClipboard(promptText);
-    showToast(ok ? "AI-uppdrag kopierat till urklipp" : "AI-uppdrag skapat (urklipp blockerat)");
+    showToast(t(appState.lang, ok ? "mission.copied" : "mission.blocked"));
   },
 };
 
 function syncView() {
+  applyTheme(appState.theme);
+  applyStaticTranslations(appState.lang);
   updateTopbar();
   mapCanvas.setViewOptions({
     zoomLevel: appState.zoomLevel,
     onlyProblems: appState.onlyProblems,
     hideDetours: appState.hideDetours,
+    theme: appState.theme,
+    lang: appState.lang,
     selectedBlockIds: appState.selectedBlockIds,
     selectedZoneId: appState.selectedZoneId,
     spotlightPrimary: appState.spotlightPrimary,
@@ -173,10 +229,12 @@ function syncView() {
   renderSidePanel(els.sidePanel, appState, panelHandlers);
 }
 
-async function saveZonePositions() {
+async function persistLayout(silentReadOnly = false) {
   if (!appState.model) return;
   if (appState.model.read_only) {
-    showToast("Skrivskyddat läge — kvartersflytt sparas bara lokalt i sessionen");
+    if (!silentReadOnly) {
+      showToast(t(appState.lang, "layout.readonly_toast"));
+    }
     return;
   }
   const zones = {};
@@ -186,15 +244,35 @@ async function saveZonePositions() {
   const res = await fetch("/api/layout", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ schema_version: 1, zones }),
+    body: JSON.stringify({ schema_version: 1, lang: appState.lang, theme: appState.theme, zones }),
   });
   if (!res.ok) {
     const err = await res.text();
-    showToast(`Kunde inte spara layout: ${err}`);
+    showToast(`Layout error: ${err}`);
     return;
   }
   const data = await res.json();
-  showToast(data.saved ? "Layout sparad till docs/arch.layout.json" : "Layout uppdaterad");
+  if (!silentReadOnly) {
+    showToast(t(appState.lang, data.saved ? "layout.saved" : "layout.updated"));
+  }
+}
+
+function toggleTheme() {
+  appState.theme = appState.theme === "colorblind" ? "default" : "colorblind";
+  safeLocalSet("nordarch.theme", appState.theme);
+  syncView();
+  showToast(t(appState.lang, appState.theme === "colorblind" ? "theme.on" : "theme.off"));
+  persistLayout(true).catch((err) => console.warn("persist theme failed:", err));
+}
+
+function setLanguage(nextLang) {
+  const norm = normalizeLang(nextLang);
+  if (appState.lang === norm) return;
+  appState.lang = norm;
+  safeLocalSet("nordarch.lang", norm);
+  syncView();
+  showToast(t(norm, "lang.saved"));
+  persistLayout(true).catch((err) => console.warn("persist lang failed:", err));
 }
 
 async function resetLayout() {
@@ -202,7 +280,7 @@ async function resetLayout() {
   if (!appState.model.read_only) {
     const res = await fetch("/api/layout/reset", { method: "POST" });
     if (!res.ok) {
-      showToast("Kunde inte återställa layout på disk");
+      showToast(t(appState.lang, "layout.reset_err"));
       return;
     }
   }
@@ -211,13 +289,15 @@ async function resetLayout() {
   appState.spotlightPrimary = null;
   appState.onlyProblems = false;
   appState.showDrift = false;
+  appState.showDocs = false;
   await loadModel(false);
-  showToast("Layout återställd");
+  showToast(t(appState.lang, "layout.reset_ok"));
 }
 
 function searchModel(query) {
   const q = query.trim().toLowerCase();
   const m = appState.model;
+  const lang = appState.lang;
   if (!m) return [];
   const results = [];
   for (const b of m.blocks) {
@@ -233,17 +313,41 @@ function searchModel(query) {
       else if (b.summary.toLowerCase().includes(q)) score = 60;
       else if ((b.symbols || []).some((s) => s.toLowerCase().includes(q))) {
         score = 80;
-        hint = `symbol i ${b.zone}`;
+        hint = t(lang, "spotlight.hint.sym", { zone: b.zone });
       } else if ((b.files || []).some((f) => f.path.toLowerCase().includes(q))) {
         score = 72;
-        hint = `fil i ${b.zone}`;
-      } else if ((b.tags || []).some((t) => t.toLowerCase().includes(q))) {
+        hint = t(lang, "spotlight.hint.file", { zone: b.zone });
+      } else if ((b.tags || []).some((tg) => tg.toLowerCase().includes(q))) {
         score = 65;
-        hint = `tagg i ${b.zone}`;
+        hint = t(lang, "spotlight.hint.tag", { zone: b.zone });
       }
     }
     if (score > 0) {
       results.push({ kind: "block", id: b.id, title: b.id, hint, health: b.health, score });
+    }
+  }
+  for (const d of m.docs || []) {
+    let score = 0;
+    if (!q) {
+      score = 40;
+    } else {
+      const idLow = d.id.toLowerCase();
+      const titleLow = d.title.toLowerCase();
+      if (idLow === q || titleLow === q) score = 96;
+      else if (titleLow.startsWith(q) || idLow.startsWith(q)) score = 88;
+      else if (titleLow.includes(q) || idLow.includes(q) || d.path.toLowerCase().includes(q)) score = 76;
+      else if ((d.headings || []).some((h) => h.toLowerCase().includes(q))) score = 74;
+      else if (d.summary.toLowerCase().includes(q)) score = 62;
+      else if ((d.tags || []).some((tg) => tg.toLowerCase().includes(q))) score = 58;
+    }
+    if (score > 0) {
+      results.push({
+        kind: "doc",
+        id: d.id,
+        title: d.title,
+        hint: t(lang, "spotlight.hint.doc", { path: d.path }),
+        score,
+      });
     }
   }
   results.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
@@ -256,7 +360,7 @@ function renderSpotlightList() {
   const ms = (performance.now() - t0).toFixed(2);
   appState.spotlightMatches = matches;
   if (appState.spotlightIndex >= matches.length) appState.spotlightIndex = 0;
-  els.spotlightMeta.textContent = `${matches.length} träffar (${ms} ms)`;
+  els.spotlightMeta.textContent = t(appState.lang, "spotlight.meta", { count: matches.length, ms });
   els.spotlightResults.innerHTML = "";
   matches.forEach((item, idx) => {
     const li = document.createElement("li");
@@ -276,8 +380,16 @@ function renderSpotlightList() {
 function chooseSpotlightItem(item) {
   if (!item) return;
   closeSpotlight();
+  if (item.kind === "doc") {
+    appState.showDrift = false;
+    appState.showDocs = true;
+    appState.selectedDocId = item.id;
+    syncView();
+    return;
+  }
   appState.zoomLevel = "city";
   appState.showDrift = false;
+  appState.showDocs = false;
   appState.selectedZoneId = null;
   appState.selectedBlockIds = [item.id];
   appState.spotlightPrimary = item.id;
@@ -308,12 +420,18 @@ async function loadModel(preserveCamera = false) {
   }
   if (!model) {
     const res = await fetch("/api/model", { cache: "no-store" });
-    if (!res.ok) {
-      throw new Error(`HTTP ${res.status} från /api/model`);
-    }
+    if (!res.ok) throw new Error(`HTTP ${res.status} /api/model`);
     model = await res.json();
   }
   appState.model = model;
+  if (model.lang) {
+    appState.lang = normalizeLang(model.lang);
+    safeLocalSet("nordarch.lang", appState.lang);
+  }
+  if (model.theme) {
+    appState.theme = normalizeTheme(model.theme);
+    safeLocalSet("nordarch.theme", appState.theme);
+  }
   if (!preserveCamera) {
     appState.zoomLevel = model.default_zoom === "system" ? "system" : "city";
   }
@@ -342,8 +460,17 @@ els.btnDetours.addEventListener("click", () => {
 });
 els.btnDrift.addEventListener("click", () => {
   appState.showDrift = !appState.showDrift;
+  if (appState.showDrift) appState.showDocs = false;
   syncView();
 });
+els.btnDocs.addEventListener("click", () => {
+  appState.showDocs = !appState.showDocs;
+  if (appState.showDocs) appState.showDrift = false;
+  syncView();
+});
+els.btnTheme.addEventListener("click", toggleTheme);
+els.btnLangSv.addEventListener("click", () => setLanguage("sv"));
+els.btnLangEn.addEventListener("click", () => setLanguage("en"));
 els.btnSearch.addEventListener("click", openSpotlight);
 els.btnFit.addEventListener("click", () => mapCanvas.fitAll());
 els.btnResetLayout.addEventListener("click", resetLayout);
@@ -404,5 +531,5 @@ window.addEventListener("keydown", (ev) => {
 
 loadModel(false).catch((err) => {
   console.error("Kunde inte ladda NordArch UI:", err);
-  els.sidePanel.textContent = `Fel vid laddning av modell: ${err.message}`;
+  els.sidePanel.textContent = `Load error: ${err.message}`;
 });

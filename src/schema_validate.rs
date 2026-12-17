@@ -1,4 +1,4 @@
-use super::schema_types::{BlockSpec, FlowSpec, MatrixSpec, SchemaError, ZoneSpec};
+use super::schema_types::{BlockSpec, DocSpec, FlowSpec, MatrixSpec, SchemaError, ZoneSpec};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) fn validate_zones(zones: &[ZoneSpec]) -> Result<BTreeSet<String>, SchemaError> {
@@ -205,4 +205,42 @@ fn parse_matrix_key(key: &str, matrix_id: &str) -> Result<(usize, usize), Schema
         .parse::<usize>()
         .map_err(|_| SchemaError::new(format!("Ogiltigt kolumnindex i '{key}'.")))?;
     Ok((r, c))
+}
+
+pub(super) fn validate_docs(
+    docs: &[DocSpec],
+    block_ids: &BTreeSet<String>,
+) -> Result<(), SchemaError> {
+    let mut doc_ids = BTreeSet::new();
+    for d in docs {
+        let id = d.id.trim();
+        let path = d.path.trim();
+        if id.is_empty() || path.is_empty() || d.title.trim().is_empty() || d.summary.trim().is_empty() {
+            return Err(SchemaError::new(
+                "Varje dokument i docs måste ha icke-tomt id, path, title och summary.",
+            ));
+        }
+        if !doc_ids.insert(id.to_string()) {
+            return Err(SchemaError::new(format!("Duplicerat dokument-id: '{id}'.")));
+        }
+        if path.starts_with('/')
+            || path.starts_with('\\')
+            || path.split(['/', '\\']).any(|seg| seg == "..")
+            || path.as_bytes().get(1) == Some(&b':')
+        {
+            return Err(SchemaError::new(format!(
+                "Dokument '{id}' har ogiltig relativ sökväg '{}'.",
+                d.path
+            )));
+        }
+        for bid in &d.blocks {
+            let trimmed = bid.trim();
+            if !block_ids.contains(trimmed) {
+                return Err(SchemaError::new(format!(
+                    "Dokument '{id}' pekar på okänd byggkloss '{trimmed}'."
+                )));
+            }
+        }
+    }
+    Ok(())
 }

@@ -1,14 +1,25 @@
-export function defaultIntentForBlock(block) {
-  if (!block) return "Granska ansvar och beroenden innan ändring.";
+export function defaultIntentForBlock(block, lang = "sv") {
+  const isEn = lang === "en";
+  if (!block) {
+    return isEn
+      ? "Review responsibilities and dependencies before changing."
+      : "Granska ansvar och beroenden innan ändring.";
+  }
   const firstRed = (block.findings || []).find((f) => f.severity === "red");
   if (firstRed) {
-    return `Åtgärda ${firstRed.rule}: ${firstRed.message}`;
+    return isEn
+      ? `Fix ${firstRed.rule}: ${firstRed.message}`
+      : `Åtgärda ${firstRed.rule}: ${firstRed.message}`;
   }
   const firstWarn = (block.findings || []).find((f) => f.severity === "yellow");
   if (firstWarn) {
-    return `Förebygg tak eller drift: ${firstWarn.message}`;
+    return isEn
+      ? `Prevent limit or drift: ${firstWarn.message}`
+      : `Förebygg tak eller drift: ${firstWarn.message}`;
   }
-  return `Utöka eller refaktorera ${block.id} med bibehållen ren arkitektur.`;
+  return isEn
+    ? `Extend or refactor ${block.id} while keeping clean architecture.`
+    : `Utöka eller refaktorera ${block.id} med bibehållen ren arkitektur.`;
 }
 
 export function estimateTokens(text) {
@@ -17,7 +28,8 @@ export function estimateTokens(text) {
   return Math.max(words, Math.ceil(text.length / 4));
 }
 
-export function buildAiMissionPrompt(model, selectedIds, customIntent) {
+export function buildAiMissionPrompt(model, selectedIds, customIntent, lang = "sv") {
+  const isEn = lang === "en";
   const blocksById = new Map((model?.blocks || []).map((b) => [b.id, b]));
   const chosen = (selectedIds || [])
     .map((id) => blocksById.get(id))
@@ -29,11 +41,15 @@ export function buildAiMissionPrompt(model, selectedIds, customIntent) {
   }
 
   const primary = chosen[0];
-  const intent = (customIntent || "").trim() || defaultIntentForBlock(primary);
+  const intent = (customIntent || "").trim() || defaultIntentForBlock(primary, lang);
   const maxLines = model?.max_file_lines || 600;
 
   const targetLine = chosen
     .map((b) => {
+      if (isEn) {
+        const facadePart = b.facade ? `, facade: ${b.facade}` : "";
+        return `${b.id} (zone: ${b.zone}${facadePart}, max ${maxLines} lines)`;
+      }
       const facadePart = b.facade ? `, fasad: ${b.facade}` : "";
       return `${b.id} (zon: ${b.zone}${facadePart}, max ${maxLines} rader)`;
     })
@@ -41,31 +57,63 @@ export function buildAiMissionPrompt(model, selectedIds, customIntent) {
 
   const ruleParts = [];
   if (primary.facade) {
-    ruleParts.push(`Behåll fasaden ${primary.facade}`);
+    ruleParts.push(isEn ? `Keep facade ${primary.facade}` : `Behåll fasaden ${primary.facade}`);
   }
   if (primary.files && primary.files.length > 0) {
-    ruleParts.push(`nya hjälpfiler ska följa ${primary.id}:s sökvägsmönster`);
+    ruleParts.push(
+      isEn
+        ? `new helper files must match ${primary.id}'s path pattern`
+        : `nya hjälpfiler ska följa ${primary.id}:s sökvägsmönster`
+    );
   } else {
-    ruleParts.push("lägg bara filer som matchar klossens paths i docs/arch.json");
+    ruleParts.push(
+      isEn
+        ? "only add files matching the block's paths in docs/arch.json"
+        : "lägg bara filer som matchar klossens paths i docs/arch.json"
+    );
   }
   const rulesText = ruleParts.join("; ") + ".";
 
   const forbidSet = new Set();
   for (const b of chosen) {
-    if (b.forbid_summary) {
-      forbidSet.add(b.forbid_summary);
-    }
+    const summary = isEn ? (b.forbid_summary_en || b.forbid_summary) : b.forbid_summary;
+    if (summary) forbidSet.add(summary);
   }
-  const forbidText = Array.from(forbidSet).join(" ") || "Inga cirklar eller otillåtna zonberoenden.";
+  const forbidText =
+    Array.from(forbidSet).join(" ") ||
+    (isEn ? "No cycles or forbidden zone dependencies." : "Inga cirklar eller otillåtna zonberoenden.");
+
+  const chosenIdSet = new Set(chosen.map((b) => b.id));
+  const linkedDocs = (model?.docs || []).filter((d) =>
+    (d.blocks || []).some((bid) => chosenIdSet.has(bid))
+  );
 
   const focusCmd = `nordarch focus ${primary.id}`;
-  return [
-    `UPPDRAG (NordArch): ${intent}`,
-    `MÅLKLOSS: ${targetLine}`,
-    `REGLER: ${rulesText}`,
-    `FÖRBJUDET: ${forbidText}`,
-    `KONTROLL: Kör \`${focusCmd}\` före ändring och \`nordarch check --strict\` efteråt.`,
-  ].join("\n");
+  const lines = isEn
+    ? [
+        `MISSION (NordArch): ${intent}`,
+        `TARGET BLOCK: ${targetLine}`,
+        `RULES: ${rulesText}`,
+        `FORBIDDEN: ${forbidText}`,
+      ]
+    : [
+        `UPPDRAG (NordArch): ${intent}`,
+        `MÅLKLOSS: ${targetLine}`,
+        `REGLER: ${rulesText}`,
+        `FÖRBJUDET: ${forbidText}`,
+      ];
+
+  if (linkedDocs.length > 0) {
+    const docList = linkedDocs.map((d) => `${d.id} (${d.path})`).join(", ");
+    lines.push(isEn ? `DOCS: ${docList}` : `DOKUMENT: ${docList}`);
+  }
+
+  lines.push(
+    isEn
+      ? `CHECK: Run \`${focusCmd}\` before editing and \`nordarch check --strict\` afterwards.`
+      : `KONTROLL: Kör \`${focusCmd}\` före ändring och \`nordarch check --strict\` efteråt.`
+  );
+  return lines.join("\n");
 }
 
 export async function copyTextToClipboard(text) {

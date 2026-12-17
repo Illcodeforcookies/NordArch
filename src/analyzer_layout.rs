@@ -1,7 +1,7 @@
 use super::analyzer_graph::build_adjacency;
 use super::analyzer_layout_edges::{
-    assign_port_codes, build_forbid_summary, build_zone_edges, collect_cycle_block_pairs,
-    collect_facade_bypass_pairs, is_edge_violating,
+    assign_port_codes, build_forbid_summary, build_forbid_summary_en, build_zone_edges,
+    collect_cycle_block_pairs, collect_facade_bypass_pairs, is_edge_violating,
 };
 use super::analyzer_query::bfs_within;
 use super::analyzer_resolve::reexport_exported_name;
@@ -116,7 +116,14 @@ pub fn compute_ui_model(
             .map(|fl| fl.id.clone())
             .collect();
         let matrix_checks = collect_matrix_checks(&spec.matrices, &b.id);
+        let docs: Vec<String> = spec
+            .docs
+            .iter()
+            .filter(|d| d.blocks.iter().any(|bid| bid == &b.id))
+            .map(|d| d.id.clone())
+            .collect();
         let forbid_summary = build_forbid_summary(spec, zone, b);
+        let forbid_summary_en = build_forbid_summary_en(spec, zone, b);
         let impact_count = bfs_within(&rev_adj, &b.id, None).len();
 
         blocks.push(UiBlock {
@@ -138,7 +145,9 @@ pub fn compute_ui_model(
             dependencies,
             flows,
             matrix_checks,
+            docs,
             forbid_summary,
+            forbid_summary_en,
             impact_count,
             is_bus: bus_ids.contains(&b.id),
             port_code: port_codes.get(&b.id).cloned(),
@@ -198,10 +207,16 @@ pub fn compute_ui_model(
         "city".to_string()
     };
 
+    let docs = super::analyzer_docs::build_ui_docs(analysis);
+    let lang = saved_layout.and_then(|l| l.lang.clone());
+    let theme = saved_layout.and_then(|l| l.theme.clone());
+
     UiModel {
         project: spec.meta.project.clone(),
         default_zoom,
         read_only: false,
+        lang,
+        theme,
         max_file_lines: spec.rules.max_file_lines,
         file_count: analysis.report.file_count,
         block_count: analysis.report.block_count,
@@ -213,6 +228,7 @@ pub fn compute_ui_model(
         block_edges,
         zone_edges,
         unmapped_files,
+        docs,
         findings: analysis.report.findings.clone(),
     }
 }

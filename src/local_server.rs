@@ -1,4 +1,4 @@
-use crate::analyzer::{compute_ui_model, evaluate_architecture};
+use crate::analyzer::{compute_ui_model, evaluate_architecture_with_docs};
 use crate::schema::LayoutSpec;
 use crate::storage::{
     load_arch_spec, load_layout_spec, load_or_scan_project, write_layout_atomic,
@@ -23,6 +23,7 @@ const UI_CANVAS_JS: &str = include_str!("../ui/canvas.js");
 const UI_CANVAS_DRAW_JS: &str = include_str!("../ui/canvas_draw.js");
 const UI_PANEL_JS: &str = include_str!("../ui/panel.js");
 const UI_PROMPT_JS: &str = include_str!("../ui/prompt.js");
+const UI_I18N_JS: &str = include_str!("../ui/i18n.js");
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LocalServerError {
@@ -178,6 +179,9 @@ fn handle_request(mut req: Request, config: &UiServerConfig) {
         (Method::Get, "/prompt.js") => {
             respond_text(req, 200, "application/javascript; charset=utf-8", UI_PROMPT_JS);
         }
+        (Method::Get, "/i18n.js") => {
+            respond_text(req, 200, "application/javascript; charset=utf-8", UI_I18N_JS);
+        }
         (Method::Get, "/api/health") => {
             let body = serde_json::json!({
                 "ok": true,
@@ -269,8 +273,9 @@ fn build_ui_model_json(config: &UiServerConfig) -> Result<String, LocalServerErr
     let spec = load_arch_spec(&config.arch_path).map_err(|e| LocalServerError::new(e.to_string()))?;
     let snapshot = load_or_scan_project(&config.project_root, &spec, config.cache_path.as_deref())
         .map_err(|e| LocalServerError::new(e.to_string()))?;
-    let analysis = evaluate_architecture(&spec, &snapshot.files, false)
-        .map_err(|e| LocalServerError::new(e.to_string()))?;
+    let analysis =
+        evaluate_architecture_with_docs(&spec, &snapshot.files, &snapshot.docs, false)
+            .map_err(|e| LocalServerError::new(e.to_string()))?;
     let saved_layout = match &config.layout_read_path {
         Some(path) => load_layout_spec(path).map_err(|e| LocalServerError::new(e.to_string()))?,
         None => None,
@@ -313,6 +318,16 @@ fn parse_and_validate_layout(bytes: &[u8]) -> Result<LayoutSpec, String> {
         serde_json::from_slice(bytes).map_err(|e| format!("Ogiltig layout-JSON: {e}"))?;
     if layout.schema_version != 1 {
         return Err("schema_version måste vara 1.".to_string());
+    }
+    if let Some(lang) = &layout.lang {
+        if lang != "sv" && lang != "en" {
+            return Err(format!("Ogiltigt språk i layout-JSON: '{lang}'."));
+        }
+    }
+    if let Some(theme) = &layout.theme {
+        if theme != "default" && theme != "colorblind" {
+            return Err(format!("Ogiltigt tema i layout-JSON: '{theme}'."));
+        }
     }
     if layout.zones.len() > 256 {
         return Err("För många zoner i layout-JSON.".to_string());

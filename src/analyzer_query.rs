@@ -233,10 +233,13 @@ pub(super) fn find_matches(
             .then_with(|| a.files.cmp(&b.files))
     });
 
+    let doc_matches = super::analyzer_docs::find_doc_matches(analysis, &needle, zone_filter);
+
     Ok(FindReport {
         query: query.trim().to_string(),
         zone_filter: zone_filter.map(str::to_string),
         matches,
+        doc_matches,
     })
 }
 
@@ -349,6 +352,8 @@ pub(super) fn compute_focus(
         .cloned()
         .collect();
 
+    let docs = super::analyzer_docs::collect_focus_docs(analysis, &block.id);
+
     Ok(FocusReport {
         target: target.trim().to_string(),
         target_file: resolved.file_path,
@@ -366,6 +371,7 @@ pub(super) fn compute_focus(
         symbols: symbols.into_iter().collect(),
         flows,
         matrix_checks,
+        docs,
         findings,
     })
 }

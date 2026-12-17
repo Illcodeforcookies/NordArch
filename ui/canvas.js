@@ -10,6 +10,8 @@ export function createMapCanvas(canvas, handlers) {
     zoomLevel: "city",
     onlyProblems: false,
     hideDetours: true,
+    theme: "default",
+    lang: "sv",
     selectedBlockIds: [],
     selectedZoneId: null,
     spotlightPrimary: null,
@@ -306,6 +308,7 @@ export function createMapCanvas(canvas, handlers) {
         zoomLevel: state.zoomLevel,
         onlyProblems: state.onlyProblems,
         hideDetours: state.hideDetours,
+        theme: state.theme,
         selectedBlockIds: [...state.selectedBlockIds],
         selectedZoneId: state.selectedZoneId,
         spotlightPrimary: state.spotlightPrimary,
@@ -350,10 +353,12 @@ export function createMapCanvas(canvas, handlers) {
         requestDraw();
       }
     },
-    setViewOptions({ zoomLevel, onlyProblems, hideDetours, selectedBlockIds, selectedZoneId, spotlightPrimary }) {
+    setViewOptions({ zoomLevel, onlyProblems, hideDetours, theme, lang, selectedBlockIds, selectedZoneId, spotlightPrimary }) {
       if (zoomLevel !== undefined) state.zoomLevel = zoomLevel;
       if (onlyProblems !== undefined) state.onlyProblems = onlyProblems;
       if (hideDetours !== undefined) state.hideDetours = hideDetours;
+      if (theme !== undefined) state.theme = theme;
+      if (lang !== undefined) state.lang = lang;
       if (selectedBlockIds !== undefined) state.selectedBlockIds = selectedBlockIds;
       if (selectedZoneId !== undefined) state.selectedZoneId = selectedZoneId;
       if (spotlightPrimary !== undefined) {

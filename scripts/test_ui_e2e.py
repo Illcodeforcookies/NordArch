@@ -280,6 +280,7 @@ def navigate_and_wait(cdp: CdpClient, url: str) -> float:
     cdp.call("Page.navigate", {"url": url})
     wait_until(
         lambda: cdp.eval("Boolean(window.__NORDARCH_DEBUG__ && window.__NORDARCH_DEBUG__.getSnapshot().blocks.length > 0)"),
+        timeout=15.0,
         msg="UI-modell laddades inte",
     )
     cdp.eval("window.__NORDARCH_DEBUG__.renderNow()")
@@ -424,7 +425,39 @@ def main() -> int:
             assert "UPPDRAG (NordArch):" in prompt and "MÅLKLOSS: schema" in prompt and "nordarch focus schema" in prompt, prompt
             cdp.eval("window.__NORDARCH_DEBUG__.renderNow()")
             cdp.screenshot(SHOTS_DIR / "04_nordarch_ctrlk.png")
-            print(f"Scenario A OK: laddtid {load_ms:.1f} ms, 0 överlapp, Ctrl+K & AI-uppdrag OK")
+
+            # Verifiera Dokument-panelen och Ctrl+K-sökning på dokument
+            cdp.click_selector("#btn-docs")
+            wait_until(lambda: "Arkitekturöversikt" in (cdp.eval("document.getElementById('side-panel').innerText") or ""))
+            assert cdp.eval("document.getElementById('side-panel').scrollTop") == 0
+            cdp.screenshot(SHOTS_DIR / "07_nordarch_dokument.png")
+            cdp.key("k", "KeyK", 75, modifiers=2)
+            wait_until(lambda: cdp.eval("!document.getElementById('spotlight-backdrop').classList.contains('hidden')"))
+            cdp.call("Input.insertText", {"text": "LGPL"})
+            time.sleep(0.1)
+            cdp.key("Enter", "Enter", 13)
+            wait_until(lambda: cdp.eval("Boolean(document.querySelector('.doc-card.active'))"))
+
+            # Växla till Engelska och verifiera UI + AI-uppdrag inkl. DOCS:
+            cdp.click_selector("#btn-lang-en")
+            wait_until(lambda: "Problems only" in (cdp.eval("document.getElementById('btn-problems').innerText") or ""))
+            assert "Docs" in (cdp.eval("document.getElementById('btn-docs').innerText") or "")
+            pt_s = cdp.eval(
+                "(() => { const b = window.__NORDARCH_DEBUG__.getSnapshot().blocks.find(x => x.id === 'schema'); "
+                "return window.__NORDARCH_DEBUG__.worldToClient(b.rect.x + b.rect.w / 2, b.rect.y + b.rect.h / 2); })()"
+            )
+            cdp.click(pt_s["x"], pt_s["y"])
+            wait_until(lambda: cdp.eval("window.__NORDARCH_DEBUG__.getSnapshot().selectedBlockIds[0] === 'schema'"))
+            cdp.click_selector("#btn-copy-mission")
+            en_prompt = wait_until(lambda: cdp.eval("window.__NORDARCH_LAST_PROMPT__ || ''") if "MISSION (NordArch):" in (cdp.eval("window.__NORDARCH_LAST_PROMPT__ || ''")) else "")
+            assert "TARGET BLOCK: schema" in en_prompt and "DOCS:" in en_prompt, en_prompt
+            assert "FORBIDDEN: No cycles; MUST NOT call" in en_prompt and "får EJ" not in en_prompt, en_prompt
+            cdp.eval("window.__NORDARCH_DEBUG__.renderNow()")
+            cdp.screenshot(SHOTS_DIR / "08_nordarch_english.png")
+            cdp.click_selector("#btn-lang-sv")
+            wait_until(lambda: "Bara problem" in (cdp.eval("document.getElementById('btn-problems').innerText") or ""))
+
+            print(f"Scenario A OK: laddtid {load_ms:.1f} ms, 0 överlapp, Ctrl+K, Dokument & SV/EN OK")
         finally:
             srv_a.terminate()
             srv_a.wait(timeout=5)
@@ -453,17 +486,31 @@ def main() -> int:
             assert drift_txt
             cdp.click_selector("#btn-drift")
 
+            # Färgblind-säkert tema + problemsymboler (persisteras med layout)
+            cdp.click_selector("#btn-theme")
+            wait_until(lambda: cdp.eval("document.documentElement.dataset.theme === 'colorblind'"))
+            assert cdp.eval("window.__NORDARCH_DEBUG__.getSnapshot().theme === 'colorblind'")
+            cdp.eval("window.__NORDARCH_DEBUG__.renderNow()")
+            cdp.screenshot(SHOTS_DIR / "09_colorblind_mode.png")
+
             app_z = cdp.eval("window.__NORDARCH_DEBUG__.getSnapshot().zones.find(z => z.id === 'app')")
             p1 = cdp.eval(f"window.__NORDARCH_DEBUG__.worldToClient({app_z['rect']['x'] + 60}, {app_z['rect']['y'] + 20})")
             cdp.drag(p1["x"], p1["y"], p1["x"] + 90, p1["y"] + 30)
-            wait_until(lambda: (fix_dir / "docs" / "arch.layout.json").is_file(), msg="arch.layout.json sparades inte")
+            wait_until(
+                lambda: "Layout sparad till docs/arch.layout.json" in (cdp.eval("document.getElementById('toast').textContent") or ""),
+                msg="Layoutsparning bekräftades inte i UI",
+            )
+            assert (fix_dir / "docs" / "arch.layout.json").is_file(), "arch.layout.json saknas efter sparning"
             moved_x = cdp.eval("window.__NORDARCH_DEBUG__.getSnapshot().zones.find(z => z.id === 'app').rect.x")
             assert abs(moved_x - app_z["rect"]["x"]) > 20
 
             navigate_and_wait(cdp, url_b)
             reloaded_x = cdp.eval("window.__NORDARCH_DEBUG__.getSnapshot().zones.find(z => z.id === 'app').rect.x")
             assert abs(reloaded_x - moved_x) < 1.5, f"Sparad position gick förlorad: {moved_x} vs {reloaded_x}"
-            print("Scenario B OK: Bara problem, Dölj omvägar, Drift och kvartersdragning persisterad")
+            assert cdp.eval("window.__NORDARCH_DEBUG__.getSnapshot().theme === 'colorblind'"), "Färgblindstema ska persisteras"
+            cdp.click_selector("#btn-theme")
+            wait_until(lambda: cdp.eval("document.documentElement.dataset.theme === 'default'"))
+            print("Scenario B OK: Bara problem, Dölj omvägar, Drift, Färgblindstema och kvartersdragning persisterad")
         finally:
             srv_b.terminate()
             srv_b.wait(timeout=5)

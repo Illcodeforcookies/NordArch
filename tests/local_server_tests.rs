@@ -28,11 +28,15 @@ fn setup_test_project() -> TempDirGuard {
           "blocks": [
             { "id": "model", "zone": "core", "status": "active", "tags": ["pure"], "summary": "Modell", "paths": ["src/model.py"] },
             { "id": "cli",   "zone": "app",  "status": "active", "tags": ["io"],   "summary": "CLI",    "paths": ["src/cli.py"] }
+          ],
+          "docs": [
+            { "id": "guide", "path": "docs/GUIDE.md", "title": "Serverguide", "summary": "Lokal webbserver", "blocks": ["cli"], "tags": ["ui"] }
           ]
         }"#,
     );
     write_utf8(&root.join("src/model.py"), "x = 1\n");
     write_utf8(&root.join("src/cli.py"), "import model\n");
+    write_utf8(&root.join("docs/GUIDE.md"), "# Serverguide\n\n## Endpoints\n");
     repo
 }
 
@@ -120,6 +124,7 @@ fn local_server_serves_assets_model_and_saves_layout_atomically() {
         ("/canvas_draw.js", "javascript"),
         ("/panel.js", "javascript"),
         ("/prompt.js", "javascript"),
+        ("/i18n.js", "javascript"),
     ] {
         let resp = http_request(port, "GET", path, &[], "");
         assert_eq!(resp.status, 200, "GET {path} gav {}", resp.status);
@@ -137,6 +142,11 @@ fn local_server_serves_assets_model_and_saves_layout_atomically() {
     let json1: serde_json::Value = serde_json::from_str(&model1.body).unwrap();
     assert_eq!(json1["project"], "ServerTest");
     assert_eq!(json1["read_only"], false);
+    let docs1 = json1["docs"].as_array().expect("docs-array i UiModel");
+    assert_eq!(docs1.len(), 1);
+    assert_eq!(docs1[0]["id"], "guide");
+    assert_eq!(docs1[0]["exists"], true);
+    assert_eq!(docs1[0]["headings"][0], "Serverguide");
 
     // Ogiltig JSON, NaN, för stor body och främmande Origin ska avvisas utan att röra disk
     let bad_json = http_request(port, "POST", "/api/layout", &[], "{trasig");
@@ -160,15 +170,31 @@ fn local_server_serves_assets_model_and_saves_layout_atomically() {
     let huge = "a".repeat(300_000);
     let bad_size = http_request(port, "POST", "/api/layout", &[], &huge);
     assert_eq!(bad_size.status, 413);
+    let bad_lang = http_request(
+        port,
+        "POST",
+        "/api/layout",
+        &[],
+        r#"{"schema_version":1,"lang":"xx","zones":{"app":{"x":10,"y":20}}}"#,
+    );
+    assert_eq!(bad_lang.status, 400);
+    let bad_theme = http_request(
+        port,
+        "POST",
+        "/api/layout",
+        &[],
+        r#"{"schema_version":1,"theme":"neon","zones":{"app":{"x":10,"y":20}}}"#,
+    );
+    assert_eq!(bad_theme.status, 400);
     assert!(!layout_path.exists());
 
-    // Giltig layoutsparning
+    // Giltig layoutsparning (inkl. sparat språk och tema)
     let save_resp = http_request(
         port,
         "POST",
         "/api/layout",
         &[("Content-Type", "application/json")],
-        r#"{"schema_version":1,"zones":{"app":{"x":333,"y":111}}}"#,
+        r#"{"schema_version":1,"lang":"en","theme":"colorblind","zones":{"app":{"x":333,"y":111}}}"#,
     );
     assert_eq!(save_resp.status, 200, "body: {}", save_resp.body);
     assert!(save_resp.body.contains("\"saved\":true"));
@@ -176,6 +202,8 @@ fn local_server_serves_assets_model_and_saves_layout_atomically() {
 
     let model2 = http_request(port, "GET", "/api/model", &[], "");
     let json2: serde_json::Value = serde_json::from_str(&model2.body).unwrap();
+    assert_eq!(json2["lang"], "en");
+    assert_eq!(json2["theme"], "colorblind");
     let app_zone = json2["zones"]
         .as_array()
         .unwrap()

@@ -40,3 +40,9 @@
   - Samtliga 6 kriterier i `docs/onepage/ONEPAGE_04_FAS1_GO_NOGO.md` är nu uppfyllda och godkända, inklusive produktägarens live-granskning i `nordarch ui` där verkliga cirkelberoenden och arkitekturvärde syntes direkt.
   - Fas 2 utökas med **tvåspråkighet (`SV / EN`)** i UI, CLI och AI-uppdrag, ett lättviktigt **dokumentindex** kopplat till projekt och byggklossar (utan att rita dokument på själva Stadsplanen) samt **`nordarch init`** + återanvändbar agent-/hook-mall så 99 %-tokenbesparingen aktiveras från minut 1 i alla projekt.
   - 3:1-städrytmen (nu `2 / 3`) kör 1 kort städrunda direkt efter Etapp 6 (`3 / 3`).
+
+- **D8 (2026-12-17) — Etapp 6: Färgblind-säkert tema (Okabe–Ito), status-/problemsymboler, dokumentindex, `init` & SV/EN:**
+  - Lade till `nordarch init` (`src/analyzer_init.rs` + `src/storage_docs.rs`) som dry-run som standard (`--write` + `--force` för atomisk skrivning) med skiktad zon- och klosskarta över befintliga Python-/Rust-projekt (bevisat skrivskyddad mot `NorthImprove` och `NordPillar`).
+  - Lade till lättviktigt dokumentindex (`docs[]` i `docs/arch.json`, rubrikskanning, `missing_doc`, sökbart i `find` & `Ctrl+K`, länkat på Klosskort & i AI-uppdrag) utan brus på själva Stadsplanen.
+  - Implementerade full tvåspråkighet (`SV / EN` i `ui/i18n.js`, `prompt.js`, `--lang sv|en` i `agent_format_i18n.rs`, sparat i `arch.layout.json`), samt färgblind-säker Okabe–Ito-palett (`theme = "colorblind"` i `arch.layout.json`: blå/amber/magenta) kombinerad med distinkta statusformer (`✓` / `▲` / `✕` / `◇`), problemsymboler (`↺` cirkel, `⊘` beroende/fasad, `↕` lång fil, `⚠` övrigt) och streckade brottpilar med `✕`-bricka.
+  - Skapade färdig AI-agentmall i `docs/AGENT_SETUP.md` och kopplade in NordArchs egna 6 kärndokument i `docs/arch.json`.

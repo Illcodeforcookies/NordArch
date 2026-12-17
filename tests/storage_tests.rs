@@ -130,6 +130,7 @@ fn atomic_layout_and_observed_writes_leave_no_tmp_files() {
     let layout_v1 = LayoutSpec {
         schema_version: 1,
         theme: Some("default".into()),
+        lang: None,
         collapsed_zones: vec!["foundation".into()],
         zones: zones_v1,
     };
@@ -143,6 +144,7 @@ fn atomic_layout_and_observed_writes_leave_no_tmp_files() {
     let layout_v2 = LayoutSpec {
         schema_version: 1,
         theme: None,
+        lang: None,
         collapsed_zones: vec![],
         zones: zones_v2,
     };
@@ -163,6 +165,7 @@ fn atomic_layout_and_observed_writes_leave_no_tmp_files() {
             symbols: vec!["ArchSpec".into()],
             ..ObservedFile::default()
         }],
+        docs: vec![],
     };
     write_observed_cache_atomic(&obs_path, &snap).unwrap();
     assert!(obs_path.is_file());

@@ -1,13 +1,15 @@
 use nordarch::agent_format::{
-    format_check, format_find, format_focus, format_impact, format_overview, format_path,
-    FormatOptions, DEFAULT_MAX_TOKENS,
+    format_check, format_find, format_focus, format_impact, format_init, format_overview,
+    format_path, FormatOptions, OutputLang, DEFAULT_MAX_TOKENS,
 };
 use nordarch::analyzer::{
-    check_path, compute_focus, compute_impact, compute_overview, evaluate_architecture,
-    find_matches,
+    check_path, compute_focus, compute_impact, compute_overview, evaluate_architecture_with_docs,
+    find_matches, generate_initial_arch,
 };
 use nordarch::local_server::{serve_ui, UiServerConfig};
-use nordarch::storage::{load_arch_spec, load_or_scan_project};
+use nordarch::storage::{
+    discover_init_inputs, load_arch_spec, load_or_scan_project, write_arch_atomic,
+};
 use std::env;
 use std::path::{Path, PathBuf};
 use std::process;
@@ -26,6 +28,10 @@ struct CliFlags {
     port: Option<u16>,
     no_open: bool,
     layout: Option<PathBuf>,
+    lang: OutputLang,
+    write: bool,
+    force: bool,
+    project: Option<String>,
 }
 
 impl Default for CliFlags {
@@ -43,19 +49,61 @@ impl Default for CliFlags {
             port: None,
             no_open: false,
             layout: None,
+            lang: OutputLang::En,
+            write: false,
+            force: false,
+            project: None,
         }
     }
 }
 
-fn print_help() {
+fn print_help(lang: OutputLang) {
+    if lang == OutputLang::En {
+        println!(
+            concat!(
+                "nordarch {} — Local, deterministic architecture tool\n",
+                "\n",
+                "Commands:\n",
+                "  nordarch init [--write] [--force]   Generate initial arch.json from project (dry-run by default)\n",
+                "  nordarch check [--strict]           Verify rules, cycles, drift and docs (exit 0/1)\n",
+                "  nordarch overview [--zone <id>]     Compact zones and blocks overview\n",
+                "  nordarch find <query> [--zone <id>] Search blocks, files, symbols and docs\n",
+                "  nordarch focus <block|file>         Block/file details (--depth N)\n",
+                "  nordarch impact <block|file>        Downstream blast radius (--depth N)\n",
+                "  nordarch path <A> <B>               Test if A may import B (ALLOW/DENY)\n",
+                "  nordarch ui [--port N] [--no-open]  Start local web server and City Plan UI\n",
+                "\n",
+                "Flags:\n",
+                "  --root <dir>        Project root (default: . ; external --root is read-only without --cache)\n",
+                "  --arch <file>       Path to arch.json (default: <root>/docs/arch.json)\n",
+                "  --cache <file>      Path to incremental observed.json cache\n",
+                "  --layout <file>     Path to arch.layout.json (read-only with --root otherwise)\n",
+                "  --lang <sv|en>      Output language for CLI text (default: en)\n",
+                "  --write             Write docs/arch.json in `init` (requires --force to overwrite)\n",
+                "  --force             Allow overwriting existing arch.json in `init --write`\n",
+                "  --project <name>    Override project name in `init`\n",
+                "  --port <port>       Local port for `ui` (default: 0 = auto free port)\n",
+                "  --no-open           Start `ui` server without launching Edge\n",
+                "  --no-cache          Disable cache read and write\n",
+                "  --max-tokens <N>    Hard token budget for line output (default: {})\n",
+                "  --json              Emit machine-readable JSON output\n",
+                "  --version | -V      Show version\n",
+                "  --help    | -h      Show help text"
+            ),
+            env!("CARGO_PKG_VERSION"),
+            DEFAULT_MAX_TOKENS
+        );
+        return;
+    }
     println!(
         concat!(
             "nordarch {} — Lokalt, deterministiskt arkitekturverktyg\n",
             "\n",
             "Kommandon:\n",
-            "  nordarch check [--strict]          Kontrollera regler, cirklar och drift (exit 0/1)\n",
+            "  nordarch init [--write] [--force]  Generera start-arch.json från projekt (dry-run som standard)\n",
+            "  nordarch check [--strict]          Kontrollera regler, cirklar, drift och dokument (exit 0/1)\n",
             "  nordarch overview [--zone <id>]    Kompakt zoner- och byggklossöversikt\n",
-            "  nordarch find <ord> [--zone <id>]  Sök klossar, filer och symboler\n",
+            "  nordarch find <ord> [--zone <id>]  Sök klossar, filer, symboler och dokument\n",
             "  nordarch focus <kloss|fil>         Detaljkort för kloss/fil (--depth N)\n",
             "  nordarch impact <kloss|fil>        Sprängradie nedströms (--depth N)\n",
             "  nordarch path <A> <B>              Pröva om A får importera B (ALLOW/DENY)\n",
@@ -66,6 +114,10 @@ fn print_help() {
             "  --arch <fil>        Sökväg till arch.json (standard: <root>/docs/arch.json)\n",
             "  --cache <fil>       Sökväg till inkrementell observed.json-cache\n",
             "  --layout <fil>      Sökväg till arch.layout.json (annars skrivskyddad med --root)\n",
+            "  --lang <sv|en>      Utdata-språk för CLI-radtext (standard: en)\n",
+            "  --write             Skriv arch.json vid `init` (kräver --force för att skriva över)\n",
+            "  --force             Tillåt överskrivning av befintlig arch.json vid `init --write`\n",
+            "  --project <namn>    Eget projektnamn vid `init`\n",
             "  --port <port>       Lokal port för `ui` (standard: 0 = automatisk ledig port)\n",
             "  --no-open           Starta `ui`-server utan att öppna Edge\n",
             "  --no-cache          Inaktivera cacheläsning och cacheskrivning\n",
@@ -82,7 +134,7 @@ fn print_help() {
 fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
     if args.is_empty() {
-        print_help();
+        print_help(OutputLang::Sv);
         return;
     }
     if args.len() == 1 && (args[0] == "--version" || args[0] == "-V") {
@@ -90,7 +142,12 @@ fn main() {
         return;
     }
     if args.iter().any(|a| a == "--help" || a == "-h") {
-        print_help();
+        let help_lang = args
+            .windows(2)
+            .find(|w| w[0] == "--lang")
+            .and_then(|w| OutputLang::from_flag(&w[1]).ok())
+            .unwrap_or(OutputLang::Sv);
+        print_help(help_lang);
         return;
     }
 
@@ -119,6 +176,8 @@ fn parse_args(args: &[String]) -> Result<(String, Vec<String>, CliFlags), String
             "--json" => flags.json = true,
             "--no-cache" => flags.no_cache = true,
             "--no-open" => flags.no_open = true,
+            "--write" => flags.write = true,
+            "--force" => flags.force = true,
             "--root" => {
                 flags.root = Some(PathBuf::from(next_value(args, &mut i, "--root")?));
             }
@@ -130,6 +189,13 @@ fn parse_args(args: &[String]) -> Result<(String, Vec<String>, CliFlags), String
             }
             "--layout" => {
                 flags.layout = Some(PathBuf::from(next_value(args, &mut i, "--layout")?));
+            }
+            "--lang" => {
+                let raw = next_value(args, &mut i, "--lang")?;
+                flags.lang = OutputLang::from_flag(&raw)?;
+            }
+            "--project" => {
+                flags.project = Some(next_value(args, &mut i, "--project")?);
             }
             "--port" => {
                 let raw = next_value(args, &mut i, "--port")?;
@@ -198,6 +264,7 @@ fn resolve_cache_path(project_root: &Path, flags: &CliFlags) -> Option<PathBuf> 
 }
 
 enum CommandKind {
+    Init,
     Check,
     Overview,
     Find(String),
@@ -209,6 +276,10 @@ enum CommandKind {
 
 fn parse_command(cmd: &str, rest: &[String]) -> Result<CommandKind, String> {
     match cmd {
+        "init" => {
+            ensure_arg_count(rest, 0, "init")?;
+            Ok(CommandKind::Init)
+        }
         "check" => {
             ensure_arg_count(rest, 0, "check")?;
             Ok(CommandKind::Check)
@@ -282,20 +353,40 @@ fn run_cli(args: &[String]) -> Result<i32, String> {
         return Ok(0);
     }
 
+    let fmt_opts = FormatOptions {
+        max_tokens: flags.max_tokens,
+        json: flags.json,
+        lang: flags.lang,
+    };
+
+    if matches!(cmd, CommandKind::Init) {
+        let discovery = discover_init_inputs(&project_root, flags.project.as_deref())
+            .map_err(|e| e.to_string())?;
+        let spec = generate_initial_arch(&discovery, flags.lang == OutputLang::Sv);
+        if flags.write {
+            if arch_path.exists() && !flags.force {
+                return Err(format!(
+                    "{} finns redan. Använd --force för att skriva över.",
+                    arch_path.display()
+                ));
+            }
+            write_arch_atomic(&arch_path, &spec).map_err(|e| e.to_string())?;
+        }
+        let target_label = arch_path.display().to_string();
+        println!("{}", format_init(&spec, &target_label, flags.write, &fmt_opts));
+        return Ok(0);
+    }
+
     let spec = load_arch_spec(&arch_path).map_err(|e| e.to_string())?;
     let snapshot =
         load_or_scan_project(&project_root, &spec, cache_path.as_deref())
             .map_err(|e| e.to_string())?;
     let analysis =
-        evaluate_architecture(&spec, &snapshot.files, flags.strict)
+        evaluate_architecture_with_docs(&spec, &snapshot.files, &snapshot.docs, flags.strict)
             .map_err(|e| e.to_string())?;
 
-    let fmt_opts = FormatOptions {
-        max_tokens: flags.max_tokens,
-        json: flags.json,
-    };
-
     match cmd {
+        CommandKind::Init | CommandKind::Ui => unreachable!(),
         CommandKind::Check => {
             println!("{}", format_check(&analysis.report, &fmt_opts));
             Ok(if analysis.report.red_count == 0 { 0 } else { 1 })
@@ -330,7 +421,6 @@ fn run_cli(args: &[String]) -> Result<i32, String> {
             println!("{}", format_path(&decision, &fmt_opts));
             Ok(0)
         }
-        CommandKind::Ui => unreachable!(),
     }
 }
 

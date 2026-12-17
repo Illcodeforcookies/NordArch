@@ -1,12 +1,16 @@
 use crate::schema::{
-    normalize_rel_path, ArchSpec, BlockSpec, BlockStatus, CheckFinding, CheckReport, ObservedFile,
+    normalize_rel_path, ArchSpec, BlockSpec, CheckFinding, CheckReport, ObservedDoc, ObservedFile,
     Severity, UnmappedFileMode, ZoneSpec,
 };
 use globset::{GlobBuilder, GlobSet, GlobSetBuilder};
 use std::collections::{BTreeMap, BTreeSet};
 
+#[path = "analyzer_docs.rs"]
+mod analyzer_docs;
 #[path = "analyzer_graph.rs"]
 mod analyzer_graph;
+#[path = "analyzer_init.rs"]
+mod analyzer_init;
 #[path = "analyzer_layout.rs"]
 mod analyzer_layout;
 #[path = "analyzer_layout_edges.rs"]
@@ -26,12 +30,14 @@ mod analyzer_rules;
 #[path = "analyzer_types.rs"]
 mod analyzer_types;
 
+pub use analyzer_init::generate_initial_arch;
 pub use analyzer_layout::compute_ui_model;
 pub use analyzer_types::{
-    AnalyzerError, ArchitectureAnalysis, BlockEdge, EdgeKind, FileEdge, FindMatch, FindReport,
-    FocusFile, FocusReport, ImpactEntry, ImpactReport, OverviewBlock, OverviewReport, OverviewZone,
-    PathDecision, PathReason, TransitiveReduction, UiBlock, UiBlockEdge, UiBlockFile,
-    UiMatrixCheck, UiModel, UiRect, UiUnmappedFile, UiZone, UiZoneEdge,
+    AnalyzerError, ArchitectureAnalysis, BlockEdge, DocFindMatch, EdgeKind, FileEdge, FindMatch,
+    FindReport, FocusDoc, FocusFile, FocusReport, ImpactEntry, ImpactReport, InitDiscovery,
+    InitDocCandidate, OverviewBlock, OverviewReport, OverviewZone, PathDecision, PathReason,
+    TransitiveReduction, UiBlock, UiBlockEdge, UiBlockFile, UiDoc, UiMatrixCheck, UiModel, UiRect,
+    UiUnmappedFile, UiZone, UiZoneEdge,
 };
 
 struct CompiledRule {
@@ -111,6 +117,15 @@ pub fn evaluate_architecture(
     raw_files: &[ObservedFile],
     strict: bool,
 ) -> Result<ArchitectureAnalysis, AnalyzerError> {
+    evaluate_architecture_with_docs(spec, raw_files, &[], strict)
+}
+
+pub fn evaluate_architecture_with_docs(
+    spec: &ArchSpec,
+    raw_files: &[ObservedFile],
+    raw_docs: &[ObservedDoc],
+    strict: bool,
+) -> Result<ArchitectureAnalysis, AnalyzerError> {
     spec.validate()
         .map_err(|e| AnalyzerError::new(e.to_string()))?;
     let norm_spec = spec.normalized();
@@ -151,7 +166,8 @@ pub fn evaluate_architecture(
 
     let mut findings: BTreeSet<CheckFinding> = BTreeSet::new();
     check_files(&norm_spec, &files, strict, &mut findings);
-    check_missing_symbols(&norm_spec, &files, strict, &mut findings);
+    analyzer_rules::check_missing_symbols(&norm_spec, &files, strict, &mut findings);
+    analyzer_docs::check_missing_docs(&norm_spec, raw_docs, strict, &mut findings);
     if !norm_spec.rules.allow_cycles {
         for cycle in &cycles {
             let first_path = cycle.first().cloned();
@@ -209,6 +225,7 @@ pub fn evaluate_architecture(
     Ok(ArchitectureAnalysis {
         spec: norm_spec,
         files,
+        docs: raw_docs.to_vec(),
         file_edges,
         block_edges,
         cycles,
@@ -368,53 +385,6 @@ fn check_files(
                         block_id: None,
                     });
                 }
-            }
-        }
-    }
-}
-
-fn check_missing_symbols(
-    spec: &ArchSpec,
-    files: &[ObservedFile],
-    strict: bool,
-    findings: &mut BTreeSet<CheckFinding>,
-) {
-    let mut symbols_per_block: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
-    for f in files {
-        let Some(bid) = f.block_id.as_deref() else {
-            continue;
-        };
-        let set = symbols_per_block.entry(bid).or_default();
-        for sym in &f.symbols {
-            set.insert(sym.as_str());
-        }
-        for reexp in &f.reexports {
-            if let Some(name) = analyzer_resolve::reexport_exported_name(reexp) {
-                set.insert(name);
-            }
-        }
-    }
-
-    let sev = if strict {
-        Severity::Red
-    } else {
-        Severity::Yellow
-    };
-    for block in &spec.blocks {
-        if block.status != BlockStatus::Active || block.symbols.is_empty() {
-            continue;
-        }
-        let found = symbols_per_block.get(block.id.as_str());
-        for sym in &block.symbols {
-            let exists = found.is_some_and(|s| s.contains(sym.as_str()));
-            if !exists {
-                findings.insert(CheckFinding {
-                    severity: sev,
-                    rule: "missing_symbol".to_string(),
-                    message: format!("Officiell symbol '{}' saknas i klossen '{}'", sym, block.id),
-                    path: block.facade.clone(),
-                    block_id: Some(block.id.clone()),
-                });
             }
         }
     }

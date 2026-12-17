@@ -36,6 +36,20 @@ pub struct ArchSpec {
     pub flows: Vec<FlowSpec>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub matrices: Vec<MatrixSpec>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub docs: Vec<DocSpec>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct DocSpec {
+    pub id: String,
+    pub path: String,
+    pub title: String,
+    pub summary: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub blocks: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -149,6 +163,8 @@ pub struct LayoutSpec {
     pub schema_version: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub theme: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lang: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub collapsed_zones: Vec<String>,
     #[serde(default)]
@@ -161,7 +177,17 @@ pub struct ZonePos {
     pub y: f64,
 }
 
-pub const OBSERVED_SCANNER_VERSION: u32 = 2;
+pub const OBSERVED_SCANNER_VERSION: u32 = 3;
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ObservedDoc {
+    pub path: String,
+    pub exists: bool,
+    #[serde(default, skip_serializing_if = "is_zero_usize")]
+    pub lines: usize,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub headings: Vec<String>,
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ObservedSnapshot {
@@ -171,6 +197,8 @@ pub struct ObservedSnapshot {
     pub project: String,
     #[serde(default)]
     pub files: Vec<ObservedFile>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub docs: Vec<ObservedDoc>,
 }
 
 fn is_zero_usize(v: &usize) -> bool {

@@ -1,8 +1,22 @@
-export const STATUS_COLORS = {
-  green: { border: "#16a34a", fill: "#ffffff", accent: "#15803d", badgeBg: "#dcfce7" },
-  yellow: { border: "#d97706", fill: "#fffdf5", accent: "#b45309", badgeBg: "#fef3c7" },
-  red: { border: "#dc2626", fill: "#fff6f6", accent: "#b91c1c", badgeBg: "#fee2e2" },
+import { findingIcon, statusGlyph } from "./i18n.js";
+
+export const PALETTES = {
+  default: {
+    green: { border: "#16a34a", fill: "#ffffff", accent: "#15803d", badgeBg: "#dcfce7" },
+    yellow: { border: "#d97706", fill: "#fffdf5", accent: "#b45309", badgeBg: "#fef3c7" },
+    red: { border: "#dc2626", fill: "#fff6f6", accent: "#b91c1c", badgeBg: "#fee2e2" },
+  },
+  colorblind: {
+    green: { border: "#0072b2", fill: "#ffffff", accent: "#005a8d", badgeBg: "#dbeafe" },
+    yellow: { border: "#d97706", fill: "#fffdf5", accent: "#92400e", badgeBg: "#fef3c7" },
+    red: { border: "#be185d", fill: "#fff5fa", accent: "#9d174d", badgeBg: "#fce7f3" },
+  },
 };
+
+function palFor(state, health) {
+  const palSet = PALETTES[state.theme] || PALETTES.default;
+  return palSet[health] || palSet.green;
+}
 
 export function rectsOverlap(a, b) {
   return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
@@ -13,16 +27,6 @@ function drawRoundedRect(ctx, x, y, w, h, r) {
   ctx.roundRect(x, y, w, h, r);
 }
 
-function fitText(ctx, text, maxW) {
-  if (!text) return "";
-  if (ctx.measureText(text).width <= maxW) return text;
-  let end = text.length;
-  while (end > 1 && ctx.measureText(text.slice(0, end) + "…").width > maxW) {
-    end -= 1;
-  }
-  return text.slice(0, end) + "…";
-}
-
 function drawArrowHead(ctx, x1, y1, x2, y2, size) {
   const angle = Math.atan2(y2 - y1, x2 - x1);
   ctx.beginPath();
@@ -31,6 +35,49 @@ function drawArrowHead(ctx, x1, y1, x2, y2, size) {
   ctx.lineTo(x2 - size * Math.cos(angle + Math.PI / 6), y2 - size * Math.sin(angle + Math.PI / 6));
   ctx.closePath();
   ctx.fill();
+}
+
+function drawStatusMarker(ctx, cx, cy, health, pal) {
+  ctx.save();
+  ctx.fillStyle = pal.border;
+  if (health === "red") {
+    const r = 6.5;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - r);
+    ctx.lineTo(cx + r, cy);
+    ctx.lineTo(cx, cy + r);
+    ctx.lineTo(cx - r, cy);
+    ctx.closePath();
+    ctx.fill();
+  } else if (health === "yellow") {
+    const r = 6.8;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - r);
+    ctx.lineTo(cx + r, cy + r * 0.8);
+    ctx.lineTo(cx - r, cy + r * 0.8);
+    ctx.closePath();
+    ctx.fill();
+  } else {
+    ctx.beginPath();
+    ctx.arc(cx, cy, 6, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "800 8px Segoe UI, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(health === "red" ? "✕" : health === "yellow" ? "!" : "✓", cx, cy + (health === "yellow" ? 1 : 0.4));
+  ctx.restore();
+}
+
+function fitText(ctx, text, maxW) {
+  if (!text) return "";
+  if (ctx.measureText(text).width <= maxW) return text;
+  let end = text.length;
+  while (end > 1 && ctx.measureText(text.slice(0, end) + "…").width > maxW) {
+    end -= 1;
+  }
+  return text.slice(0, end) + "…";
 }
 
 function isEdgeVisible(state, edge, focusIds) {
@@ -55,6 +102,9 @@ function activeFocusIds(state) {
 
 export function drawSystemView(ctx, state, inView) {
   state.visibleBlockEdgeCount = 0;
+  const isEn = state.lang === "en";
+  const redPal = palFor(state, "red");
+
   for (const ze of state.model.zone_edges) {
     const fz = state.zonesById.get(ze.from_zone);
     const tz = state.zonesById.get(ze.to_zone);
@@ -67,34 +117,36 @@ export function drawSystemView(ctx, state, inView) {
     const ctrlY = (y1 + y2) * 0.5;
 
     ctx.save();
-    ctx.strokeStyle = ze.has_violation ? "#dc2626" : "#64748b";
+    ctx.strokeStyle = ze.has_violation ? redPal.border : "#64748b";
     ctx.fillStyle = ctx.strokeStyle;
     ctx.lineWidth = ze.has_violation ? 2.6 : 1.8;
+    if (ze.has_violation) ctx.setLineDash([8, 3]);
     ctx.beginPath();
     ctx.moveTo(x1, y1);
     ctx.bezierCurveTo(x1, ctrlY, x2, ctrlY, x2, y2 - 4);
     ctx.stroke();
+    ctx.setLineDash([]);
     drawArrowHead(ctx, x2, ctrlY, x2, y2, 8);
 
     const lx = (x1 + x2) * 0.5;
-    const ly = ctrlY;
-    ctx.fillStyle = ze.has_violation ? "#fee2e2" : "#ffffff";
-    ctx.strokeStyle = ze.has_violation ? "#dc2626" : "#94a3b8";
+    const pillW = ze.has_violation ? 42 : 32;
+    ctx.fillStyle = ze.has_violation ? redPal.badgeBg : "#ffffff";
+    ctx.strokeStyle = ze.has_violation ? redPal.border : "#94a3b8";
     ctx.lineWidth = 1;
-    drawRoundedRect(ctx, lx - 16, ly - 10, 32, 20, 10);
+    drawRoundedRect(ctx, lx - pillW / 2, ctrlY - 10, pillW, 20, 10);
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = ze.has_violation ? "#991b1b" : "#1e293b";
+    ctx.fillStyle = ze.has_violation ? redPal.accent : "#1e293b";
     ctx.font = "700 11px Segoe UI, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(String(ze.block_edge_count), lx, ly);
+    ctx.fillText(ze.has_violation ? `✕ ${ze.block_edge_count}` : String(ze.block_edge_count), lx, ctrlY);
     ctx.restore();
   }
 
   for (const z of state.model.zones) {
     if (!inView(z.rect)) continue;
-    const pal = STATUS_COLORS[z.health] || STATUS_COLORS.green;
+    const pal = palFor(state, z.health);
     const dim = state.onlyProblems && z.health === "green";
     ctx.save();
     ctx.globalAlpha = dim ? 0.16 : 1;
@@ -104,26 +156,32 @@ export function drawSystemView(ctx, state, inView) {
     drawRoundedRect(ctx, z.rect.x, z.rect.y, z.rect.w, z.rect.h, 12);
     ctx.fill();
     ctx.stroke();
+    drawStatusMarker(ctx, z.rect.x + z.rect.w - 18, z.rect.y + 22, z.health, pal);
 
     ctx.fillStyle = "#152232";
     ctx.font = "700 17px Segoe UI, sans-serif";
     ctx.textAlign = "left";
     ctx.textBaseline = "top";
-    ctx.fillText(fitText(ctx, z.name, z.rect.w - 36), z.rect.x + 18, z.rect.y + 18);
+    ctx.fillText(fitText(ctx, z.name, z.rect.w - 50), z.rect.x + 18, z.rect.y + 18);
 
     ctx.fillStyle = "#52647a";
     ctx.font = "600 13px Segoe UI, sans-serif";
-    const hasBusWord = z.name.toLowerCase().includes("grundplatta");
-    const busLabel = z.is_bus && !hasBusWord ? " · Grundplatta" : "";
-    const bWord = z.block_count === 1 ? "kloss" : "klossar";
-    const fWord = z.file_count === 1 ? "fil" : "filer";
-    const subText = `Lager ${z.layer}${busLabel} · ${z.block_count} ${bWord} · ${z.file_count} ${fWord}`;
+    const busWord = isEn ? "Foundation" : "Grundplatta";
+    const hasBus = z.name.toLowerCase().includes("grundplatta") || z.name.toLowerCase().includes("foundation");
+    const busLabel = z.is_bus && !hasBus ? ` · ${busWord}` : "";
+    const bWord = isEn ? (z.block_count === 1 ? "block" : "blocks") : (z.block_count === 1 ? "kloss" : "klossar");
+    const fWord = isEn ? (z.file_count === 1 ? "file" : "files") : (z.file_count === 1 ? "fil" : "filer");
+    const layerWord = isEn ? "Layer" : "Lager";
+    const subText = `${layerWord} ${z.layer}${busLabel} · ${z.block_count} ${bWord} · ${z.file_count} ${fWord}`;
     ctx.fillText(fitText(ctx, subText, z.rect.w - 36), z.rect.x + 18, z.rect.y + 46);
 
     if (z.red_count > 0 || z.yellow_count > 0) {
-      const badge = z.red_count > 0 ? `● ${z.red_count} fel` : `● ${z.yellow_count} varning`;
+      const glyph = z.red_count > 0 ? "✕" : "▲";
+      const badge = z.red_count > 0
+        ? `${glyph} ${z.red_count} ${isEn ? "err" : "fel"}`
+        : `${glyph} ${z.yellow_count} ${isEn ? "warn" : "varning"}`;
       ctx.fillStyle = pal.badgeBg;
-      drawRoundedRect(ctx, z.rect.x + 18, z.rect.y + 74, 108, 24, 999);
+      drawRoundedRect(ctx, z.rect.x + 18, z.rect.y + 74, 118, 24, 999);
       ctx.fill();
       ctx.fillStyle = pal.accent;
       ctx.font = "700 12px Segoe UI, sans-serif";
@@ -136,14 +194,9 @@ export function drawSystemView(ctx, state, inView) {
 function edgeAnchorPoints(fb, tb) {
   const fCy = fb.y + fb.h * 0.5;
   const tCy = tb.y + tb.h * 0.5;
-  // Om klossarna ligger i ungefär samma höjdband, rita horisontell sida-till-sida-pil så pilspetsen aldrig göms.
   if (Math.abs(fCy - tCy) < Math.max(fb.h, tb.h) * 0.9) {
-    if (fb.x + fb.w <= tb.x) {
-      return { x1: fb.x + fb.w, y1: fCy, x2: tb.x, y2: tCy, horizontal: true };
-    }
-    if (tb.x + tb.w <= fb.x) {
-      return { x1: fb.x, y1: fCy, x2: tb.x + tb.w, y2: tCy, horizontal: true };
-    }
+    if (fb.x + fb.w <= tb.x) return { x1: fb.x + fb.w, y1: fCy, x2: tb.x, y2: tCy, horizontal: true };
+    if (tb.x + tb.w <= fb.x) return { x1: fb.x, y1: fCy, x2: tb.x + tb.w, y2: tCy, horizontal: true };
   }
   if (fb.y + fb.h <= tb.y) {
     return { x1: fb.x + fb.w * 0.5, y1: fb.y + fb.h, x2: tb.x + tb.w * 0.5, y2: tb.y, horizontal: false };
@@ -151,9 +204,21 @@ function edgeAnchorPoints(fb, tb) {
   return { x1: fb.x + fb.w * 0.5, y1: fb.y, x2: tb.x + tb.w * 0.5, y2: tb.y + tb.h, horizontal: false };
 }
 
+function uniqueFindingIcons(findings) {
+  const seen = [];
+  for (const f of findings || []) {
+    const icon = findingIcon(f.rule);
+    if (!seen.includes(icon)) seen.push(icon);
+  }
+  return seen.slice(0, 3).join("");
+}
+
 export function drawCityView(ctx, state, inView) {
   const focusIds = activeFocusIds(state);
   const spotlightSet = state.spotlightSet;
+  const isEn = state.lang === "en";
+  const redPal = palFor(state, "red");
+  const yellowPal = palFor(state, "yellow");
 
   for (const z of state.model.zones) {
     if (!inView(z.rect)) continue;
@@ -186,14 +251,15 @@ export function drawCityView(ctx, state, inView) {
 
     ctx.fillStyle = "#152232";
     ctx.font = "700 13px Segoe UI, sans-serif";
-    const hasBusWord = z.name.toLowerCase().includes("grundplatta");
-    const label = z.is_bus && !hasBusWord ? `${z.name} · Grundplatta` : z.name;
+    const busWord = isEn ? "Foundation" : "Grundplatta";
+    const hasBus = z.name.toLowerCase().includes("grundplatta") || z.name.toLowerCase().includes("foundation");
+    const label = z.is_bus && !hasBus ? `${z.name} · ${busWord}` : z.name;
     ctx.fillText(fitText(ctx, label, z.rect.w - 115), z.rect.x + 30, z.rect.y + 22);
 
     ctx.fillStyle = "#64748b";
     ctx.font = "600 11px Segoe UI, sans-serif";
     ctx.textAlign = "right";
-    ctx.fillText(`L${z.layer} · ${z.block_count} k`, z.rect.x + z.rect.w - 12, z.rect.y + 22);
+    ctx.fillText(`L${z.layer} · ${z.block_count} ${isEn ? "b" : "k"}`, z.rect.x + z.rect.w - 12, z.rect.y + 22);
     ctx.restore();
   }
 
@@ -213,17 +279,13 @@ export function drawCityView(ctx, state, inView) {
     ctx.save();
     ctx.globalAlpha = dimmed ? 0.1 : highlighted ? 0.95 : 0.65;
     ctx.strokeStyle = edge.has_violation
-      ? "#dc2626"
-      : highlighted
-        ? "#1d5fd6"
-        : edge.redundant
-          ? "#94a3b8"
-          : "#64748b";
+      ? redPal.border
+      : highlighted ? "#1d5fd6" : edge.redundant ? "#94a3b8" : "#64748b";
     ctx.fillStyle = ctx.strokeStyle;
     ctx.lineWidth = edge.has_violation ? 2.4 : highlighted ? 2.0 : 1.3;
-    if (edge.redundant && !edge.has_violation) {
-      ctx.setLineDash([4, 4]);
-    }
+    if (edge.has_violation) ctx.setLineDash([8, 3]);
+    else if (edge.redundant) ctx.setLineDash([4, 4]);
+
     ctx.beginPath();
     ctx.moveTo(x1, y1);
     if (horizontal) {
@@ -239,13 +301,30 @@ export function drawCityView(ctx, state, inView) {
       ctx.setLineDash([]);
       drawArrowHead(ctx, x2, midY, x2, y2, 7);
     }
+
+    if (edge.has_violation && !dimmed) {
+      const mx = (x1 + x2) * 0.5;
+      const my = (y1 + y2) * 0.5;
+      ctx.fillStyle = redPal.badgeBg;
+      ctx.strokeStyle = redPal.border;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(mx, my, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = redPal.accent;
+      ctx.font = "800 8px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("✕", mx, my + 0.3);
+    }
     ctx.restore();
   }
   state.visibleBlockEdgeCount = drawnEdges;
 
   for (const b of state.model.blocks) {
     if (!inView(b.rect)) continue;
-    const pal = STATUS_COLORS[b.health] || STATUS_COLORS.green;
+    const pal = palFor(state, b.health);
     const isSelected = state.selectedBlockIds.includes(b.id);
     const isHovered = state.hoveredBlockId === b.id;
     const dimByProblems = state.onlyProblems && b.health === "green";
@@ -271,36 +350,32 @@ export function drawCityView(ctx, state, inView) {
     ctx.font = "700 13px Segoe UI, sans-serif";
     ctx.textAlign = "left";
     ctx.textBaseline = "top";
-    ctx.fillText(fitText(ctx, b.id, b.rect.w - 58), b.rect.x + 12, b.rect.y + 10);
+    ctx.fillText(fitText(ctx, b.id, b.rect.w - 64), b.rect.x + 12, b.rect.y + 10);
 
     if (b.port_code) {
-      ctx.fillStyle = "#e8f0fe";
-      ctx.strokeStyle = "#9bbaf6";
+      ctx.fillStyle = b.health === "green" ? "#e8f0fe" : pal.badgeBg;
+      ctx.strokeStyle = b.health === "green" ? "#9bbaf6" : pal.border;
       ctx.lineWidth = 1;
-      drawRoundedRect(ctx, b.rect.x + b.rect.w - 38, b.rect.y + 8, 30, 18, 5);
+      drawRoundedRect(ctx, b.rect.x + b.rect.w - 42, b.rect.y + 8, 34, 18, 5);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = "#1346a8";
-      ctx.font = "700 10px Cascadia Code, Consolas, monospace";
+      ctx.fillStyle = b.health === "green" ? "#1346a8" : pal.accent;
+      ctx.font = "700 9.5px Cascadia Code, Consolas, monospace";
       ctx.textAlign = "center";
-      ctx.fillText(b.port_code, b.rect.x + b.rect.w - 23, b.rect.y + 11);
+      const label = b.health === "green" ? b.port_code : `${statusGlyph(b.health, b.status)}${b.port_code}`;
+      ctx.fillText(label, b.rect.x + b.rect.w - 25, b.rect.y + 11.5);
     } else {
-      ctx.fillStyle = pal.border;
-      ctx.beginPath();
-      ctx.arc(b.rect.x + b.rect.w - 14, b.rect.y + 17, 4.5, 0, Math.PI * 2);
-      ctx.fill();
+      drawStatusMarker(ctx, b.rect.x + b.rect.w - 15, b.rect.y + 17, b.health, pal);
     }
 
+    const overLines = b.max_file_lines > state.model.max_file_lines;
+    const warnLines = !overLines && b.max_file_lines * 10 >= state.model.max_file_lines * 9;
     ctx.textAlign = "left";
-    ctx.fillStyle =
-      b.max_file_lines > state.model.max_file_lines
-        ? "#b91c1c"
-        : b.max_file_lines * 10 >= state.model.max_file_lines * 9
-          ? "#b45309"
-          : "#52647a";
+    ctx.fillStyle = overLines ? redPal.accent : warnLines ? yellowPal.accent : "#52647a";
     ctx.font = "600 11px Segoe UI, sans-serif";
+    const lineIcon = overLines || warnLines ? " ↕" : "";
     const facadeIcon = b.facade ? " · 🔒" : "";
-    const infoText = `${b.file_count} f · ${b.max_file_lines}/${state.model.max_file_lines}${facadeIcon}`;
+    const infoText = `${b.file_count} f · ${b.max_file_lines}/${state.model.max_file_lines}${lineIcon}${facadeIcon}`;
     ctx.fillText(fitText(ctx, infoText, b.rect.w - 24), b.rect.x + 12, b.rect.y + 33);
 
     let px = b.rect.x + 12;
@@ -326,10 +401,11 @@ export function drawCityView(ctx, state, inView) {
       ctx.fillText(`+${b.bus_ports.length - 3}`, px + 2, py + 3);
     }
     if (b.findings.length > 0) {
+      const icons = uniqueFindingIcons(b.findings);
       ctx.fillStyle = pal.accent;
       ctx.font = "700 11px Segoe UI, sans-serif";
       ctx.textAlign = "right";
-      ctx.fillText(`${b.findings.length} fynd`, b.rect.x + b.rect.w - 10, py + 2);
+      ctx.fillText(`${icons} ${b.findings.length}`, b.rect.x + b.rect.w - 10, py + 2);
     }
     ctx.restore();
   }

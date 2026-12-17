@@ -34,6 +34,7 @@ fn formats_all_six_commands_compactly_and_as_valid_json() {
     let json_opts = FormatOptions {
         max_tokens: 220,
         json: true,
+        ..FormatOptions::default()
     };
     let check_json = format_check(&check_ok, &json_opts);
     let parsed: serde_json::Value = serde_json::from_str(&check_json).expect("giltig JSON");
@@ -80,6 +81,7 @@ fn formats_all_six_commands_compactly_and_as_valid_json() {
             symbols: vec!["is_secret_filename".into(), "find_secret_content_hits".into()],
             score: 100,
         }],
+        doc_matches: vec![],
     };
     let find_txt = format_find(&find, &opts);
     assert!(find_txt.contains("MATCH \"secret\""), "Fick: {find_txt}");
@@ -90,6 +92,7 @@ fn formats_all_six_commands_compactly_and_as_valid_json() {
         query: "saknas_helt".into(),
         zone_filter: None,
         matches: vec![],
+        doc_matches: vec![],
     };
     assert!(format_find(&empty_find, &opts).contains("NO MATCH"));
 
@@ -114,6 +117,7 @@ fn formats_all_six_commands_compactly_and_as_valid_json() {
         symbols: vec!["decide_outcome".into()],
         flows: vec!["conclude_exp".into()],
         matrix_checks: vec!["edges[0:0]: Röd utgång".into()],
+        docs: vec![],
         findings: vec![],
     };
     let focus_txt = format_focus(&focus, &opts);
@@ -182,6 +186,7 @@ fn enforces_hard_max_tokens_budget_with_truncation_hint_and_utf8_safety() {
     let tight = FormatOptions {
         max_tokens: 60,
         json: false,
+        ..FormatOptions::default()
     };
     let out = format_check(&report, &tight);
     assert!(
@@ -199,6 +204,7 @@ fn enforces_hard_max_tokens_budget_with_truncation_hint_and_utf8_safety() {
         let tiny = FormatOptions {
             max_tokens: budget,
             json: false,
+            ..FormatOptions::default()
         };
         let tiny_out = format_check(&report, &tiny);
         assert!(!tiny_out.is_empty());
@@ -237,6 +243,7 @@ fn large_multifile_focus_impact_and_tight_overview_never_silently_drop_lines() {
         symbols: (0..20).map(|i| format!("WorldSym{i}")).collect(),
         flows: vec![],
         matrix_checks: vec![],
+        docs: vec![],
         findings: vec![CheckFinding {
             severity: Severity::Red,
             rule: "cycle".into(),
@@ -291,6 +298,7 @@ fn large_multifile_focus_impact_and_tight_overview_never_silently_drop_lines() {
         &FormatOptions {
             max_tokens: 20,
             json: false,
+            ..FormatOptions::default()
         },
     );
     assert!(estimate_tokens(&tight_ov) <= 20, "Fick: {tight_ov}");

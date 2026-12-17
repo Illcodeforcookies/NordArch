@@ -5,9 +5,10 @@ mod schema_validate;
 
 pub use schema_types::{
     normalize_rel_path, strip_utf8_bom, ArchSpec, BlockSpec, BlockStatus, CheckFinding,
-    CheckReport, FlowSpec, FlowStep, ForbidTagRule, LayoutSpec, MatrixCell, MatrixSpec, MetaSpec,
-    ModuleDecl, ObservedFile, ObservedSnapshot, ReexportRef, RulesSpec, ScanError, ScanResult,
-    SchemaError, Severity, UnmappedFileMode, ZonePos, ZoneSpec, OBSERVED_SCANNER_VERSION,
+    CheckReport, DocSpec, FlowSpec, FlowStep, ForbidTagRule, LayoutSpec, MatrixCell, MatrixSpec,
+    MetaSpec, ModuleDecl, ObservedDoc, ObservedFile, ObservedSnapshot, ReexportRef, RulesSpec,
+    ScanError, ScanResult, SchemaError, Severity, UnmappedFileMode, ZonePos, ZoneSpec,
+    OBSERVED_SCANNER_VERSION,
 };
 
 impl ArchSpec {
@@ -54,6 +55,7 @@ impl ArchSpec {
         let block_ids = schema_validate::validate_blocks(&self.blocks, &zone_ids)?;
         schema_validate::validate_flows(&self.flows, &block_ids)?;
         schema_validate::validate_matrices(&self.matrices, &block_ids)?;
+        schema_validate::validate_docs(&self.docs, &block_ids)?;
         Ok(())
     }
 
@@ -145,6 +147,27 @@ impl ArchSpec {
         let mut matrices: Vec<MatrixSpec> = self.matrices.clone();
         matrices.sort_by(|a, b| a.id.cmp(&b.id));
 
+        let mut docs: Vec<DocSpec> = self
+            .docs
+            .iter()
+            .map(|d| {
+                let mut blocks: Vec<String> =
+                    d.blocks.iter().map(|b| b.trim().to_string()).collect();
+                sort_dedup(&mut blocks);
+                let mut tags: Vec<String> = d.tags.iter().map(|t| t.trim().to_string()).collect();
+                sort_dedup(&mut tags);
+                DocSpec {
+                    id: d.id.trim().to_string(),
+                    path: normalize_rel_path(&d.path),
+                    title: d.title.trim().to_string(),
+                    summary: d.summary.trim().to_string(),
+                    blocks,
+                    tags,
+                }
+            })
+            .collect();
+        docs.sort_by(|a, b| a.id.cmp(&b.id));
+
         ArchSpec {
             schema_version: self.schema_version,
             includes,
@@ -163,6 +186,7 @@ impl ArchSpec {
             blocks,
             flows,
             matrices,
+            docs,
         }
     }
 

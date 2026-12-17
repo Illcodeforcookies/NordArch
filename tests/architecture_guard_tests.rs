@@ -24,6 +24,8 @@ fn pure_modules_have_zero_io_or_storage_dependencies() {
         "scanner_rs_attrs.rs",
         "analyzer.rs",
         "analyzer_types.rs",
+        "analyzer_docs.rs",
+        "analyzer_init.rs",
         "analyzer_resolve.rs",
         "analyzer_resolve_py.rs",
         "analyzer_resolve_rs.rs",
@@ -34,6 +36,7 @@ fn pure_modules_have_zero_io_or_storage_dependencies() {
         "analyzer_query.rs",
         "analyzer_path.rs",
         "agent_format.rs",
+        "agent_format_i18n.rs",
     ] {
         let path = repo_root().join("src").join(file);
         let src = std::fs::read_to_string(&path)

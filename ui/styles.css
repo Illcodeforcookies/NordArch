@@ -14,9 +14,22 @@
   --yellow-soft: #fef3c7;
   --red: #b91c1c;
   --red-soft: #fee2e2;
+  --red-border: #fca5a5;
+  --red-text: #7f1d1d;
   --shadow: 0 8px 24px rgba(15, 30, 52, 0.10);
   --font: "Segoe UI", system-ui, -apple-system, sans-serif;
   --mono: "Cascadia Code", "Consolas", monospace;
+}
+
+[data-theme="colorblind"] {
+  --green: #0072b2;
+  --green-soft: #dbeafe;
+  --yellow: #b45309;
+  --yellow-soft: #fef3c7;
+  --red: #be185d;
+  --red-soft: #fce7f3;
+  --red-border: #f472b6;
+  --red-text: #831843;
 }
 
 * { box-sizing: border-box; }
@@ -28,12 +41,12 @@ html, body {
 .app-shell { display: flex; flex-direction: column; width: 100vw; height: 100vh; }
 
 .topbar {
-  height: 52px; min-height: 52px; padding: 0 14px; background: var(--surface);
+  height: 52px; min-height: 52px; padding: 0 10px; background: var(--surface);
   border-bottom: 1px solid var(--border); display: flex; align-items: center;
-  justify-content: space-between; gap: 10px; z-index: 10;
+  justify-content: space-between; gap: 6px; z-index: 10;
 }
-.topbar-group { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.brand-mark { font-weight: 800; font-size: 12px; letter-spacing: 0.08em; color: var(--accent); }
+.topbar-group { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.brand-mark { font-weight: 800; font-size: 12px; letter-spacing: 0.08em; color: var(--accent); white-space: nowrap; }
 .brand-sep { color: var(--border-strong); }
 .project-name { margin: 0; font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
@@ -48,8 +61,9 @@ html, body {
 
 button {
   font-family: inherit; font-size: 12px; cursor: pointer; border: 1px solid var(--border);
-  background: var(--surface); color: var(--text); border-radius: 7px; padding: 5px 10px;
-  display: inline-flex; align-items: center; gap: 6px; transition: background-color 0.12s ease, border-color 0.12s ease;
+  background: var(--surface); color: var(--text); border-radius: 7px; padding: 4px 8px;
+  display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
 }
 button:hover { background: var(--surface-alt); border-color: var(--border-strong); }
 button:disabled { opacity: 0.5; cursor: default; }
@@ -58,12 +72,12 @@ button:disabled { opacity: 0.5; cursor: default; }
   display: inline-flex; background: var(--bg); border: 1px solid var(--border);
   border-radius: 8px; padding: 2px; gap: 2px;
 }
-.seg-btn { border: none; background: transparent; padding: 4px 9px; border-radius: 6px; font-weight: 600; color: var(--text-muted); }
+.seg-btn { border: none; background: transparent; padding: 4px 7px; border-radius: 6px; font-weight: 600; color: var(--text-muted); }
 .seg-btn.active { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgba(15, 30, 52, 0.08); }
 .toggle-btn.active { background: var(--accent-soft); border-color: #9bbaf6; color: #1346a8; font-weight: 600; }
 .toggle-btn.has-alert { border-color: #fca5a5; }
 .pill-num { font-size: 11px; font-weight: 700; padding: 0 5px; border-radius: 999px; background: rgba(21, 34, 50, 0.08); }
-.search-trigger { min-width: 148px; justify-content: space-between; color: var(--text-muted); background: var(--surface-alt); }
+.search-trigger { min-width: 112px; justify-content: space-between; color: var(--text-muted); background: var(--surface-alt); }
 
 kbd {
   font-family: var(--mono); font-size: 10px; padding: 1px 5px; border-radius: 4px;
@@ -91,12 +105,16 @@ kbd {
   display: flex; align-items: center; gap: 6px;
 }
 .zoom-controls button { padding: 2px 8px; font-weight: 700; }
-.legend { gap: 12px; font-size: 11px; color: var(--text-muted); }
-.legend-item { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
-.dot { width: 8px; height: 8px; border-radius: 999px; display: inline-block; }
-.dot-green { background: var(--green); }
-.dot-yellow { background: var(--yellow); }
-.dot-red { background: var(--red); }
+.legend { gap: 10px; font-size: 11px; color: var(--text-muted); flex-wrap: wrap; }
+.legend-item { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.sym-badge {
+  display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px;
+  border-radius: 4px; font-size: 10px; font-weight: 800; line-height: 1;
+}
+.sym-badge.green { background: var(--green-soft); color: var(--green); border-radius: 999px; }
+.sym-badge.yellow { background: var(--yellow-soft); color: var(--yellow); }
+.sym-badge.red { background: var(--red-soft); color: var(--red); }
+.sym-badge.rule { background: var(--surface-alt); color: var(--text); border: 1px solid var(--border-strong); }
 
 .port-sample {
   font-family: var(--mono); font-size: 10px; font-weight: 700; padding: 0 4px; border-radius: 4px;
@@ -128,7 +146,7 @@ kbd {
 .file-lines.over { color: var(--red); font-weight: 700; }
 
 .finding-card { padding: 7px 9px; border-radius: 7px; border: 1px solid var(--border); font-size: 12px; }
-.finding-card.red { background: var(--red-soft); border-color: #fca5a5; color: #7f1d1d; }
+.finding-card.red { background: var(--red-soft); border-color: var(--red-border); color: var(--red-text); }
 .finding-card.yellow { background: var(--yellow-soft); border-color: #fcd34d; color: #78350f; }
 .finding-card.green { background: var(--green-soft); border-color: #86efac; color: #14532d; }
 
@@ -163,6 +181,14 @@ kbd {
 .spotlight-results { list-style: none; margin: 0; padding: 6px; max-height: 340px; overflow-y: auto; }
 .spotlight-item { padding: 8px 10px; border-radius: 7px; display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer; }
 .spotlight-item.active, .spotlight-item:hover { background: var(--accent-soft); }
+
+.lang-switch { margin-left: 2px; }
+.doc-card {
+  display: flex; flex-direction: column; gap: 6px; padding: 9px 10px;
+  border-radius: 8px; border: 1px solid var(--border); background: var(--surface-alt);
+}
+.doc-card.active { border-color: var(--accent); background: #f5f9ff; }
+.doc-headings { display: flex; flex-wrap: wrap; gap: 4px; }
 
 .toast {
   position: fixed; right: 360px; bottom: 58px; background: #152232; color: #ffffff;

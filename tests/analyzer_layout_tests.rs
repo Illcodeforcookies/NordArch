@@ -103,6 +103,7 @@ fn sample_spec() -> ArchSpec {
         ],
         flows: vec![],
         matrices: vec![],
+        docs: vec![],
     }
 }
 
@@ -238,6 +239,7 @@ fn ui_model_applies_finite_saved_layout_and_ignores_non_finite() {
     let saved = LayoutSpec {
         schema_version: 1,
         theme: None,
+        lang: None,
         collapsed_zones: vec![],
         zones,
     };
@@ -322,6 +324,7 @@ fn ui_model_500_nodes_has_zero_overlaps_and_fast_layout() {
         blocks,
         flows: vec![],
         matrices: vec![],
+        docs: vec![],
     };
 
     let analysis = evaluate_architecture(&spec, &files, false).expect("evaluate 500");
