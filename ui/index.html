@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NordArch — Fast Stadsplan</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="topbar-group topbar-brand">
+        <span class="brand-mark">NORDARCH</span>
+        <span class="brand-sep">·</span>
+        <h1 id="project-name" class="project-name">Laddar…</h1>
+        <span id="readonly-badge" class="badge badge-readonly hidden" title="Skrivskyddat läge mot externt projekt (--root)">Skrivskyddat</span>
+        <span id="health-pill" class="badge badge-health">—</span>
+      </div>
+
+      <div class="topbar-group topbar-controls">
+        <div class="segmented" role="group" aria-label="Zoomnivå">
+          <button id="btn-zoom-system" type="button" class="seg-btn">
+            System <span id="count-zones" class="pill-num">0</span>
+          </button>
+          <button id="btn-zoom-city" type="button" class="seg-btn active">
+            Stadsplan <span id="count-blocks" class="pill-num">0</span>
+          </button>
+        </div>
+
+        <button id="btn-problems" type="button" class="toggle-btn" aria-pressed="false" title="Visa bara röda regelbrott och gula varningar">
+          Bara problem <span id="count-problems" class="pill-num">0</span>
+        </button>
+
+        <button id="btn-detours" type="button" class="toggle-btn active" aria-pressed="true" title="Dölj transitivt redundanta omvägspilar">
+          Dölj omvägar <span id="count-redundant" class="pill-num">0</span>
+        </button>
+
+        <button id="btn-drift" type="button" class="toggle-btn" aria-pressed="false" title="Visa okända filer utanför byggklossarna">
+          Drift <span id="count-drift" class="pill-num">0</span>
+        </button>
+      </div>
+
+      <div class="topbar-group topbar-actions">
+        <button id="btn-search" type="button" class="search-trigger" title="Öppna sök-strålkastare (Ctrl+K)">
+          <span class="search-icon">⌕</span>
+          <span>Sök…</span>
+          <kbd>Ctrl+K</kbd>
+        </button>
+        <button id="btn-fit" type="button" class="ghost-btn" title="Passa in hela kartan i fönstret">Passa in</button>
+        <button id="btn-reset-layout" type="button" class="ghost-btn" title="Återställ kvarterens sparade positioner">Återställ</button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <section class="canvas-stage" aria-label="Fast Stadsplan">
+        <canvas id="map-canvas"></canvas>
+
+        <div id="stage-banner" class="stage-banner hidden">
+          <span id="stage-banner-text"></span>
+          <button id="stage-banner-clear" type="button" class="banner-clear">Rensa</button>
+        </div>
+
+        <div class="canvas-hud-bottom">
+          <div class="zoom-controls" role="group" aria-label="Kamerazoom">
+            <button id="btn-zoom-in" type="button" title="Zooma in">+</button>
+            <button id="btn-zoom-out" type="button" title="Zooma ut">−</button>
+            <button id="btn-zoom-100" type="button" title="Återställ kamera">100%</button>
+          </div>
+          <div class="legend" aria-label="Teckenförklaring">
+            <span class="legend-item"><i class="dot dot-green"></i> Grön</span>
+            <span class="legend-item"><i class="dot dot-yellow"></i> Varning</span>
+            <span class="legend-item"><i class="dot dot-red"></i> Regelbrott</span>
+            <span class="legend-item"><span class="port-sample">GP</span> Grundplatta</span>
+            <span class="legend-item"><span class="drag-sample">⋮⋮</span> Dra kvarter</span>
+          </div>
+        </div>
+      </section>
+
+      <aside id="side-panel" class="side-panel" aria-label="Sidopanel"></aside>
+    </main>
+  </div>
+
+  <div id="spotlight-backdrop" class="spotlight-backdrop hidden">
+    <div class="spotlight-modal" role="dialog" aria-modal="true" aria-label="Sök-strålkastare">
+      <div class="spotlight-head">
+        <span class="spotlight-icon">⌕</span>
+        <input id="spotlight-input" type="search" placeholder="Sök byggkloss, zon, fil, symbol eller tagg…" autocomplete="off" />
+        <kbd>Esc</kbd>
+      </div>
+      <div id="spotlight-meta" class="spotlight-meta"></div>
+      <ul id="spotlight-results" class="spotlight-results" role="listbox"></ul>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

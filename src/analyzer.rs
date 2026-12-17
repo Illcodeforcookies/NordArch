@@ -7,6 +7,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 #[path = "analyzer_graph.rs"]
 mod analyzer_graph;
+#[path = "analyzer_layout.rs"]
+mod analyzer_layout;
+#[path = "analyzer_layout_edges.rs"]
+mod analyzer_layout_edges;
 #[path = "analyzer_path.rs"]
 mod analyzer_path;
 #[path = "analyzer_query.rs"]
@@ -22,10 +26,12 @@ mod analyzer_rules;
 #[path = "analyzer_types.rs"]
 mod analyzer_types;
 
+pub use analyzer_layout::compute_ui_model;
 pub use analyzer_types::{
     AnalyzerError, ArchitectureAnalysis, BlockEdge, EdgeKind, FileEdge, FindMatch, FindReport,
     FocusFile, FocusReport, ImpactEntry, ImpactReport, OverviewBlock, OverviewReport, OverviewZone,
-    PathDecision, PathReason, TransitiveReduction,
+    PathDecision, PathReason, TransitiveReduction, UiBlock, UiBlockEdge, UiBlockFile,
+    UiMatrixCheck, UiModel, UiRect, UiUnmappedFile, UiZone, UiZoneEdge,
 };
 
 struct CompiledRule {
@@ -475,17 +481,12 @@ fn check_edge_rules(
         }
 
         // Fasadkontroll: första hoppet som går in i `to_block` måste vara klossens deklarerade `facade`.
-        let entry_in_to_block = edge
-            .via_reexport
-            .iter()
-            .find(|mid| {
-                file_map
-                    .get(mid.as_str())
-                    .and_then(|f| f.block_id.as_deref())
-                    == Some(to_bid)
-            })
-            .map(String::as_str)
-            .unwrap_or(edge.to.as_str());
+        let entry_in_to_block = analyzer_rules::entry_file_in_block(
+            &edge.via_reexport,
+            &edge.to,
+            file_map,
+            to_bid,
+        );
 
         if let Some(v) = analyzer_rules::check_facade_bypass(from_bid, to_block, entry_in_to_block)
         {

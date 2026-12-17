@@ -29,6 +29,8 @@ fn pure_modules_have_zero_io_or_storage_dependencies() {
         "analyzer_resolve_rs.rs",
         "analyzer_rules.rs",
         "analyzer_graph.rs",
+        "analyzer_layout.rs",
+        "analyzer_layout_edges.rs",
         "analyzer_query.rs",
         "analyzer_path.rs",
         "agent_format.rs",

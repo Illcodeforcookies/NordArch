@@ -154,3 +154,24 @@ fn cli_supports_all_six_commands_read_only_root_and_incremental_cache() {
         .unwrap();
     assert_eq!(out_arity.status.code(), Some(2));
 }
+
+#[test]
+fn cli_ui_flags_validation_and_help() {
+    let help = Command::new(nordarch_bin()).arg("--help").output().unwrap();
+    assert!(help.status.success());
+    let help_text = String::from_utf8_lossy(&help.stdout);
+    assert!(help_text.contains("nordarch ui"));
+    assert!(help_text.contains("--layout"));
+
+    let bad_port = Command::new(nordarch_bin())
+        .args(["ui", "--port", "abc"])
+        .output()
+        .unwrap();
+    assert_eq!(bad_port.status.code(), Some(2));
+
+    let extra_arg = Command::new(nordarch_bin())
+        .args(["ui", "extra"])
+        .output()
+        .unwrap();
+    assert_eq!(extra_arg.status.code(), Some(2));
+}

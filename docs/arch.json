@@ -83,7 +83,7 @@
       "summary": "Filgraf, DFS-cirkelkontroll, zon-/tagg-/fasadregler, transitiv reduktion, impact och klosslayout.",
       "paths": ["src/analyzer*.rs"],
       "facade": "src/analyzer.rs",
-      "symbols": ["BlockMatcher", "check_path", "compute_focus", "compute_impact", "compute_overview", "evaluate_architecture", "find_matches", "transitive_reduction"]
+      "symbols": ["BlockMatcher", "check_path", "compute_focus", "compute_impact", "compute_overview", "compute_ui_model", "evaluate_architecture", "find_matches", "transitive_reduction"]
     },
     {
       "id": "storage",
@@ -108,12 +108,12 @@
     {
       "id": "local_server",
       "zone": "adapters",
-      "status": "planned",
+      "status": "active",
       "tags": ["io", "http"],
       "summary": "Lokal HTTP+JSON-server (127.0.0.1 via tiny_http) som serverar inbäddat UI och layoutsparning.",
       "paths": ["src/local_server*.rs"],
       "facade": "src/local_server.rs",
-      "symbols": ["serve_ui"]
+      "symbols": ["UiServerConfig", "serve_ui", "start_ui_server"]
     },
     {
       "id": "main",
@@ -128,7 +128,7 @@
     {
       "id": "ui",
       "zone": "interface",
-      "status": "planned",
+      "status": "active",
       "tags": ["ui"],
       "summary": "Byggfri HTML5 Canvas + CSS + ES-moduler (Nivå 1–3 zoom, Ctrl+K, Bara problem, Dölj omvägar, Kopiera AI-uppdrag).",
       "paths": ["ui/**"],

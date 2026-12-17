@@ -208,3 +208,124 @@ pub struct PathDecision {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub allowed_via: Vec<String>,
 }
+
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+pub struct UiRect {
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct UiBlockFile {
+    pub path: String,
+    pub lines: usize,
+    pub max_lines: usize,
+    pub is_facade: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct UiMatrixCheck {
+    pub matrix_id: String,
+    pub cell: String,
+    pub expect: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub test: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct UiBlock {
+    pub id: String,
+    pub zone: String,
+    pub layer: u32,
+    pub status: BlockStatus,
+    pub health: String,
+    pub tags: Vec<String>,
+    pub summary: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub facade: Option<String>,
+    pub symbols: Vec<String>,
+    pub files: Vec<UiBlockFile>,
+    pub file_count: usize,
+    pub total_lines: usize,
+    pub max_file_lines: usize,
+    pub findings: Vec<CheckFinding>,
+    pub callers: Vec<String>,
+    pub dependencies: Vec<String>,
+    pub flows: Vec<String>,
+    pub matrix_checks: Vec<UiMatrixCheck>,
+    pub forbid_summary: String,
+    pub impact_count: usize,
+    pub is_bus: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub port_code: Option<String>,
+    pub bus_ports: Vec<String>,
+    pub rel_x: f64,
+    pub rel_y: f64,
+    pub w: f64,
+    pub h: f64,
+    pub rect: UiRect,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct UiZone {
+    pub id: String,
+    pub name: String,
+    pub layer: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display: Option<String>,
+    pub is_bus: bool,
+    pub allowed_deps: Vec<String>,
+    pub health: String,
+    pub block_count: usize,
+    pub file_count: usize,
+    pub red_count: usize,
+    pub yellow_count: usize,
+    pub rect: UiRect,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct UiBlockEdge {
+    pub from: String,
+    pub to: String,
+    pub redundant: bool,
+    pub has_violation: bool,
+    pub file_edge_count: usize,
+    pub is_bus_edge: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct UiZoneEdge {
+    pub from_zone: String,
+    pub to_zone: String,
+    pub block_edge_count: usize,
+    pub file_edge_count: usize,
+    pub has_violation: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct UiUnmappedFile {
+    pub path: String,
+    pub lines: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct UiModel {
+    pub project: String,
+    pub default_zoom: String,
+    pub read_only: bool,
+    pub max_file_lines: usize,
+    pub file_count: usize,
+    pub block_count: usize,
+    pub red_count: usize,
+    pub yellow_count: usize,
+    pub redundant_edge_count: usize,
+    pub zones: Vec<UiZone>,
+    pub blocks: Vec<UiBlock>,
+    pub block_edges: Vec<UiBlockEdge>,
+    pub zone_edges: Vec<UiZoneEdge>,
+    pub unmapped_files: Vec<UiUnmappedFile>,
+    pub findings: Vec<CheckFinding>,
+}

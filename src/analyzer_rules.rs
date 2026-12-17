@@ -1,4 +1,4 @@
-use crate::schema::{ArchSpec, BlockSpec, ZoneSpec};
+use crate::schema::{ArchSpec, BlockSpec, ObservedFile, ZoneSpec};
 use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -49,6 +49,24 @@ pub(super) fn check_forbid_tag_deps(
         }
     }
     violations
+}
+
+pub(super) fn entry_file_in_block<'a>(
+    via_reexport: &'a [String],
+    fallback_to: &'a str,
+    file_map: &BTreeMap<&str, &ObservedFile>,
+    to_block_id: &str,
+) -> &'a str {
+    via_reexport
+        .iter()
+        .find(|mid| {
+            file_map
+                .get(mid.as_str())
+                .and_then(|f| f.block_id.as_deref())
+                == Some(to_block_id)
+        })
+        .map(String::as_str)
+        .unwrap_or(fallback_to)
 }
 
 pub(super) fn check_facade_bypass(
