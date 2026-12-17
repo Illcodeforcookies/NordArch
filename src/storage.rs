@@ -1,7 +1,7 @@
 use crate::analyzer::BlockMatcher;
 use crate::scanner_cs::parse_csproj_usings;
 use crate::schema::{
-    normalize_rel_path, strip_utf8_bom, ArchSpec, LayoutSpec, ObservedCsProject, ObservedFile,
+    normalize_rel_path, strip_utf8_bom, ArchSpec, ObservedCsProject, ObservedFile,
     ObservedSnapshot, ObservedSolution, ObservedTestFile, OBSERVED_SCANNER_VERSION,
 };
 #[path = "storage_docs.rs"]
@@ -44,40 +44,13 @@ pub use storage_setup::{
 };
 pub use storage_trend::collect_git_trend_points;
 pub use storage_write::{
-    delete_proposal, load_proposal, load_proposals, write_proposal_atomic,
+    delete_proposal, load_layout_spec, load_proposal, load_proposals, write_layout_atomic,
+    write_observed_cache_atomic, write_proposal_atomic, StorageError,
 };
-use serde::Serialize;
 use std::collections::BTreeMap;
-use std::fmt;
-use std::fs::OpenOptions;
-use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::UNIX_EPOCH;
 use walkdir::WalkDir;
-
-static TMP_SEQ: AtomicU64 = AtomicU64::new(1);
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct StorageError {
-    pub message: String,
-}
-
-impl StorageError {
-    fn new(message: impl Into<String>) -> Self {
-        Self {
-            message: message.into(),
-        }
-    }
-}
-
-impl fmt::Display for StorageError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}", self.message)
-    }
-}
-
-impl std::error::Error for StorageError {}
 
 struct DiscoveredFile {
     full_path: PathBuf,
@@ -87,84 +60,6 @@ struct DiscoveredFile {
 
 pub fn load_arch_spec(path: &Path) -> Result<ArchSpec, StorageError> {
     load_arch_spec_in_root(&infer_project_root(path), path)
-}
-
-pub fn load_layout_spec(path: &Path) -> Result<Option<LayoutSpec>, StorageError> {
-    if !path.exists() {
-        return Ok(None);
-    }
-    let raw = std::fs::read_to_string(path).map_err(|e| {
-        StorageError::new(format!("Kunde inte läsa layout ({}): {e}", path.display()))
-    })?;
-    let clean = strip_utf8_bom(&raw);
-    let layout: LayoutSpec = serde_json::from_str(clean).map_err(|e| {
-        StorageError::new(format!("Ogiltig layout-JSON ({}): {e}", path.display()))
-    })?;
-    Ok(Some(layout))
-}
-
-pub fn write_layout_atomic(path: &Path, layout: &LayoutSpec) -> Result<(), StorageError> {
-    write_json_atomic(path, layout, true)
-}
-
-pub fn write_observed_cache_atomic(
-    path: &Path,
-    snapshot: &ObservedSnapshot,
-) -> Result<(), StorageError> {
-    write_json_atomic(path, snapshot, false)
-}
-
-fn write_json_atomic<T: Serialize>(
-    path: &Path,
-    value: &T,
-    pretty: bool,
-) -> Result<(), StorageError> {
-    let mut json = if pretty {
-        serde_json::to_string_pretty(value)
-    } else {
-        serde_json::to_string(value)
-    }
-    .map_err(|e| StorageError::new(format!("Kunde inte serialisera JSON: {e}")))?;
-    json.push('\n');
-    write_bytes_atomic(path, json.as_bytes())
-}
-
-pub(super) fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> Result<(), StorageError> {
-    let parent = path
-        .parent()
-        .filter(|p| !p.as_os_str().is_empty())
-        .unwrap_or_else(|| Path::new("."));
-    std::fs::create_dir_all(parent).map_err(|e| {
-        StorageError::new(format!("Kunde inte skapa mapp {}: {e}", parent.display()))
-    })?;
-
-    let file_name = path
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("nordarch");
-    let seq = TMP_SEQ.fetch_add(1, Ordering::SeqCst);
-    let tmp_path = parent.join(format!("{file_name}.{}.{}.tmp", std::process::id(), seq));
-
-    let write_res = (|| -> Result<(), std::io::Error> {
-        let mut file = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&tmp_path)?;
-        file.write_all(bytes)?;
-        file.sync_all()?;
-        drop(file);
-        std::fs::rename(&tmp_path, path)?;
-        Ok(())
-    })();
-
-    if let Err(err) = write_res {
-        let _ = std::fs::remove_file(&tmp_path);
-        return Err(StorageError::new(format!(
-            "Atomisk skrivning misslyckades till {}: {err}",
-            path.display()
-        )));
-    }
-    Ok(())
 }
 
 pub fn load_or_scan_project(

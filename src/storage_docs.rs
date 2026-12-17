@@ -8,9 +8,10 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use walkdir::WalkDir;
 
+use super::storage_write::write_bytes_atomic;
 use super::{
     apply_cs_projects_to_files, detect_language_by_ext, is_ignored_dir, is_pure_test_path,
-    join_rel_os_path, scan_single_file, write_bytes_atomic, StorageError,
+    join_rel_os_path, scan_single_file, StorageError,
 };
 
 const MAX_HEADINGS_PER_DOC: usize = 12;

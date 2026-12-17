@@ -3,11 +3,11 @@ use super::analyzer_types::InitDiscovery;
 use crate::schema::{strip_utf8_bom, ArchSpec};
 use serde::{Deserialize, Serialize};
 
-pub const AGENTS_SETUP_START: &str = "<!-- nordarch:setup:start -->";
-pub const AGENTS_SETUP_END: &str = "<!-- nordarch:setup:end -->";
-pub const ARCH_JSON_REL_PATH: &str = "docs/arch.json";
-pub const AGENTS_MD_REL_PATH: &str = "AGENTS.md";
-pub const HOOK_REL_PATH: &str = ".agents/hooks/nordarch-check.ps1";
+const AGENTS_SETUP_START: &str = "<!-- nordarch:setup:start -->";
+const AGENTS_SETUP_END: &str = "<!-- nordarch:setup:end -->";
+const ARCH_JSON_REL_PATH: &str = "docs/arch.json";
+const AGENTS_MD_REL_PATH: &str = "AGENTS.md";
+const HOOK_REL_PATH: &str = ".agents/hooks/nordarch-check.ps1";
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]

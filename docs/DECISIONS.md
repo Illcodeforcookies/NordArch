@@ -97,5 +97,12 @@
   - Införde kloss-lärdomar som vanliga lokala `.md`-filer (`docs/learnings/<kloss>.md`, Obsidian-vänliga, idempotent UTF-8-tillägg i `src/storage_learnings.rs`, visade på Klosskortet och inmatade i `nordarch brief`) samt mjuka gula dokumenthälsotips (`orphan_doc`, `stale_doc_ref` i `src/analyzer_doc_health.rs` — alltid `Severity::Yellow`, aldrig `Red` även under `--strict`; `OBSERVED_SCANNER_VERSION = 9`).
   - Lade till helt skrivskyddad Git-hälsotrend (`nordarch trend [--limit N]`, `GET /api/trend`, `src/analyzer_trend.rs`, `src/storage_trend.rs`, `src/agent_format_trend.rs` samt inline SVG-sparkline och commit-kort i `ui/export.js`) samt 1-klicks kartexport (`nordarch export --format svg`, `GET /api/export.svg`, `src/analyzer_svg.rs` med alla 7 teman samt PNG/SVG-knappar i toppbaren, 0 nya crates).
 
+- **D18 (2026-12-17) — Avslutande 3:1-städrunda efter Fas 4 (Etapp 13–16):**
+  - Genomförde ren 3:1-städrunda med 0 nya funktioner och nollställde 3:1-räknaren till `0 / 3` (hela Masterplanen Fas 1–4 klar):
+    1. Slimmade de två största källfilerna till trygg 100-radersmarginal: flyttade atomisk skrivning, layout-I/O och `StorageError` från `src/storage.rs` (`535 -> 430` rader) till `src/storage_write.rs` (`275` rader, 0 `use super::`, 0 filcirklar), samt bröt ut `Observed*`/`ScanResult`/`ScanError` från `src/schema_types.rs` (`523 -> 345` rader) till `src/schema_observed.rs` (`180` rader, oförändrat publikt API i `src/schema.rs`). Samtliga `src/*.rs` nu `<= 500` rader och samtliga `136` egna filer `<= 506` rader.
+    2. Privatiserade 5 interna konstanter i `src/analyzer_setup.rs`, vilket nollade `possibly_unused` till **0 i samtliga 11 byggklossar** (både Rust och UI).
+    3. Lade till kanoniskt rotlås (`ensure_within_project_root`) i `src/storage_learnings.rs` mot symlink-flykt utanför projektroten.
+
+
 
 

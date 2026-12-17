@@ -1,6 +1,6 @@
 # NordArch — Masterplan
 
-> **Status:** Fas 4 · Etapp 13–16 klara (`3 / 3`) · Redo för avslutande **3:1-städrunda**  
+> **Status:** Hela Masterplanen klar (Fas 1–4 · Etapp 1–16 + avslutande 3:1-städrunda · `0 / 3`)  
 > **Röd tråd:** Två gränssnitt mot en enda deterministisk sanning (`docs/arch.json`) — en 10-sekunders Fast Stadsplan för människan utan hårboll, och ett blixtsnabbt Agent-CLI (`< 50 ms`, 0 fasta tokens) som både bygger och vaktar ren arkitektur från minut 1.
 
 ---

@@ -1,4 +1,5 @@
-use super::{join_rel_os_path, write_arch_atomic, write_bytes_atomic, StorageError};
+use super::storage_write::write_bytes_atomic;
+use super::{join_rel_os_path, write_arch_atomic, StorageError};
 use crate::analyzer::{SetupExistingState, SetupPlan, SetupStepStatus};
 use crate::schema::{is_safe_rel_path, is_valid_theme_name, normalize_rel_path, strip_utf8_bom};
 use serde::{Deserialize, Serialize};

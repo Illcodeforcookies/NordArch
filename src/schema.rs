@@ -1,5 +1,7 @@
 #[path = "schema_contracts.rs"]
 mod schema_contracts;
+#[path = "schema_observed.rs"]
+mod schema_observed;
 #[path = "schema_types.rs"]
 mod schema_types;
 #[path = "schema_validate.rs"]
@@ -10,13 +12,17 @@ pub use schema_contracts::{
     sort_contracts, CommentStyle, ContractItem, ContractKind, ContractMember, LineIndex,
 };
 
+pub use schema_observed::{
+    ModuleDecl, ObservedCsProject, ObservedDoc, ObservedFile, ObservedSnapshot, ObservedSolution,
+    ObservedTestFile, ReexportRef, ScanError, ScanResult, OBSERVED_SCANNER_VERSION,
+};
+
 pub use schema_types::{
     is_safe_rel_path, is_valid_id, is_valid_theme_name, normalize_rel_path, strip_utf8_bom,
     ArchIncludeSpec, ArchSpec, BlockSpec, BlockStatus, CheckFinding, CheckReport, DocSpec,
-    FlowSpec, FlowStep, ForbidTagRule, LayoutSpec, MatrixCell, MatrixSpec, MetaSpec, ModuleDecl,
-    ObservedCsProject, ObservedDoc, ObservedFile, ObservedSnapshot, ObservedSolution,
-    ObservedTestFile, ProposalPayload, ProposalSpec, ReexportRef, RulesSpec, ScanError, ScanResult,
-    SchemaError, Severity, UnmappedFileMode, ZonePos, ZoneSpec, OBSERVED_SCANNER_VERSION,
+    FlowSpec, FlowStep, ForbidTagRule, LayoutSpec, MatrixCell, MatrixSpec, MetaSpec,
+    ProposalPayload, ProposalSpec, RulesSpec, SchemaError, Severity, UnmappedFileMode, ZonePos,
+    ZoneSpec,
 };
 
 impl ArchSpec {

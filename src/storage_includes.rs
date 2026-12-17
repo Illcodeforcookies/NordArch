@@ -1,5 +1,6 @@
 use super::storage_write::FileLock;
-use super::{join_rel_os_path, write_arch_atomic, write_bytes_atomic, StorageError};
+use super::storage_write::write_bytes_atomic;
+use super::{join_rel_os_path, write_arch_atomic, StorageError};
 use crate::schema::{
     is_safe_rel_path, merge_arch_includes, normalize_rel_path, ArchIncludeSpec, ArchSpec,
 };

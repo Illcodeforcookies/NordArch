@@ -1,5 +1,5 @@
-use super::storage_write::FileLock;
-use super::{is_ignored_dir, join_rel_os_path, write_bytes_atomic, StorageError};
+use super::storage_write::{write_bytes_atomic, FileLock};
+use super::{is_ignored_dir, join_rel_os_path, StorageError};
 use crate::analyzer::{default_learning_doc_path, parse_learning_bullets};
 use crate::schema::{is_safe_rel_path, is_valid_id, normalize_rel_path, strip_utf8_bom, ArchSpec};
 use std::collections::{BTreeMap, BTreeSet};
@@ -41,6 +41,7 @@ pub fn append_block_learning_md(
     }
     let rel_path = normalize_rel_path(&raw_rel);
     let full_path = join_rel_os_path(project_root, &rel_path);
+    ensure_within_project_root(project_root, &full_path)?;
     let _lock = FileLock::acquire(&full_path)?;
 
     let file_existed = full_path.exists();
@@ -182,4 +183,30 @@ fn is_learnings_dir(project_root: &Path, entry: &DirEntry) -> bool {
     };
     let norm = normalize_rel_path(&rel.to_string_lossy());
     norm == "docs/learnings" || norm.starts_with("docs/learnings/")
+}
+
+fn ensure_within_project_root(project_root: &Path, target: &Path) -> Result<(), StorageError> {
+    let canon_root = std::fs::canonicalize(project_root).map_err(|e| {
+        StorageError::new(format!(
+            "Kunde inte läsa projektrot {}: {e}",
+            project_root.display()
+        ))
+    })?;
+    let mut probe = Some(target);
+    while let Some(cur) = probe {
+        if cur.exists() {
+            let canon = std::fs::canonicalize(cur).map_err(|e| {
+                StorageError::new(format!("Kunde inte validera sökväg {}: {e}", cur.display()))
+            })?;
+            if !canon.starts_with(&canon_root) {
+                return Err(StorageError::new(format!(
+                    "Sökvägen '{}' pekar utanför projektroten via länk.",
+                    target.display()
+                )));
+            }
+            return Ok(());
+        }
+        probe = cur.parent();
+    }
+    Ok(())
 }
