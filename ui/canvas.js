@@ -19,6 +19,7 @@ export function createMapCanvas(canvas, handlers) {
     drag: null,
     rafPending: false,
     lastFrameMs: 0,
+    firstPaintMs: null,
     visibleBlockEdgeCount: 0,
   };
 
@@ -55,7 +56,7 @@ export function createMapCanvas(canvas, handlers) {
     });
   }
 
-  function fitToRect(bounds, padding = 44) {
+  function fitToRect(bounds, padding = 44, immediate = false) {
     const rect = canvas.getBoundingClientRect();
     if (!rect.width || !rect.height || !bounds) return;
     const bw = Math.max(1, bounds.w);
@@ -66,7 +67,11 @@ export function createMapCanvas(canvas, handlers) {
     state.camera.scale = scale;
     state.camera.x = (rect.width - bw * scale) * 0.5 - bounds.x * scale;
     state.camera.y = (rect.height - bh * scale) * 0.5 - bounds.y * scale;
-    requestDraw();
+    if (immediate) {
+      drawNow();
+    } else {
+      requestDraw();
+    }
   }
 
   function computeModelBounds() {
@@ -125,6 +130,9 @@ export function createMapCanvas(canvas, handlers) {
 
     ctx.restore();
     state.lastFrameMs = Math.max(0.01, performance.now() - t0);
+    if (state.firstPaintMs === null && state.model.blocks.length > 0) {
+      state.firstPaintMs = Math.round(performance.now() * 10) / 10;
+    }
   }
 
   function hitTestBlock(wx, wy) {
@@ -303,6 +311,7 @@ export function createMapCanvas(canvas, handlers) {
         spotlightPrimary: state.spotlightPrimary,
         scale: state.camera.scale,
         lastFrameMs: state.lastFrameMs,
+        firstPaintMs: state.firstPaintMs,
         visibleBlockEdgeCount: state.visibleBlockEdgeCount,
         zoneOverlaps,
         blockOverlaps,
@@ -336,7 +345,7 @@ export function createMapCanvas(canvas, handlers) {
       }
       if (!preserveCamera) {
         state.zoomLevel = model.default_zoom === "system" ? "system" : "city";
-        fitToRect(computeModelBounds());
+        fitToRect(computeModelBounds(), 44, true);
       } else {
         requestDraw();
       }

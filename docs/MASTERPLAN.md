@@ -1,6 +1,6 @@
 # NordArch — Masterplan
 
-> **Status:** Fas 1 Etapp 1–4 klara · Redo för Fas 1 (Etapp 5 — Go/No-Go-provet)  
+> **Status:** Fas 1 Etapp 1–5 (automatiskt Go/No-Go-prov klarat) · Väntar på produktägarens 10-sekundersblick för GO till Fas 2  
 > **Röd tråd:** Två gränssnitt mot en enda deterministisk sanning (`docs/arch.json`) — en 10-sekunders Fast Stadsplan för människan utan hårboll, och ett blixtsnabbt Agent-CLI (`< 50 ms`, 0 fasta tokens) som både bygger och vaktar ren arkitektur från minut 1.
 
 ---

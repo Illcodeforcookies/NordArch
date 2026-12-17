@@ -14,6 +14,7 @@ use std::time::Duration;
 use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
 
 const MAX_LAYOUT_BODY_BYTES: usize = 262_144;
+const WORKER_THREADS: usize = 4;
 
 const UI_INDEX_HTML: &str = include_str!("../ui/index.html");
 const UI_STYLES_CSS: &str = include_str!("../ui/styles.css");
@@ -58,7 +59,7 @@ pub struct UiServerHandle {
     port: u16,
     stop: Arc<AtomicBool>,
     server: Arc<Server>,
-    thread: Option<JoinHandle<()>>,
+    threads: Vec<JoinHandle<()>>,
 }
 
 impl UiServerHandle {
@@ -76,8 +77,10 @@ impl UiServerHandle {
 
     fn stop_inner(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
-        self.server.unblock();
-        if let Some(handle) = self.thread.take() {
+        for _ in 0..self.threads.len().max(WORKER_THREADS) {
+            self.server.unblock();
+        }
+        for handle in self.threads.drain(..) {
             let _ = handle.join();
         }
     }
@@ -104,24 +107,29 @@ pub fn start_ui_server(config: UiServerConfig) -> Result<UiServerHandle, LocalSe
 
     let server_arc = Arc::new(server);
     let stop = Arc::new(AtomicBool::new(false));
-    let thread_server = Arc::clone(&server_arc);
-    let thread_stop = Arc::clone(&stop);
+    let shared_cfg = Arc::new(config);
+    let mut threads = Vec::with_capacity(WORKER_THREADS);
 
-    let thread = thread::spawn(move || {
-        while !thread_stop.load(Ordering::SeqCst) {
-            match thread_server.recv_timeout(Duration::from_millis(250)) {
-                Ok(Some(req)) => handle_request(req, &config),
-                Ok(None) => {}
-                Err(_) => break,
+    for _ in 0..WORKER_THREADS {
+        let thread_server = Arc::clone(&server_arc);
+        let thread_stop = Arc::clone(&stop);
+        let thread_cfg = Arc::clone(&shared_cfg);
+        threads.push(thread::spawn(move || {
+            while !thread_stop.load(Ordering::SeqCst) {
+                match thread_server.recv_timeout(Duration::from_millis(250)) {
+                    Ok(Some(req)) => handle_request(req, &thread_cfg),
+                    Ok(None) => {}
+                    Err(_) => break,
+                }
             }
-        }
-    });
+        }));
+    }
 
     Ok(UiServerHandle {
         port: bound_port,
         stop,
         server: server_arc,
-        thread: Some(thread),
+        threads,
     })
 }
 
@@ -149,7 +157,8 @@ fn handle_request(mut req: Request, config: &UiServerConfig) {
 
     match (&method, path) {
         (Method::Get, "/" | "/index.html") => {
-            respond_text(req, 200, "text/html; charset=utf-8", UI_INDEX_HTML);
+            let html = render_index_html(config);
+            respond_text(req, 200, "text/html; charset=utf-8", &html);
         }
         (Method::Get, "/styles.css") => {
             respond_text(req, 200, "text/css; charset=utf-8", UI_STYLES_CSS);
@@ -243,6 +252,17 @@ fn handle_request(mut req: Request, config: &UiServerConfig) {
         }
         _ => respond_error(req, 404, "Okänd resurs."),
     }
+}
+
+fn render_index_html(config: &UiServerConfig) -> String {
+    let boot_tag = match build_ui_model_json(config) {
+        Ok(json) => {
+            let safe_json = json.replace("</", r"<\/");
+            format!(r#"<script id="nordarch-boot" type="application/json">{safe_json}</script>"#)
+        }
+        Err(_) => String::new(),
+    };
+    UI_INDEX_HTML.replace("<!--NORDARCH_BOOT-->", &boot_tag)
 }
 
 fn build_ui_model_json(config: &UiServerConfig) -> Result<String, LocalServerError> {

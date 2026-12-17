@@ -5,6 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>NordArch — Fast Stadsplan</title>
   <link rel="stylesheet" href="/styles.css" />
+  <link rel="modulepreload" href="/app.js" />
+  <link rel="modulepreload" href="/canvas.js" />
+  <link rel="modulepreload" href="/canvas_draw.js" />
+  <link rel="modulepreload" href="/panel.js" />
+  <link rel="modulepreload" href="/prompt.js" />
 </head>
 <body>
   <div class="app-shell">
@@ -94,6 +99,7 @@
 
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
+  <!--NORDARCH_BOOT-->
   <script type="module" src="/app.js"></script>
 </body>
 </html>

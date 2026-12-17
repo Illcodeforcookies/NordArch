@@ -2,7 +2,7 @@ use crate::schema::{
     normalize_rel_path, ArchSpec, BlockSpec, BlockStatus, CheckFinding, CheckReport, ObservedFile,
     Severity, UnmappedFileMode, ZoneSpec,
 };
-use globset::{GlobBuilder, GlobMatcher};
+use globset::{GlobBuilder, GlobSet, GlobSetBuilder};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[path = "analyzer_graph.rs"]
@@ -38,11 +38,12 @@ struct CompiledRule {
     block_id: String,
     is_exact: bool,
     literal_len: usize,
-    matcher: GlobMatcher,
+    glob: globset::Glob,
 }
 
 pub struct BlockMatcher {
-    rules: Vec<CompiledRule>,
+    rule_blocks: Vec<String>,
+    glob_set: GlobSet,
 }
 
 impl BlockMatcher {
@@ -56,7 +57,7 @@ impl BlockMatcher {
                     .chars()
                     .filter(|c| !matches!(c, '*' | '?' | '[' | ']'))
                     .count();
-                let matcher = GlobBuilder::new(&norm)
+                let glob = GlobBuilder::new(&norm)
                     .literal_separator(true)
                     .build()
                     .map_err(|e| {
@@ -64,13 +65,12 @@ impl BlockMatcher {
                             "Ogiltigt globmönster '{norm}' i kloss '{}': {e}",
                             block.id
                         ))
-                    })?
-                    .compile_matcher();
+                    })?;
                 rules.push(CompiledRule {
                     block_id: block.id.clone(),
                     is_exact,
                     literal_len,
-                    matcher,
+                    glob,
                 });
             }
         }
@@ -81,17 +81,28 @@ impl BlockMatcher {
                 .then_with(|| b.literal_len.cmp(&a.literal_len))
                 .then_with(|| a.block_id.cmp(&b.block_id))
         });
-        Ok(Self { rules })
+        let mut builder = GlobSetBuilder::new();
+        let mut rule_blocks = Vec::with_capacity(rules.len());
+        for rule in rules {
+            builder.add(rule.glob);
+            rule_blocks.push(rule.block_id);
+        }
+        let glob_set = builder
+            .build()
+            .map_err(|e| AnalyzerError::new(format!("Kunde inte kompilera GlobSet: {e}")))?;
+        Ok(Self {
+            rule_blocks,
+            glob_set,
+        })
     }
 
     pub fn match_path(&self, rel_path: &str) -> Option<String> {
         let norm = normalize_rel_path(rel_path);
-        for rule in &self.rules {
-            if rule.matcher.is_match(&norm) {
-                return Some(rule.block_id.clone());
-            }
-        }
-        None
+        self.glob_set
+            .matches(&norm)
+            .into_iter()
+            .min()
+            .map(|idx| self.rule_blocks[idx].clone())
     }
 }
 

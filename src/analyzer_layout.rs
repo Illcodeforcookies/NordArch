@@ -16,12 +16,12 @@ use std::collections::{BTreeMap, BTreeSet};
 const BLOCK_W: f64 = 196.0;
 const BLOCK_H: f64 = 84.0;
 const BLOCK_GAP_X: f64 = 16.0;
-const BLOCK_GAP_Y: f64 = 14.0;
+const BLOCK_GAP_Y: f64 = 12.0;
 const ZONE_PAD_X: f64 = 18.0;
 const ZONE_HEADER_H: f64 = 44.0;
-const ZONE_PAD_BOTTOM: f64 = 18.0;
+const ZONE_PAD_BOTTOM: f64 = 16.0;
 const ZONE_GAP_X: f64 = 48.0;
-const LAYER_GAP_Y: f64 = 64.0;
+const LAYER_GAP_Y: f64 = 44.0;
 
 pub fn compute_ui_model(
     analysis: &ArchitectureAnalysis,
@@ -237,7 +237,11 @@ fn collect_block_findings(
         .filter(|f| {
             f.block_id.as_deref() == Some(block_id)
                 || f.path.as_deref().is_some_and(|p| file_paths.contains(p))
-                || (f.rule == "cycle" && file_paths.iter().any(|p| f.message.contains(p)))
+                || (f.rule == "cycle"
+                    && f.message
+                        .trim_start_matches("Cirkelberoende: ")
+                        .split(" -> ")
+                        .any(|seg| file_paths.contains(seg)))
         })
         .cloned()
         .collect()
@@ -340,12 +344,22 @@ fn apply_layout(zones: &mut [UiZone], blocks: &mut [UiBlock], saved_layout: Opti
         zone_block_indices.entry(b.zone.clone()).or_default().push(idx);
     }
 
+    let mut layer_zone_counts: BTreeMap<(bool, u32), usize> = BTreeMap::new();
+    for z in zones.iter() {
+        *layer_zone_counts.entry((z.is_bus, z.layer)).or_insert(0) += 1;
+    }
+
     for zone in zones.iter_mut() {
         let indices = zone_block_indices.get(&zone.id).map(Vec::as_slice).unwrap_or(&[]);
         let count = indices.len();
+        let alone_in_layer = layer_zone_counts
+            .get(&(zone.is_bus, zone.layer))
+            .copied()
+            .unwrap_or(1)
+            == 1;
         let cols = if count == 0 {
             1
-        } else if zone.is_bus {
+        } else if zone.is_bus || (alone_in_layer && count <= 6) {
             count.clamp(1, 6)
         } else {
             (count as f64).sqrt().ceil().clamp(1.0, 8.0) as usize

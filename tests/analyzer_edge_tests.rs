@@ -295,3 +295,125 @@ fn can_reach(edges: &[(String, String)], start: &str, goal: &str) -> bool {
     }
     false
 }
+
+#[test]
+fn split_rust_crate_blocks_with_pub_use_in_lib_rs_produce_zero_false_cycles() {
+    use nordarch::schema::{
+        ArchSpec, BlockSpec, BlockStatus, MetaSpec, ModuleDecl, ObservedFile, ReexportRef,
+        RulesSpec, UnmappedFileMode, ZoneSpec,
+    };
+
+    let spec = ArchSpec {
+        schema_version: 1,
+        includes: vec![],
+        meta: MetaSpec {
+            project: "SplitCrate".to_string(),
+            languages: vec!["rust".to_string()],
+            roots: vec!["crates/engine_world/src".to_string()],
+        },
+        rules: RulesSpec {
+            max_file_lines: 600,
+            allow_cycles: false,
+            unmapped_file_mode: UnmappedFileMode::WarnQuarantine,
+            forbid_tag_deps: vec![],
+        },
+        zones: vec![ZoneSpec {
+            id: "world".to_string(),
+            name: "Värld".to_string(),
+            layer: 0,
+            allowed_deps: vec![],
+            display: None,
+        }],
+        blocks: vec![
+            BlockSpec {
+                id: "world_recipe".to_string(),
+                zone: "world".to_string(),
+                status: BlockStatus::Active,
+                tags: vec!["pure".to_string()],
+                summary: "Recept".to_string(),
+                paths: vec!["crates/engine_world/src/biome.rs".to_string()],
+                facade: None,
+                symbols: vec!["Biome".to_string()],
+            },
+            BlockSpec {
+                id: "world_nav".to_string(),
+                zone: "world".to_string(),
+                status: BlockStatus::Active,
+                tags: vec!["pure".to_string()],
+                summary: "Nav".to_string(),
+                paths: vec!["crates/engine_world/src/bvh.rs".to_string()],
+                facade: None,
+                symbols: vec!["Bvh".to_string()],
+            },
+            BlockSpec {
+                id: "world_core".to_string(),
+                zone: "world".to_string(),
+                status: BlockStatus::Active,
+                tags: vec!["pure".to_string()],
+                summary: "Kärna".to_string(),
+                paths: vec!["crates/engine_world/src/**".to_string()],
+                facade: None,
+                symbols: vec!["World".to_string()],
+            },
+        ],
+        flows: vec![],
+        matrices: vec![],
+    };
+
+    let files = vec![
+        ObservedFile {
+            path: "crates/engine_world/src/lib.rs".to_string(),
+            lines: 10,
+            language: Some("rust".to_string()),
+            modules: vec![
+                ModuleDecl { name: "biome".to_string(), is_pub: true, path_attr: None },
+                ModuleDecl { name: "bvh".to_string(), is_pub: true, path_attr: None },
+                ModuleDecl { name: "world".to_string(), is_pub: true, path_attr: None },
+            ],
+            reexports: vec![
+                ReexportRef { source: "biome".to_string(), symbol: Some("Biome".to_string()), alias: None },
+                ReexportRef { source: "bvh".to_string(), symbol: Some("Bvh".to_string()), alias: None },
+                ReexportRef { source: "world".to_string(), symbol: Some("World".to_string()), alias: None },
+            ],
+            ..ObservedFile::default()
+        },
+        ObservedFile {
+            path: "crates/engine_world/src/biome.rs".to_string(),
+            lines: 30,
+            language: Some("rust".to_string()),
+            symbols: vec!["Biome".to_string()],
+            ..ObservedFile::default()
+        },
+        ObservedFile {
+            path: "crates/engine_world/src/bvh.rs".to_string(),
+            lines: 30,
+            language: Some("rust".to_string()),
+            imports: vec!["crate::Biome".to_string()],
+            symbols: vec!["Bvh".to_string()],
+            ..ObservedFile::default()
+        },
+        ObservedFile {
+            path: "crates/engine_world/src/world.rs".to_string(),
+            lines: 40,
+            language: Some("rust".to_string()),
+            imports: vec!["crate::Biome".to_string(), "crate::Bvh".to_string()],
+            symbols: vec!["World".to_string()],
+            ..ObservedFile::default()
+        },
+    ];
+
+    let analysis = evaluate_architecture(&spec, &files, true).expect("evaluate split crate");
+    assert_eq!(analysis.cycles.len(), 0, "Fick falska cykler: {:?}", analysis.cycles);
+    assert_eq!(analysis.report.red_count, 0, "Fick röda fynd: {:?}", analysis.report.findings);
+    // world_nav (bvh.rs) använder crate::Biome -> world_recipe, INTE world_core (lib.rs)
+    assert!(
+        analysis.block_edges.iter().any(|e| e.from == "world_nav" && e.to == "world_recipe"),
+        "Saknar kant world_nav -> world_recipe: {:?}",
+        analysis.block_edges
+    );
+    assert!(
+        !analysis.block_edges.iter().any(|e| e.from == "world_nav" && e.to == "world_core"),
+        "Falsk intra-crate-kant via lib.rs till world_core: {:?}",
+        analysis.block_edges
+    );
+}

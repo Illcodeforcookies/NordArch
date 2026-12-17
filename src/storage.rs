@@ -81,19 +81,27 @@ pub fn load_layout_spec(path: &Path) -> Result<Option<LayoutSpec>, StorageError>
 }
 
 pub fn write_layout_atomic(path: &Path, layout: &LayoutSpec) -> Result<(), StorageError> {
-    write_json_atomic(path, layout)
+    write_json_atomic(path, layout, true)
 }
 
 pub fn write_observed_cache_atomic(
     path: &Path,
     snapshot: &ObservedSnapshot,
 ) -> Result<(), StorageError> {
-    write_json_atomic(path, snapshot)
+    write_json_atomic(path, snapshot, false)
 }
 
-fn write_json_atomic<T: Serialize>(path: &Path, value: &T) -> Result<(), StorageError> {
-    let mut json = serde_json::to_string_pretty(value)
-        .map_err(|e| StorageError::new(format!("Kunde inte serialisera JSON: {e}")))?;
+fn write_json_atomic<T: Serialize>(
+    path: &Path,
+    value: &T,
+    pretty: bool,
+) -> Result<(), StorageError> {
+    let mut json = if pretty {
+        serde_json::to_string_pretty(value)
+    } else {
+        serde_json::to_string(value)
+    }
+    .map_err(|e| StorageError::new(format!("Kunde inte serialisera JSON: {e}")))?;
     json.push('\n');
     write_bytes_atomic(path, json.as_bytes())
 }

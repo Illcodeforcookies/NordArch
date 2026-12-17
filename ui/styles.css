@@ -117,7 +117,7 @@ kbd {
 .tag { font-family: var(--mono); font-size: 11px; padding: 2px 6px; border-radius: 5px; background: var(--surface-alt); border: 1px solid var(--border); color: var(--text-muted); }
 
 .section-block { display: flex; flex-direction: column; gap: 6px; }
-.file-list { display: flex; flex-direction: column; gap: 4px; max-height: 152px; overflow-y: auto; }
+.file-list, .findings-list { display: flex; flex-direction: column; gap: 4px; max-height: 126px; overflow-y: auto; }
 .section-title { margin: 0; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
 .file-row {
   display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 8px;
@@ -136,8 +136,10 @@ kbd {
 .link-chip { font-family: var(--mono); font-size: 11px; padding: 3px 7px; border-radius: 6px; background: var(--surface-alt); }
 
 .mission-box {
+  position: sticky; bottom: -14px; margin-top: auto;
   padding: 10px; border-radius: 8px; background: #f6f9ff; border: 1px solid #c5d7fb;
-  display: flex; flex-direction: column; gap: 8px;
+  box-shadow: 0 -4px 12px rgba(255, 255, 255, 0.92);
+  display: flex; flex-direction: column; gap: 6px;
 }
 .mission-input {
   width: 100%; padding: 6px 8px; border: 1px solid var(--border-strong); border-radius: 6px;

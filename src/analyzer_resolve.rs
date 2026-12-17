@@ -52,19 +52,43 @@ fn detect_language(file: &ObservedFile) -> Option<&str> {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn record_import_and_reexports<F>(
     from_path: &str,
     direct_file: &str,
     sym_opt: Option<&str>,
     direct_kind: EdgeKind,
+    skip_ancestor_namespace_hop: bool,
     file_map: &BTreeMap<&str, &ObservedFile>,
     resolve_step: &F,
     edges: &mut BTreeSet<FileEdge>,
 ) where
     F: Fn(&str, &ReexportRef) -> Option<(String, Option<String>)>,
 {
-    // Behåll alltid direktkanten till `direct_file` så cirklar, zon-, tagg- och fasadbrott mot mellanhanden aldrig missas.
-    if direct_file != from_path {
+    if sym_opt.is_none()
+        || file_map
+            .get(direct_file)
+            .is_none_or(|f| f.reexports.is_empty())
+    {
+        if direct_file != from_path {
+            edges.insert(FileEdge {
+                from: from_path.to_string(),
+                to: direct_file.to_string(),
+                via_reexport: Vec::new(),
+                kind: direct_kind,
+            });
+        }
+        return;
+    }
+
+    let mut visited = BTreeSet::new();
+    visited.insert((from_path.to_string(), sym_opt.unwrap_or_default().to_string()));
+    let origins = resolve_reexport_origins(direct_file, sym_opt, file_map, resolve_step, &mut visited);
+    let resolved_elsewhere = origins.iter().any(|(_, via)| !via.is_empty());
+
+    // Behåll direktkanten till mellanhanden — utom när en barnmodul i samma Rust-crate
+    // bara passerar sin egen föräldermoduls (`lib.rs`/`mod.rs`) pub use-namnrymd till syskon/sig själv.
+    if direct_file != from_path && !(skip_ancestor_namespace_hop && resolved_elsewhere) {
         edges.insert(FileEdge {
             from: from_path.to_string(),
             to: direct_file.to_string(),
@@ -73,12 +97,12 @@ fn record_import_and_reexports<F>(
         });
     }
 
-    let mut visited = BTreeSet::new();
-    visited.insert((from_path.to_string(), sym_opt.unwrap_or_default().to_string()));
-    let origins = resolve_reexport_origins(direct_file, sym_opt, file_map, resolve_step, &mut visited);
-    for (origin, via) in origins {
+    for (origin, mut via) in origins {
         if origin == from_path || via.is_empty() {
             continue;
+        }
+        if skip_ancestor_namespace_hop && via.first().is_some_and(|m| m == direct_file) {
+            via.remove(0);
         }
         edges.insert(FileEdge {
             from: from_path.to_string(),
@@ -104,6 +128,7 @@ fn collect_python_edges(
             &direct_file,
             sym_opt.as_deref(),
             EdgeKind::DirectImport,
+            false,
             file_map,
             &|cur, reexp| resolve_py_reexport(cur, reexp, py_index),
             edges,
@@ -121,11 +146,14 @@ fn collect_rust_edges(
         let Some((direct_file, sym_opt)) = rs_index.resolve_path(&file.path, raw_imp) else {
             continue;
         };
+        let skip_hop = rs_index.same_crate(&file.path, &direct_file)
+            && rs_index.is_mod_ancestor(&direct_file, &file.path);
         record_import_and_reexports(
             &file.path,
             &direct_file,
             sym_opt.as_deref(),
             EdgeKind::DirectImport,
+            skip_hop,
             file_map,
             &|cur, reexp| resolve_rs_reexport(cur, reexp, rs_index),
             edges,
@@ -139,13 +167,11 @@ fn collect_rust_edges(
         if direct_file == file.path {
             continue;
         }
-        // Crate-rot/föräldermodul som exponerar sin egen barnmodul inom samma kloss (t.ex. `lib.rs` -> `vec3.rs`)
-        // är ren namnrymdsexponering och ska inte skapa falsk cirkelkant när barnet anropar `crate::helper`.
-        let same_block = file.block_id.is_some()
-            && file_map
-                .get(direct_file.as_str())
-                .is_some_and(|target| target.block_id == file.block_id);
-        if same_block && rs_index.is_mod_ancestor(&file.path, &direct_file) {
+        // Crate-rot/föräldermodul som enbart exponerar sin egen barnmodul i samma crate (`lib.rs` -> `vec3.rs`)
+        // är ren namnrymdsexponering (även när barnen ligger i separata klossar) och skapar ingen falsk cirkelkant.
+        if rs_index.same_crate(&file.path, &direct_file)
+            && rs_index.is_mod_ancestor(&file.path, &direct_file)
+        {
             continue;
         }
 
@@ -154,6 +180,7 @@ fn collect_rust_edges(
             &direct_file,
             sym_opt.as_deref(),
             EdgeKind::ReexportLink,
+            false,
             file_map,
             &|cur, r| resolve_rs_reexport(cur, r, rs_index),
             edges,

@@ -92,6 +92,13 @@ impl RsIndex {
         }
     }
 
+    pub(super) fn same_crate(&self, file_a: &str, file_b: &str) -> bool {
+        match (self.file_to_loc.get(file_a), self.file_to_loc.get(file_b)) {
+            (Some((ca, _)), Some((cb, _))) => ca == cb,
+            _ => false,
+        }
+    }
+
     pub(super) fn is_mod_ancestor(&self, ancestor: &str, descendant: &str) -> bool {
         let mut cur = descendant;
         let mut steps = 0usize;

@@ -253,7 +253,7 @@ export function drawCityView(ctx, state, inView) {
     const dimByZone = state.selectedZoneId && b.zone !== state.selectedZoneId;
 
     ctx.save();
-    ctx.globalAlpha = dimByProblems || dimBySpotlight || dimByZone ? 0.15 : 1;
+    ctx.globalAlpha = dimByProblems || dimBySpotlight || dimByZone ? 0.26 : 1;
     ctx.fillStyle = pal.fill;
     ctx.strokeStyle = isSelected ? "#1d5fd6" : isHovered ? "#475569" : "#cbd5e1";
     ctx.lineWidth = isSelected ? 2.4 : 1.2;

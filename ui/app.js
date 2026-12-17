@@ -298,11 +298,21 @@ function closeSpotlight() {
 }
 
 async function loadModel(preserveCamera = false) {
-  const res = await fetch("/api/model", { cache: "no-store" });
-  if (!res.ok) {
-    throw new Error(`HTTP ${res.status} från /api/model`);
+  let model = null;
+  if (!preserveCamera) {
+    const bootEl = document.getElementById("nordarch-boot");
+    if (bootEl) {
+      model = JSON.parse(bootEl.textContent || "null");
+      bootEl.remove();
+    }
   }
-  const model = await res.json();
+  if (!model) {
+    const res = await fetch("/api/model", { cache: "no-store" });
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status} från /api/model`);
+    }
+    model = await res.json();
+  }
   appState.model = model;
   if (!preserveCamera) {
     appState.zoomLevel = model.default_zoom === "system" ? "system" : "city";

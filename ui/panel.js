@@ -46,11 +46,13 @@ function renderOverviewPanel(panelEl, model, handlers) {
   const topProblems = (model.findings || []).slice(0, 6);
   const problemHtml = topProblems.length
     ? topProblems
-        .map(
-          (f) => `<div class="finding-card ${f.severity === "red" ? "red" : "yellow"}">
-            <strong>${esc(f.rule)}</strong>: ${esc(f.message)}
-          </div>`
-        )
+        .map((f) => {
+          const where = f.path || f.block_id;
+          const loc = where ? `<span class="tag">${esc(where)}</span> ` : "";
+          return `<div class="finding-card ${f.severity === "red" ? "red" : "yellow"}">
+            ${loc}<strong>${esc(f.rule)}</strong>: ${esc(f.message)}
+          </div>`;
+        })
         .join("")
     : `<p class="panel-summary">Inga regelbrott eller varningar just nu.</p>`;
 
@@ -153,8 +155,8 @@ function renderBlockPanel(panelEl, model, selectedIds, customIntent, handlers) {
     : `<span class="panel-summary">Inga utgående beroenden</span>`;
 
   const symbols = primary.symbols || [];
-  const extraSyms = symbols.length > 8 ? `<span class="tag">+${symbols.length - 8}</span>` : "";
-  const symbolsHtml = symbols.slice(0, 8).map((s) => `<span class="tag">${esc(s)}</span>`).join("") + extraSyms;
+  const extraSyms = symbols.length > 6 ? `<span class="tag">+${symbols.length - 6}</span>` : "";
+  const symbolsHtml = symbols.slice(0, 6).map((s) => `<span class="tag">${esc(s)}</span>`).join("") + extraSyms;
 
   const flowsHtml = (primary.flows || []).length
     ? primary.flows.map((fl) => `<span class="tag">${esc(fl)}</span>`).join("")
@@ -192,7 +194,7 @@ function renderBlockPanel(panelEl, model, selectedIds, customIntent, handlers) {
       <div class="file-list">${filesHtml}</div>
     </div>
 
-    ${primary.findings.length > 0 ? `<div class="section-block"><h3 class="section-title">Fynd (${primary.findings.length})</h3>${findingsHtml}</div>` : ""}
+    ${primary.findings.length > 0 ? `<div class="section-block"><h3 class="section-title">Fynd (${primary.findings.length})</h3><div class="findings-list">${findingsHtml}</div></div>` : ""}
 
     <div class="section-block">
       <h3 class="section-title">1-hopps ego-läge</h3>
