@@ -15,3 +15,7 @@
   - **4B (Röntgen + 4 snabbknappar):** Ingen frihandspil-ritning; i Fas 1 byggs röntgen + kvartersdragning + *"Kopiera AI-uppdrag"* före de 3 skrivande snabbknapparna i Fas 2.
   - **Teknikval (Spår 1):** Kompilerad Rust-kärna (`nordarch.exe`, `< 50 ms` CLI, 100 % MIT/Apache-2.0 inkl. `syn` & `rustpython-parser`) + byggfri HTML5 Canvas/CSS/ES-moduler i `msedge.exe --app` (0 Node.js, 0 Electron, 0 EPL/GPL-bibliotek).
   - **5B+5C (Ägarskaps-split + skrivskyddad extern skanning):** Skilda skrivägare (`docs/arch.json`, `docs/arch.layout.json`, `.nordarch/observed.json`, `.nordarch/proposals/*.json`), samt krav på `--root`/`--arch` så `NorthImprove` och `NordPillar` skannas 100 % skrivskyddat.
+
+- **D3 (2026-12-17) — Licensspärr mot LGPL `malachite-bigint` & ren AST-separation i Etapp 2:**
+  - `rustpython-parser 0.4.0` aktiverar som standard `malachite-bigint` (`LGPL-3.0-only`), vilket bryter mot vår licensregel. Vi låser därför `rustpython-parser = { version = "0.4", default-features = false, features = ["num-bigint"] }` (`MIT OR Apache-2.0`) och vaktar `Cargo.lock` med automatiskt spärrtest i `tests/architecture_guard_tests.rs`.
+  - I AST-skannrarna hålls `imports`, `reexports` (`pub use` / `__all__` / `__init__.py`), `modules` (inkl. Rust `#[path = "..."]`) och `symbols` strikt åtskilda som rena (`pure`) strukturer, och `#[cfg(test)]`/`#[cfg(all(test, ...))]`/`#[test]` filtreras bort helt medan `#[cfg(not(test))]` bevaras — så fasader som `engine_math/src/lib.rs` och `engine_render/src/lib.rs` aldrig skapar falska cirklar i Etapp 3.

@@ -53,12 +53,12 @@
       "summary": "Datamodell för arch.json, layout, observationer och deterministisk sortering (0 interna beroenden).",
       "paths": ["src/schema*.rs"],
       "facade": "src/schema.rs",
-      "symbols": ["ArchSpec", "BlockSpec", "CheckFinding", "CheckReport", "LayoutSpec", "ObservedFile", "ObservedSnapshot", "RulesSpec", "SchemaError", "ZoneSpec", "normalize_rel_path"]
+      "symbols": ["ArchSpec", "BlockSpec", "CheckFinding", "CheckReport", "LayoutSpec", "ModuleDecl", "ObservedFile", "ObservedSnapshot", "ReexportRef", "RulesSpec", "ScanError", "ScanResult", "SchemaError", "ZoneSpec", "normalize_rel_path"]
     },
     {
       "id": "scanner_py",
       "zone": "analysis",
-      "status": "planned",
+      "status": "active",
       "tags": ["pure"],
       "summary": "Exakt Python-AST-skanner (rustpython-parser) för importer, radantal, re-exporter och symboler.",
       "paths": ["src/scanner_py*.rs"],
@@ -68,7 +68,7 @@
     {
       "id": "scanner_rs",
       "zone": "analysis",
-      "status": "planned",
+      "status": "active",
       "tags": ["pure"],
       "summary": "Exakt Rust-AST-skanner (syn) för mod/use/pub use, symboler och filtrering av #[cfg(test)].",
       "paths": ["src/scanner_rs*.rs"],

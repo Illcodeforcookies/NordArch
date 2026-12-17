@@ -14,16 +14,35 @@ fn docs_arch_json_is_valid() {
 }
 
 #[test]
-fn schema_module_has_zero_internal_or_io_dependencies() {
-    for file in ["schema.rs", "schema_validate.rs"] {
-        let schema_src = std::fs::read_to_string(repo_root().join("src").join(file))
-            .expect("schema-fil måste finnas");
+fn pure_modules_have_zero_io_or_storage_dependencies() {
+    for file in [
+        "schema.rs",
+        "schema_validate.rs",
+        "scanner_py.rs",
+        "scanner_rs.rs",
+        "scanner_rs_attrs.rs",
+    ] {
+        let path = repo_root().join("src").join(file);
+        let src = std::fs::read_to_string(&path)
+            .unwrap_or_else(|e| panic!("Kunde inte läsa src/{file}: {e}"));
         for forbidden in ["crate::storage", "std::fs", "std::net", "std::process"] {
             assert!(
-                !schema_src.contains(forbidden),
-                "src/{file} får inte referera till {forbidden}"
+                !src.contains(forbidden),
+                "Ren modul src/{file} får inte referera till {forbidden}"
             );
         }
+    }
+}
+
+#[test]
+fn cargo_lock_contains_no_lgpl_malachite_or_disallowed_crates() {
+    let lock = std::fs::read_to_string(repo_root().join("Cargo.lock"))
+        .expect("Cargo.lock måste finnas");
+    for forbidden in ["name = \"malachite", "name = \"elk", "name = \"graphviz"] {
+        assert!(
+            !lock.contains(forbidden),
+            "Cargo.lock får aldrig dra in förbjuden LGPL/EPL-crate ({forbidden})"
+        );
     }
 }
 
