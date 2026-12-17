@@ -1,7 +1,6 @@
 use super::analyzer_query::resolve_target;
-use super::analyzer_refs::{
-    compute_contract_usage_for_file, ContractUsage, ContractUsageStatus,
-};
+use super::analyzer_refs::{ContractUsage, ContractUsageStatus};
+use super::analyzer_tips::{compute_contract_usage_for_file, compute_usages_context};
 use super::analyzer_types::{AnalyzerError, ArchitectureAnalysis};
 use crate::schema::{ContractItem, ObservedFile};
 use serde::{Deserialize, Serialize};
@@ -82,6 +81,7 @@ pub fn compute_api_report(
             .then_with(|| a.path.cmp(&b.path))
     });
 
+    let (edges_by_target, block_zone) = compute_usages_context(analysis);
     let mut contract_count = 0usize;
     let mut member_count = 0usize;
     let mut possibly_unused_count = 0usize;
@@ -93,7 +93,8 @@ pub fn compute_api_report(
             .block_id
             .as_deref()
             .and_then(|bid| analysis.spec.blocks.iter().find(|b| b.id == bid));
-        let usages = compute_contract_usage_for_file(analysis, f, f_block);
+        let usages =
+            compute_contract_usage_for_file(analysis, f, f_block, &edges_by_target, &block_zone);
         possibly_unused_count += usages
             .iter()
             .filter(|u| u.status == ContractUsageStatus::PossiblyUnused)

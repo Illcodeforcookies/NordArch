@@ -15,6 +15,8 @@ mod analyzer_docs;
 mod analyzer_graph;
 #[path = "analyzer_init.rs"]
 mod analyzer_init;
+#[path = "analyzer_init_blocks.rs"]
+mod analyzer_init_blocks;
 #[path = "analyzer_layout.rs"]
 mod analyzer_layout;
 #[path = "analyzer_layout_edges.rs"]
@@ -41,6 +43,8 @@ mod analyzer_resolve_rs;
 mod analyzer_resolve_ts;
 #[path = "analyzer_rules.rs"]
 mod analyzer_rules;
+#[path = "analyzer_tips.rs"]
+mod analyzer_tips;
 #[path = "analyzer_types.rs"]
 mod analyzer_types;
 
@@ -203,7 +207,7 @@ pub fn evaluate_architecture_with_docs(
     check_files(&norm_spec, &files, strict, &mut findings);
     analyzer_rules::check_missing_symbols(&norm_spec, &files, strict, &mut findings);
     analyzer_docs::check_missing_docs(&norm_spec, raw_docs, strict, &mut findings);
-    analyzer_refs::check_possible_duplicates(&norm_spec, &files, &mut findings);
+    analyzer_tips::check_possible_duplicates(&norm_spec, &files, &mut findings);
     if !norm_spec.rules.allow_cycles {
         for cycle in &cycles {
             let first_path = cycle.first().cloned();

@@ -35,6 +35,8 @@ const UI_CANVAS_JS: &str = include_str!("../ui/canvas.js");
 const UI_CANVAS_DRAW_JS: &str = include_str!("../ui/canvas_draw.js");
 const UI_CANVAS_THEME_JS: &str = include_str!("../ui/canvas_theme.js");
 const UI_PANEL_JS: &str = include_str!("../ui/panel.js");
+const UI_PANEL_VIEWS_JS: &str = include_str!("../ui/panel_views.js");
+const UI_PREFS_JS: &str = include_str!("../ui/prefs.js");
 const UI_CONTRACTS_JS: &str = include_str!("../ui/contracts.js");
 const UI_PROMPT_JS: &str = include_str!("../ui/prompt.js");
 const UI_I18N_JS: &str = include_str!("../ui/i18n.js");
@@ -190,6 +192,12 @@ fn handle_request(mut req: Request, config: &UiServerConfig) {
         }
         (Method::Get, "/live.js") => {
             respond_text(req, 200, "application/javascript; charset=utf-8", UI_LIVE_JS);
+        }
+        (Method::Get, "/panel_views.js") => {
+            respond_text(req, 200, "application/javascript; charset=utf-8", UI_PANEL_VIEWS_JS);
+        }
+        (Method::Get, "/prefs.js") => {
+            respond_text(req, 200, "application/javascript; charset=utf-8", UI_PREFS_JS);
         }
         (Method::Get, "/api/health") => {
             let body = serde_json::json!({

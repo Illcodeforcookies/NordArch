@@ -1,0 +1,336 @@
+use crate::schema::{normalize_rel_path, DocSpec, ObservedFile};
+use std::collections::{BTreeMap, BTreeSet};
+
+pub(super) struct DraftBlock {
+    pub(super) id: String,
+    pub(super) paths: Vec<String>,
+    pub(super) facade: Option<String>,
+    pub(super) symbols: Vec<String>,
+    pub(super) file_count: usize,
+    pub(super) is_entry_hint: bool,
+}
+
+pub(super) fn build_draft_blocks(files: &[ObservedFile]) -> Vec<DraftBlock> {
+    if files.is_empty() {
+        return vec![DraftBlock {
+            id: "main".to_string(),
+            paths: vec!["src/**".to_string()],
+            facade: None,
+            symbols: Vec::new(),
+            file_count: 0,
+            is_entry_hint: true,
+        }];
+    }
+
+    let mut crate_prefixes: BTreeSet<String> = BTreeSet::new();
+    for f in files {
+        if f.path.ends_with(".rs") {
+            if let Some(prefix) = crate_src_prefix(&f.path) {
+                crate_prefixes.insert(prefix);
+            }
+        }
+    }
+    if crate_prefixes.len() > 1 {
+        let mut by_prefix: BTreeMap<String, Vec<&ObservedFile>> = BTreeMap::new();
+        let mut leftovers: Vec<&ObservedFile> = Vec::new();
+        for f in files {
+            if let Some(prefix) = crate_src_prefix(&f.path).filter(|p| crate_prefixes.contains(p)) {
+                by_prefix.entry(prefix).or_default().push(f);
+            } else {
+                leftovers.push(f);
+            }
+        }
+        let mut drafts = Vec::new();
+        let mut used_ids = BTreeSet::new();
+        for (prefix, group) in by_prefix {
+            let raw_name = prefix
+                .trim_end_matches("/src")
+                .rsplit('/')
+                .next()
+                .unwrap_or("crate");
+            let id = unique_slug(raw_name, &mut used_ids);
+            let paths = vec![format!("{prefix}/**/*.rs")];
+            let facade = pick_facade(&group);
+            let symbols = collect_top_symbols(&group, facade.as_deref());
+            let is_entry =
+                id.contains("app") || id.contains("cli") || id.contains("main") || id.contains("bin");
+            drafts.push(DraftBlock {
+                id,
+                paths,
+                facade,
+                symbols,
+                file_count: group.len(),
+                is_entry_hint: is_entry,
+            });
+        }
+        if !leftovers.is_empty() {
+            append_file_groups(&leftovers, &mut used_ids, &mut drafts);
+        }
+        return drafts;
+    }
+
+    let mut cs_dirs: BTreeSet<String> = BTreeSet::new();
+    for f in files {
+        if is_cs_or_axaml_path(&f.path) {
+            if let Some(prefix) = cs_project_prefix(&f.path) {
+                cs_dirs.insert(prefix);
+            }
+        }
+    }
+    if cs_dirs.len() > 1 {
+        let mut by_prefix: BTreeMap<String, Vec<&ObservedFile>> = BTreeMap::new();
+        let mut leftovers: Vec<&ObservedFile> = Vec::new();
+        for f in files {
+            if is_cs_or_axaml_path(&f.path) {
+                if let Some(prefix) = cs_project_prefix(&f.path).filter(|p| cs_dirs.contains(p)) {
+                    by_prefix.entry(prefix).or_default().push(f);
+                    continue;
+                }
+            }
+            leftovers.push(f);
+        }
+        let mut drafts = Vec::new();
+        let mut used_ids = BTreeSet::new();
+        for (prefix, group) in by_prefix {
+            let raw_name = prefix.rsplit('/').next().unwrap_or("module");
+            let id = unique_slug(raw_name, &mut used_ids);
+            let mut paths = vec![format!("{prefix}/**/*.cs")];
+            if group
+                .iter()
+                .any(|f| f.path.to_ascii_lowercase().ends_with(".axaml"))
+            {
+                paths.push(format!("{prefix}/**/*.axaml"));
+            }
+            let facade = pick_facade(&group);
+            let symbols = collect_top_symbols(&group, facade.as_deref());
+            let is_entry =
+                id.contains("app") || id.contains("cli") || id.contains("main") || id.contains("api");
+            drafts.push(DraftBlock {
+                id,
+                paths,
+                facade,
+                symbols,
+                file_count: group.len(),
+                is_entry_hint: is_entry,
+            });
+        }
+        if !leftovers.is_empty() {
+            append_file_groups(&leftovers, &mut used_ids, &mut drafts);
+        }
+        return drafts;
+    }
+
+    let file_refs: Vec<&ObservedFile> = files.iter().collect();
+    let mut drafts = Vec::new();
+    let mut used_ids = BTreeSet::new();
+    append_file_groups(&file_refs, &mut used_ids, &mut drafts);
+    drafts
+}
+
+fn append_file_groups(
+    files: &[&ObservedFile],
+    used_ids: &mut BTreeSet<String>,
+    out: &mut Vec<DraftBlock>,
+) {
+    let mut exact_stems: BTreeSet<(String, String)> = BTreeSet::new();
+    for f in files {
+        let dir = parent_dir(&f.path);
+        let stem = file_stem(&f.path);
+        if stem != "__init__" && stem != "mod" && stem != "lib" {
+            exact_stems.insert((dir.to_string(), stem.to_string()));
+        }
+    }
+
+    let mut grouped: BTreeMap<String, Vec<&ObservedFile>> = BTreeMap::new();
+    for f in files {
+        let dir = parent_dir(&f.path);
+        let stem = file_stem(&f.path);
+        let raw_key = if stem == "__init__" || stem == "mod" || stem == "lib" {
+            dir.rsplit('/')
+                .next()
+                .filter(|s| !s.is_empty())
+                .unwrap_or("root")
+                .to_string()
+        } else if let Some((prefix, _)) = stem.split_once('_') {
+            if exact_stems.contains(&(dir.to_string(), prefix.to_string())) {
+                prefix.to_string()
+            } else {
+                stem.to_string()
+            }
+        } else {
+            stem.to_string()
+        };
+        grouped.entry(raw_key).or_default().push(f);
+    }
+
+    for (raw_key, group) in grouped {
+        let id = unique_slug(&raw_key, used_ids);
+        let mut paths: Vec<String> = group.iter().map(|f| f.path.clone()).collect();
+        paths.sort();
+        paths.dedup();
+        let facade = if group.len() > 1 {
+            pick_facade(&group)
+        } else {
+            None
+        };
+        let symbols = collect_top_symbols(&group, facade.as_deref());
+        let is_entry = matches!(id.as_str(), "main" | "cli" | "app" | "ui" | "server" | "api");
+        out.push(DraftBlock {
+            id,
+            paths,
+            facade,
+            symbols,
+            file_count: group.len(),
+            is_entry_hint: is_entry,
+        });
+    }
+}
+
+pub(super) fn build_doc_specs(candidates: &[super::analyzer_types::InitDocCandidate]) -> Vec<DocSpec> {
+    let mut used = BTreeSet::new();
+    candidates
+        .iter()
+        .map(|c| {
+            let stem = file_stem(&c.path);
+            let id = unique_slug(stem, &mut used);
+            DocSpec {
+                id,
+                path: normalize_rel_path(&c.path),
+                title: c.title.clone(),
+                summary: c.summary.clone(),
+                blocks: Vec::new(),
+                tags: Vec::new(),
+            }
+        })
+        .collect()
+}
+
+fn crate_src_prefix(path: &str) -> Option<String> {
+    if path == "src" || path.starts_with("src/") {
+        return Some("src".to_string());
+    }
+    path.find("/src/").map(|idx| path[..idx + 4].to_string())
+}
+
+fn cs_project_prefix(path: &str) -> Option<String> {
+    let dir = parent_dir(path);
+    if dir.is_empty() {
+        return None;
+    }
+    if let Some(rest) = dir.strip_prefix("src/") {
+        let proj = rest.split('/').next().unwrap_or(rest);
+        if !proj.is_empty() {
+            return Some(format!("src/{proj}"));
+        }
+    }
+    Some(dir.split('/').next().unwrap_or(dir).to_string())
+}
+
+fn parent_dir(path: &str) -> &str {
+    path.rsplit_once('/').map(|(d, _)| d).unwrap_or("")
+}
+
+fn file_stem(path: &str) -> &str {
+    let fname = path.rsplit('/').next().unwrap_or(path);
+    fname.rsplit_once('.').map(|(s, _)| s).unwrap_or(fname)
+}
+
+fn pick_facade(group: &[&ObservedFile]) -> Option<String> {
+    for candidate_name in [
+        "lib.rs",
+        "mod.rs",
+        "__init__.py",
+        "index.ts",
+        "index.tsx",
+        "index.js",
+        "index.mjs",
+        "Program.cs",
+        "main.rs",
+        "main.py",
+    ] {
+        if let Some(f) = group
+            .iter()
+            .find(|f| f.path.rsplit('/').next() == Some(candidate_name))
+        {
+            return Some(f.path.clone());
+        }
+    }
+    group
+        .iter()
+        .min_by_key(|f| {
+            let lower = f.path.to_ascii_lowercase();
+            let fname = lower.rsplit('/').next().unwrap_or(&lower);
+            let tier = if lower.ends_with(".axaml") {
+                3u8
+            } else if lower.ends_with(".axaml.cs") {
+                1u8
+            } else if lower.ends_with(".cs") && fname.matches('.').count() > 1 {
+                2u8
+            } else {
+                0u8
+            };
+            (tier, f.path.len(), &f.path)
+        })
+        .map(|f| f.path.clone())
+}
+
+fn is_cs_or_axaml_path(path: &str) -> bool {
+    let lower = path.to_ascii_lowercase();
+    lower.ends_with(".cs") || lower.ends_with(".axaml")
+}
+
+fn collect_top_symbols(group: &[&ObservedFile], facade: Option<&str>) -> Vec<String> {
+    let mut out = BTreeSet::new();
+    for f in group {
+        if facade.is_some_and(|fac| fac != f.path)
+            && group.iter().any(|x| x.path == facade.unwrap_or(""))
+        {
+            continue;
+        }
+        for sym in &f.symbols {
+            out.insert(sym.clone());
+            if out.len() >= 5 {
+                return out.into_iter().collect();
+            }
+        }
+    }
+    if out.is_empty() {
+        for f in group {
+            for sym in &f.symbols {
+                out.insert(sym.clone());
+                if out.len() >= 5 {
+                    break;
+                }
+            }
+        }
+    }
+    out.into_iter().collect()
+}
+
+fn unique_slug(raw: &str, used: &mut BTreeSet<String>) -> String {
+    let mut base = String::new();
+    for ch in raw.trim().to_lowercase().chars() {
+        if ch.is_ascii_alphanumeric() || ch == '_' || ch == '-' {
+            base.push(ch);
+        } else if !base.ends_with('_') {
+            base.push('_');
+        }
+    }
+    let base = base.trim_matches('_').to_string();
+    let base = if base.is_empty() {
+        "module".to_string()
+    } else {
+        base
+    };
+    if used.insert(base.clone()) {
+        return base;
+    }
+    let mut idx = 2usize;
+    loop {
+        let cand = format!("{base}_{idx}");
+        if used.insert(cand.clone()) {
+            return cand;
+        }
+        idx += 1;
+    }
+}

@@ -1,4 +1,6 @@
+use nordarch::analyzer::BlockMatcher;
 use nordarch::schema::ArchSpec;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 fn repo_root() -> PathBuf {
@@ -15,60 +17,74 @@ fn docs_arch_json_is_valid() {
 
 #[test]
 fn pure_modules_have_zero_io_or_storage_dependencies() {
-    for file in [
-        "schema.rs",
-        "schema_contracts.rs",
-        "schema_types.rs",
-        "schema_validate.rs",
-        "scanner_cs.rs",
-        "scanner_cs_axaml.rs",
-        "scanner_cs_contracts.rs",
-        "scanner_cs_lexer.rs",
-        "scanner_cs_proj.rs",
-        "scanner_cs_refs.rs",
-        "scanner_py.rs",
-        "scanner_py_contracts.rs",
-        "scanner_py_refs.rs",
-        "scanner_rs.rs",
-        "scanner_rs_attrs.rs",
-        "scanner_rs_contracts.rs",
-        "scanner_rs_refs.rs",
-        "scanner_ts.rs",
-        "scanner_ts_contracts.rs",
-        "analyzer.rs",
-        "analyzer_api.rs",
-        "analyzer_diff.rs",
-        "analyzer_types.rs",
-        "analyzer_docs.rs",
-        "analyzer_init.rs",
-        "analyzer_refs.rs",
-        "analyzer_resolve.rs",
-        "analyzer_resolve_cs.rs",
-        "analyzer_resolve_py.rs",
-        "analyzer_resolve_rs.rs",
-        "analyzer_resolve_ts.rs",
-        "analyzer_rules.rs",
-        "analyzer_graph.rs",
-        "analyzer_layout.rs",
-        "analyzer_layout_edges.rs",
-        "analyzer_lenses.rs",
-        "analyzer_patch.rs",
-        "analyzer_query.rs",
-        "analyzer_path.rs",
-        "agent_format.rs",
-        "agent_format_i18n.rs",
-        "agent_format_lenses.rs",
-        "agent_format_write.rs",
-    ] {
-        let path = repo_root().join("src").join(file);
+    let raw = std::fs::read_to_string(repo_root().join("docs").join("arch.json"))
+        .expect("docs/arch.json måste finnas");
+    let spec = ArchSpec::from_json_str(&raw).expect("docs/arch.json måste klara validate()");
+    let matcher = BlockMatcher::new(&spec).expect("BlockMatcher");
+    let pure_blocks: BTreeSet<&str> = spec
+        .blocks
+        .iter()
+        .filter(|b| b.tags.iter().any(|t| t == "pure"))
+        .map(|b| b.id.as_str())
+        .collect();
+
+    let mut checked_count = 0usize;
+    for entry in std::fs::read_dir(repo_root().join("src")).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().and_then(|e| e.to_str()) != Some("rs") {
+            continue;
+        }
+        let fname = path.file_name().unwrap().to_str().unwrap();
+        let rel = format!("src/{fname}");
+        let Some(bid) = matcher.match_path(&rel) else {
+            continue;
+        };
+        if !pure_blocks.contains(bid.as_str()) {
+            continue;
+        }
+        checked_count += 1;
         let src = std::fs::read_to_string(&path)
-            .unwrap_or_else(|e| panic!("Kunde inte läsa src/{file}: {e}"));
+            .unwrap_or_else(|e| panic!("Kunde inte läsa {rel}: {e}"));
         for forbidden in ["crate::storage", "std::fs", "std::net", "std::process"] {
             assert!(
                 !src.contains(forbidden),
-                "Ren modul src/{file} får inte referera till {forbidden}"
+                "Ren modul {rel} (kloss '{bid}') får inte referera till {forbidden}"
             );
         }
+    }
+    assert!(
+        checked_count >= 35,
+        "Dynamisk pure-kontroll borde ha täckt minst 35 moduler, fick {checked_count}"
+    );
+}
+
+#[test]
+fn ui_i18n_sv_and_en_keys_and_placeholders_match() {
+    let mut sv_all = BTreeMap::new();
+    let mut en_all = BTreeMap::new();
+    for rel in ["ui/i18n.js", "ui/i18n_lenses.js"] {
+        let text = std::fs::read_to_string(repo_root().join(rel))
+            .unwrap_or_else(|e| panic!("Kunde inte läsa {rel}: {e}"));
+        let (sv, en) = parse_js_i18n_sections(&text);
+        assert!(!sv.is_empty() && !en.is_empty(), "{rel} måste ha både sv och en");
+        sv_all.extend(sv);
+        en_all.extend(en);
+    }
+
+    let sv_keys: BTreeSet<&String> = sv_all.keys().collect();
+    let en_keys: BTreeSet<&String> = en_all.keys().collect();
+    let only_sv: Vec<_> = sv_keys.difference(&en_keys).collect();
+    let only_en: Vec<_> = en_keys.difference(&sv_keys).collect();
+    assert!(only_sv.is_empty(), "Nycklar bara i SV: {only_sv:?}");
+    assert!(only_en.is_empty(), "Nycklar bara i EN: {only_en:?}");
+
+    for (k, sv_val) in &sv_all {
+        let en_val = &en_all[k];
+        assert_eq!(
+            extract_placeholders(sv_val),
+            extract_placeholders(en_val),
+            "Placeholder-avvikelse för i18n-nyckel '{k}': sv='{sv_val}' vs en='{en_val}'"
+        );
     }
 }
 
@@ -114,4 +130,56 @@ fn all_rust_source_and_test_files_stay_within_600_lines() {
     }
     check_dir(&repo_root().join("src"));
     check_dir(&repo_root().join("tests"));
+}
+
+fn parse_js_i18n_sections(src: &str) -> (BTreeMap<String, String>, BTreeMap<String, String>) {
+    let mut sv = BTreeMap::new();
+    let mut en = BTreeMap::new();
+    let mut cur: Option<&str> = None;
+    for line in src.lines() {
+        let trimmed = line.trim();
+        if trimmed == "sv: {" {
+            cur = Some("sv");
+            continue;
+        }
+        if trimmed == "en: {" {
+            cur = Some("en");
+            continue;
+        }
+        if cur.is_some() && (trimmed == "}," || trimmed == "}") {
+            cur = None;
+            continue;
+        }
+        if let Some(lang) = cur {
+            if let Some(rest) = trimmed.strip_prefix('"') {
+                if let Some((key, after_key)) = rest.split_once("\":") {
+                    let val = after_key.trim().trim_end_matches(',').trim().to_string();
+                    if lang == "sv" {
+                        sv.insert(key.to_string(), val);
+                    } else {
+                        en.insert(key.to_string(), val);
+                    }
+                }
+            }
+        }
+    }
+    (sv, en)
+}
+
+fn extract_placeholders(raw: &str) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    let mut rest = raw;
+    while let Some(open) = rest.find('{') {
+        let after = &rest[open + 1..];
+        if let Some(close) = after.find('}') {
+            let ph = &after[..close];
+            if !ph.is_empty() && ph.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
+                out.insert(ph.to_string());
+            }
+            rest = &after[close + 1..];
+        } else {
+            break;
+        }
+    }
+    out
 }

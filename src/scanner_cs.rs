@@ -7,6 +7,8 @@ mod scanner_cs_axaml;
 mod scanner_cs_contracts;
 #[path = "scanner_cs_lexer.rs"]
 mod scanner_cs_lexer;
+#[path = "scanner_cs_preproc.rs"]
+mod scanner_cs_preproc;
 #[path = "scanner_cs_proj.rs"]
 mod scanner_cs_proj;
 #[path = "scanner_cs_refs.rs"]
@@ -17,9 +19,10 @@ pub use scanner_cs_proj::{parse_csproj_usings, CsProjInfo};
 
 use scanner_cs_lexer::{lex_csharp, CsTokKind, CsToken};
 use scanner_cs_refs::{
-    detect_extension_method_name, extract_cs_refs_from_imports, extract_static_member_name,
-    find_matching, find_stmt_end, ident_text_at, is_kw, kw_at, read_qualified_name,
-    scan_tokens_for_refs, skip_balanced_angles, skip_declaration_after_attrs, TEST_ATTRS,
+    detect_extension_method_name, extract_cs_refs_from_imports, extract_delegate_name,
+    extract_static_member_name, find_matching, find_stmt_end, ident_text_at, is_kw, kw_at,
+    parse_attribute_lists_refs, read_qualified_name, scan_tokens_for_refs, skip_balanced_angles,
+    skip_declaration_after_attrs,
 };
 
 pub fn scan_csharp_source(rel_path: &str, source: &str) -> Result<ScanResult, ScanError> {
@@ -224,61 +227,7 @@ impl<'a> CsParser<'a> {
     }
 
     fn try_parse_attribute_lists(&mut self, limit: usize) -> Option<bool> {
-        if !matches!(self.peek(limit).map(|t| &t.kind), Some(CsTokKind::LBracket)) {
-            return None;
-        }
-        let mut is_test = false;
-        while matches!(self.peek(limit).map(|t| &t.kind), Some(CsTokKind::LBracket)) {
-            let end_br = self.find_matching_bracket(self.pos, limit);
-            let inner_start = self.pos + 1;
-            let mut inner_pos = inner_start;
-            // Hoppa över ev. target specifier (`assembly:`, `return:`)
-            let is_target_attr = inner_pos + 1 < end_br
-                && matches!(self.tokens[inner_pos + 1].kind, CsTokKind::Colon)
-                && matches!(
-                    self.ident_text_at(inner_pos),
-                    Some("assembly" | "module" | "return")
-                );
-            if !is_target_attr {
-                while inner_pos < end_br {
-                    if let Some((qname, after)) = self.read_qualified_name(inner_pos, end_br) {
-                        let last = qname.rsplit('.').next().unwrap_or(&qname);
-                        let stripped = last.strip_suffix("Attribute").unwrap_or(last);
-                        if TEST_ATTRS.contains(&stripped) {
-                            is_test = true;
-                        } else if !is_test {
-                            if qname.contains('.') {
-                                self.imports.insert(format!("ref::{qname}"));
-                            } else {
-                                self.imports.insert(format!("type::{qname}"));
-                                if !qname.ends_with("Attribute") {
-                                    self.imports.insert(format!("type::{qname}Attribute"));
-                                }
-                            }
-                        }
-                        inner_pos = after;
-                        if inner_pos < end_br
-                            && matches!(self.tokens[inner_pos].kind, CsTokKind::LParen)
-                        {
-                            let end_p = self.find_matching_paren(inner_pos, end_br);
-                            if !is_test {
-                                self.scan_tokens_for_refs(inner_pos + 1, end_p);
-                            }
-                            inner_pos = (end_p + 1).min(end_br);
-                        }
-                    } else {
-                        inner_pos += 1;
-                    }
-                    if inner_pos < end_br
-                        && matches!(self.tokens[inner_pos].kind, CsTokKind::Comma)
-                    {
-                        inner_pos += 1;
-                    }
-                }
-            }
-            self.pos = (end_br + 1).min(limit);
-        }
-        Some(is_test)
+        parse_attribute_lists_refs(self.tokens, &mut self.pos, limit, &mut self.imports)
     }
 
     fn try_parse_type_or_member(&mut self, limit: usize, is_type_scope: bool) -> bool {
@@ -379,21 +328,7 @@ impl<'a> CsParser<'a> {
             if kind == "delegate" {
                 self.pos = cursor + 1;
                 let end_stmt = self.find_stmt_end(limit);
-                // Sista identifieraren före `(` eller `<` är delegatnamnet
-                let mut scan_i = self.pos;
-                let mut last_ident: Option<String> = None;
-                while scan_i < end_stmt
-                    && !matches!(
-                        self.tokens[scan_i].kind,
-                        CsTokKind::LParen | CsTokKind::Lt | CsTokKind::Semi
-                    )
-                {
-                    if let Some(id) = self.ident_text_at(scan_i) {
-                        last_ident = Some(id.to_string());
-                    }
-                    scan_i += 1;
-                }
-                if let Some(name) = last_ident {
+                if let Some(name) = extract_delegate_name(self.tokens, self.pos, end_stmt) {
                     self.record_symbol(&name);
                 }
                 self.scan_tokens_for_refs(self.pos, end_stmt);

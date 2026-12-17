@@ -1,19 +1,12 @@
 import json
-import os
 import re
 import shutil
-import stat
 import subprocess
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import test_ui_e2e as base  # noqa: E402
-
-
-def rm_readonly(func, path, _exc):
-    os.chmod(path, stat.S_IWRITE)
-    func(path)
+import ui_e2e_harness as base  # noqa: E402
 
 
 def build_contracts_fixture(root: Path) -> None:
@@ -94,7 +87,7 @@ def main() -> int:
     assert base.EXE.is_file(), f"Saknar {base.EXE}; kör cargo build --release först"
     tmp_dir = base.ROOT / "target" / "e2e_contracts_tmp"
     if tmp_dir.exists():
-        shutil.rmtree(tmp_dir, onexc=rm_readonly)
+        shutil.rmtree(tmp_dir, onexc=base.rm_readonly)
     fixture_dir = tmp_dir / "fixture"
     build_contracts_fixture(fixture_dir)
     base.SHOTS_DIR.mkdir(parents=True, exist_ok=True)
@@ -172,7 +165,7 @@ def main() -> int:
         except subprocess.TimeoutExpired:
             edge_proc.kill()
         try:
-            shutil.rmtree(tmp_dir, onexc=rm_readonly)
+            shutil.rmtree(tmp_dir, onexc=base.rm_readonly)
         except OSError:
             pass
 

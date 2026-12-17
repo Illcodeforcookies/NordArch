@@ -1,6 +1,6 @@
 import { t } from "./i18n.js";
 
-export function searchModel(model, lang, query) {
+function searchModel(model, lang, query) {
   const q = query.trim().toLowerCase();
   if (!model) return [];
   const results = [];

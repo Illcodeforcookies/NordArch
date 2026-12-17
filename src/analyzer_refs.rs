@@ -1,43 +1,7 @@
-use super::analyzer_types::{AnalyzerError, ArchitectureAnalysis};
-use crate::schema::{ArchSpec, BlockSpec, BlockStatus, CheckFinding, ObservedFile, Severity};
+use super::analyzer_types::{AnalyzerError, ArchitectureAnalysis, FileEdge};
+use crate::schema::ObservedFile;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
-
-const GENERIC_DUP_NAMES: &[&str] = &[
-    "main", "init", "setup", "run", "start", "stop", "open", "close", "read", "write", "load",
-    "save", "parse", "format", "render", "update", "reset", "clear", "check", "validate", "build",
-    "create", "delete", "new", "default", "from", "into", "clone", "copy", "test", "Error",
-    "Result", "Config", "Options", "State", "Context", "Handler", "Service", "Client", "Server",
-    "App", "Main", "Index", "Props", "Theme",
-];
-
-const ENTRYPOINT_SYMBOLS: &[&str] = &[
-    "main",
-    "Main",
-    "Program",
-    "App",
-    "Startup",
-    "BuildAvaloniaApp",
-    "default",
-    "__init__",
-];
-
-const ENTRYPOINT_FILENAMES: &[&str] = &[
-    "main.rs",
-    "lib.rs",
-    "main.py",
-    "__main__.py",
-    "__init__.py",
-    "program.cs",
-    "app.cs",
-    "app.axaml.cs",
-    "index.ts",
-    "index.js",
-    "index.tsx",
-    "index.jsx",
-    "app.js",
-    "main.ts",
-];
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
 #[serde(rename_all = "snake_case")]
@@ -160,14 +124,16 @@ pub fn compute_refs_report(
         );
     }
 
+    let edges_by_target = build_edges_by_target(&analysis.file_edges);
     let mut ref_map: BTreeMap<String, SymbolReference> = BTreeMap::new();
     for def in &definitions {
-        let refs_for_def = find_references_for_def(
+        let refs_for_def = find_references_with_index(
             analysis,
             &def.path,
             def.block_id.as_deref(),
             &def.name,
             &block_zone,
+            &edges_by_target,
         );
         for r in refs_for_def {
             ref_map.entry(r.path.clone()).or_insert(r);
@@ -192,141 +158,6 @@ pub fn compute_refs_report(
         caller_blocks,
         total_references,
     })
-}
-
-pub(super) fn compute_contract_usage_for_file(
-    analysis: &ArchitectureAnalysis,
-    file: &ObservedFile,
-    block: Option<&BlockSpec>,
-) -> Vec<ContractUsage> {
-    if file.contracts.is_empty() {
-        return Vec::new();
-    }
-    let block_zone: BTreeMap<&str, &str> = analysis
-        .spec
-        .blocks
-        .iter()
-        .map(|b| (b.id.as_str(), b.zone.as_str()))
-        .collect();
-    let facade_path = block.and_then(|b| b.facade.as_deref());
-    let is_facade_file = facade_path == Some(file.path.as_str());
-    let facade_file = facade_path.and_then(|fp| analysis.files.iter().find(|f| f.path == fp));
-    let is_entry_file = is_entrypoint_file(&file.path);
-
-    let mut out = Vec::with_capacity(file.contracts.len());
-    for c in &file.contracts {
-        let refs = find_references_for_def(
-            analysis,
-            &file.path,
-            file.block_id.as_deref(),
-            &c.name,
-            &block_zone,
-        );
-        let ref_count = refs.len();
-        let mut caller_set = BTreeSet::new();
-        for r in &refs {
-            if let Some(bid) = &r.block_id {
-                caller_set.insert(bid.clone());
-            }
-        }
-        let caller_blocks: Vec<String> = caller_set.into_iter().collect();
-
-        let reexported_by_facade = facade_file.is_some_and(|ff| file_reexports_symbol(ff, &c.name));
-        let declared_in_block = block.is_some_and(|b| b.symbols.iter().any(|s| s == &c.name));
-
-        let status = if ref_count > 0 {
-            ContractUsageStatus::Used
-        } else if is_facade_file || reexported_by_facade || declared_in_block {
-            ContractUsageStatus::Facade
-        } else if is_entry_file || ENTRYPOINT_SYMBOLS.contains(&c.name.as_str()) {
-            ContractUsageStatus::Entrypoint
-        } else {
-            ContractUsageStatus::PossiblyUnused
-        };
-
-        out.push(ContractUsage {
-            name: c.name.clone(),
-            line: c.line,
-            ref_count,
-            caller_blocks,
-            status,
-        });
-    }
-    out
-}
-
-pub(super) fn check_possible_duplicates(
-    spec: &ArchSpec,
-    files: &[ObservedFile],
-    findings: &mut BTreeSet<CheckFinding>,
-) {
-    let active_blocks: BTreeSet<&str> = spec
-        .blocks
-        .iter()
-        .filter(|b| b.status == BlockStatus::Active)
-        .map(|b| b.id.as_str())
-        .collect();
-    let allow_list: BTreeSet<&str> = spec
-        .rules
-        .allow_duplicate_symbols
-        .iter()
-        .map(String::as_str)
-        .collect();
-
-    // Symbolnamn -> (block_id -> första (fil, rad))
-    let mut occurrences: BTreeMap<String, BTreeMap<String, (String, usize)>> = BTreeMap::new();
-    for f in files {
-        let Some(bid) = f.block_id.as_deref() else {
-            continue;
-        };
-        if !active_blocks.contains(bid) {
-            continue;
-        }
-        for c in &f.contracts {
-            if c.kind == crate::schema::ContractKind::Const
-                || c.name.chars().count() < 4
-                || GENERIC_DUP_NAMES.contains(&c.name.as_str())
-            {
-                continue;
-            }
-            if allow_list.contains(c.name.as_str())
-                || allow_list.contains(format!("{bid}:{}", c.name).as_str())
-            {
-                continue;
-            }
-            if file_reexports_symbol(f, &c.name) {
-                continue;
-            }
-            occurrences
-                .entry(c.name.clone())
-                .or_default()
-                .entry(bid.to_string())
-                .or_insert_with(|| (f.path.clone(), c.line));
-        }
-    }
-
-    for (sym_name, by_block) in occurrences {
-        if by_block.len() < 2 {
-            continue;
-        }
-        let block_list: Vec<String> = by_block.keys().cloned().collect();
-        let first_loc = by_block.values().next().map(|(p, _)| p.clone());
-        let first_bid = block_list.first().cloned();
-        let locs: Vec<String> = by_block
-            .iter()
-            .map(|(bid, (path, line))| format!("{bid} ({path}:{line})"))
-            .collect();
-        findings.insert(CheckFinding {
-            severity: Severity::Yellow,
-            rule: "possible_duplicate".to_string(),
-            message: format!(
-                "Möjlig dubblettsymbol '{sym_name}' i flera klossar: {}",
-                locs.join(", ")
-            ),
-            path: first_loc,
-            block_id: first_bid,
-        });
-    }
 }
 
 fn collect_definitions(
@@ -417,17 +248,31 @@ fn collect_definitions(
     defs
 }
 
-fn find_references_for_def(
+pub(super) fn build_edges_by_target(
+    file_edges: &[FileEdge],
+) -> BTreeMap<&str, Vec<&FileEdge>> {
+    let mut map: BTreeMap<&str, Vec<&FileEdge>> = BTreeMap::new();
+    for edge in file_edges {
+        map.entry(edge.to.as_str()).or_default().push(edge);
+        for mid in &edge.via_reexport {
+            map.entry(mid.as_str()).or_default().push(edge);
+        }
+    }
+    map
+}
+
+pub(super) fn find_references_with_index(
     analysis: &ArchitectureAnalysis,
     def_path: &str,
     def_block: Option<&str>,
     symbol_name: &str,
     block_zone: &BTreeMap<&str, &str>,
+    edges_by_target: &BTreeMap<&str, Vec<&FileEdge>>,
 ) -> Vec<SymbolReference> {
-    let mut edges_by_from: BTreeMap<&str, Vec<&super::analyzer_types::FileEdge>> = BTreeMap::new();
-    for edge in &analysis.file_edges {
-        if edge.to == def_path || edge.via_reexport.iter().any(|mid| mid == def_path) {
-            edges_by_from.entry(edge.from.as_str()).or_default().push(edge);
+    let mut edges_by_from: BTreeMap<&str, Vec<&FileEdge>> = BTreeMap::new();
+    if let Some(list) = edges_by_target.get(def_path) {
+        for edge in list {
+            edges_by_from.entry(edge.from.as_str()).or_default().push(*edge);
         }
     }
     let def_is_cs_family = analysis
@@ -490,7 +335,7 @@ fn find_references_for_def(
     out
 }
 
-fn file_reexports_symbol(file: &ObservedFile, sym: &str) -> bool {
+pub(super) fn file_reexports_symbol(file: &ObservedFile, sym: &str) -> bool {
     file.reexports.iter().any(|r| {
         r.symbol.as_deref() == Some(sym)
             || r.alias.as_deref() == Some(sym)
@@ -505,11 +350,6 @@ fn file_imports_symbol(file: &ObservedFile, sym: &str) -> bool {
             || imp.rsplit("::").next() == Some(sym)
             || imp.rsplit('.').next() == Some(sym)
     })
-}
-
-fn is_entrypoint_file(path: &str) -> bool {
-    let fname = path.rsplit('/').next().unwrap_or(path).to_ascii_lowercase();
-    ENTRYPOINT_FILENAMES.contains(&fname.as_str())
 }
 
 fn contract_kind_str(kind: crate::schema::ContractKind) -> &'static str {

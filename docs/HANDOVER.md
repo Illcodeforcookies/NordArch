@@ -3,14 +3,15 @@
 *Håll den här filen kort (10-sekundersblick) så varje ny session kommer rätt direkt.*
 
 ## Senaste status (2026-12-17)
-- **Nuläge (`3 / 3` — Fas 3 · Etapp 12 klar · Dags för 3:1-städrunda):**
-  - Lade till AST-referensinsamling (`refs` + `OBSERVED_SCANNER_VERSION = 7`) i Python (`src/scanner_py_refs.rs`), Rust (`src/scanner_rs_refs.rs`), C# (`src/scanner_cs_refs.rs`), Avalonia `.axaml` (`src/scanner_cs_axaml.rs` inkl. `{Binding}`-egenskaper) och TS/JS (`src/scanner_ts.rs`).
-  - Implementerade symbol-referensmotor (`src/analyzer_refs.rs`), `nordarch refs <symbol>` (`src/agent_format_lenses.rs`, `src/main.rs`) och `GET /api/refs` samt mjuka gula kvalitetstips: `possible_duplicate` (alltid gul, exkl. konstanter/re-exporter/standardnamn, med `rules.allow_duplicate_symbols` inkl. `includes`) och `possibly_unused` i `api`/Kontraktsflik (med hänsyn till fasader, startpunkter, `block.symbols` och Avalonia `.axaml`).
-  - Lade till metadata-baserat fingeravtryck (`src/storage_fingerprint.rs`, `GET /api/fingerprint`), säker lokal filöppning (`src/local_server_open.rs`, `POST /api/open`), pausbart Live-UI (`ui/live.js`, `#btn-live` med bevarad kamera/val/öppen referenslista) samt 1-klicks kopiera `fil:rad` (`L<rad>`) och öppna i editor (`↗`).
+- **Nuläge (`0 / 3` — Fas 3 · Etapp 10–12 + 3:1-städrunda klar · Redo för Fas 4 · Etapp 13):**
+  - Genomförde 3:1-städrunda och projekt-audit utan nya funktioner:
+    - Slimmade alla filer `>= 515` rader till trygg marginal (`<= 506` rader i hela `src/`, `ui/`, `tests/`, `scripts/`): bröt ut `src/scanner_cs_preproc.rs`, `src/analyzer_init_blocks.rs`, `src/analyzer_tips.rs`, `tests/proposal_ops_tests.rs`, `ui/panel_views.js`, `ui/prefs.js` samt delad E2E-ram `scripts/ui_e2e_harness.py`.
+    - Optimerade `analyzer_tips::compute_usages_context` och `analyzer_refs::compute_refs_report` med förindexerad `edges_by_target`-karta samt synkade Live-UI-fingeravtryck vid layoutsparning (`onLayoutPersisted` + `fitAll()` vid skapande UI-mutationer).
+    - Rensade `6` oanvända UI-exporter (`0` `possibly_unused` i samtliga `11` klossar) och `7` oanvända SV/EN i18n-nycklar; skärpte dynamisk `"pure"`-zonvakt och automatiskt SV/EN i18n-nyckel-/platshållartest i `tests/architecture_guard_tests.rs`; synkade `MASTERPLAN.md`, `AGENT_SETUP.md`, `DECISIONS.md` (`D15`), `arch.json` (`D1–D15`, `Fas 1–4`).
 - **Senaste verifiering:**
-  - **Release-kvitto (`verify-release.ps1`):** **GODKÄND (6/6)** (`clippy -D warnings` 0 varningar, alla 16 Rust-testsviter inkl. 4 nya tester i `tests/refs_and_tips_tests.rs` gröna, `nordarch check --strict` -> `OK 73 files · 11 blocks · 0 red · 0 yellow`, 103 egna filer `<= 600` rader, 0 hemligheter/mojibake i 131 skannade filer, Release CLI median `6.55 ms`, `nordarch refs` median `15.78 ms`, `nordarch api` median `16.98 ms`).
-  - **UI E2E-klicktester (`headless Edge 1440×800`):** Samtliga 5 sviter gröna (`scripts/test_ui_e2e_live_refs.py`, `test_ui_e2e_contracts.py`, `test_ui_e2e.py`, `test_ui_e2e_lenses.py`, `test_ui_e2e_write.py`).
+  - **Release-kvitto (`verify-release.ps1`):** **GODKÄND (6/6)** (`clippy -D warnings` 0 varningar, alla 17 Rust-testsviter gröna, `nordarch check --strict` -> `OK 78 files · 11 blocks · 0 red · 0 yellow`, 110 egna filer `<= 600` rader, 0 hemligheter/mojibake i 138 skannade filer, Release CLI median `6.84 ms`; NordArch CLI `check 14.64 ms`, `overview 16.65 ms`, `focus 14.48 ms`, `api 15.99 ms`, `refs 15.63 ms`, `0` `possibly_unused` i samtliga 11 klossar).
+  - **UI E2E-klicktester (`headless Edge 1440×800`):** Samtliga 5 sviter gröna (`scripts/test_ui_e2e.py`, `test_ui_e2e_write.py`, `test_ui_e2e_lenses.py`, `test_ui_e2e_contracts.py`, `test_ui_e2e_live_refs.py`) + skärmdumpar kontrollerade via `read_file`.
   - **Dubbel oberoende granskning (`granska-kod` + `granska-funktion`):** **GODKÄND (`0 P0, 0 P1`)**.
 
-## Nästa steg (3:1-städrunda)
-1. **3:1-städrunda & projekt-audit efter Fas 3 (Etapp 10–12):** 0 nya funktioner; slimma filer med tight radmarginal (`>= 515` rader), rensa ev. död kod/i18n-glapp, skärpa dynamiska arkitekturtester och synka dokumentationen.
+## Nästa steg (Fas 4 · Etapp 13)
+1. **Starta Fas 4 (`0 / 3`) enligt `docs/MASTERPLAN.md`:** Etapp 13–15 i 3:1-rytm följt av Etapp 16 sist i ordningen (utan molnberoenden eller inbyggd textredigerare).

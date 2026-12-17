@@ -1,6 +1,6 @@
 import { esc, t } from "./i18n.js";
 
-export async function fetchBlockContracts(blockId, includeNeighbors, cache) {
+async function fetchBlockContracts(blockId, includeNeighbors, cache) {
   if (!blockId) return null;
   const existing = cache?.[blockId];
   if (existing && (!includeNeighbors || existing.hasNeighbors)) {
@@ -32,7 +32,7 @@ function matchesFilter(needle, item, members) {
   );
 }
 
-export async function fetchSymbolRefs(blockId, symbolName, cache) {
+async function fetchSymbolRefs(blockId, symbolName, cache) {
   if (!blockId || !symbolName) return null;
   const key = `${blockId}::${symbolName}`;
   if (cache?.[key]) return cache[key];

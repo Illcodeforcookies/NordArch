@@ -30,6 +30,7 @@ nordarch check --strict
   - Hitta kloss, symbol eller dokument: `nordarch find <ord>`
   - Granska ansvar, filer, dokument & regler för en kloss: `nordarch focus <kloss>`
   - Hämta publika signaturer & radnummer för kloss eller fil: `nordarch api <kloss|fil>`
+  - Hitta vem som använder en symbol (fil, radnummer, roll): `nordarch refs <symbol>`
   - Räkna sprängradie före gränssnittsändring: `nordarch impact <kloss>`
   - Pröva om import är tillåten före ny koppling: `nordarch path <A> <B>`
   - Visa flödesbudget eller kantfallsluckor: `nordarch flow [id]` / `nordarch matrix --gaps`
@@ -49,6 +50,7 @@ nordarch check --strict
   - Find block, symbol or doc: `nordarch find <query>`
   - Inspect files, docs and rules for a block: `nordarch focus <block>`
   - Inspect public signatures & line numbers for a block or file: `nordarch api <block|file>`
+  - Find cross-file references & callers for a symbol: `nordarch refs <symbol>`
   - Check blast radius before API changes: `nordarch impact <block>`
   - Verify whether A may import B: `nordarch path <A> <B>`
   - Inspect flow budgets or matrix gaps: `nordarch flow [id]` / `nordarch matrix --gaps`

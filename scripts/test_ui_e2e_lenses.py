@@ -1,18 +1,11 @@
 import json
-import os
 import shutil
-import stat
 import subprocess
 import sys
 from pathlib import Path
 
-
-def rm_readonly(func, path, _exc):
-    os.chmod(path, stat.S_IWRITE)
-    func(path)
-
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import test_ui_e2e as base  # noqa: E402
+import ui_e2e_harness as base  # noqa: E402
 
 
 def run_git(root: Path, *args: str) -> None:
@@ -118,7 +111,7 @@ def main() -> int:
     tmp_dir = base.ROOT / "target" / "e2e_lenses_tmp"
     if tmp_dir.exists():
         try:
-            shutil.rmtree(tmp_dir, onexc=rm_readonly)
+            shutil.rmtree(tmp_dir, onexc=base.rm_readonly)
         except OSError:
             pass
     tmp_dir.mkdir(parents=True, exist_ok=True)
@@ -209,7 +202,7 @@ def main() -> int:
         except subprocess.TimeoutExpired:
             edge_proc.kill()
         try:
-            shutil.rmtree(tmp_dir, onexc=rm_readonly)
+            shutil.rmtree(tmp_dir, onexc=base.rm_readonly)
         except OSError:
             pass
 

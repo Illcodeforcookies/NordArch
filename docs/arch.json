@@ -175,7 +175,7 @@
     {
       "id": "decisions",
       "path": "docs/DECISIONS.md",
-      "title": "Beslutslogg (D1–D12)",
+      "title": "Beslutslogg (D1–D15)",
       "summary": "Kronologisk logg över arkitekturvägval, licensspärr mot LGPL och prestandaoptimeringar.",
       "blocks": ["schema", "scanner_py", "scanner_rs", "analyzer"],
       "tags": ["decisions", "license"]
@@ -200,7 +200,7 @@
       "id": "masterplan",
       "path": "docs/MASTERPLAN.md",
       "title": "NordArch Masterplan",
-      "summary": "Vision, Nej-lista, Ögon & Måttband samt etappplan för Fas 1 och Fas 2.",
+      "summary": "Vision, Nej-lista, Ögon & Måttband samt etappplan för Fas 1–4.",
       "blocks": ["schema", "analyzer", "main", "ui"],
       "tags": ["plan", "roadmap"]
     },

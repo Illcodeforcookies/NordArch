@@ -1,4 +1,4 @@
-export const CANVAS_THEMES = {
+const CANVAS_THEMES = {
   default: {
     green: { border: "#16a34a", fill: "#ffffff", accent: "#15803d", badgeBg: "#dcfce7" },
     yellow: { border: "#d97706", fill: "#fffdf5", accent: "#b45309", badgeBg: "#fef3c7" },

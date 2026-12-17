@@ -301,7 +301,7 @@ function renderCatalogLens(container, appState, handlers) {
   );
 }
 
-export function ghostBannerText(appState) {
+function ghostBannerText(appState) {
   const lang = appState.lang;
   if (appState.ghostDiff) {
     const g = appState.ghostDiff;

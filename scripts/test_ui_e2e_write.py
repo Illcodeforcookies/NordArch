@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import test_ui_e2e as base  # noqa: E402
+import ui_e2e_harness as base  # noqa: E402
 
 
 def build_write_fixture(root: Path) -> None:

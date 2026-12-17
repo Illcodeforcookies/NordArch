@@ -1,5 +1,4 @@
 import {
-  CANVAS_THEMES,
   computeGhostBlockLayout,
   drawGhostBlocks,
   drawGhostEdges,
@@ -8,8 +7,6 @@ import {
   themeFor,
 } from "./canvas_theme.js";
 import { findingIcon, statusGlyph } from "./i18n.js";
-
-export const PALETTES = CANVAS_THEMES;
 
 function palFor(state, health) {
   const palSet = themeFor(state.theme);

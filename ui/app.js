@@ -5,6 +5,7 @@ import { applyStaticTranslations, applyTheme, normalizeLang, normalizeTheme, t }
 import { createLensHandlers, loadGhostDiffIntoState, renderLensStage, updateTopbarView } from "./lenses.js";
 import { copyLocation, createLiveController, openInEditor } from "./live.js";
 import { renderSidePanel } from "./panel.js";
+import { createPrefsController, safeLocalGet, safeLocalSet } from "./prefs.js";
 import { copyTextToClipboard } from "./prompt.js";
 import { createSpotlight } from "./spotlight.js";
 
@@ -70,23 +71,6 @@ function ensureBlockContracts(blockId) {
   return ensureBlockContractsState(appState, blockId, syncView);
 }
 
-function safeLocalGet(key, fallback) {
-  try {
-    return window.localStorage?.getItem(key) || fallback;
-  } catch (err) {
-    console.warn("localStorage read failed:", err);
-    return fallback;
-  }
-}
-
-function safeLocalSet(key, val) {
-  try {
-    window.localStorage?.setItem(key, val);
-  } catch (err) {
-    console.warn("localStorage write failed:", err);
-  }
-}
-
 function selectBlockAndSync(blockId, { additive = false, forceCity = false } = {}) {
   if (!blockId) {
     appState.selectedBlockIds = [];
@@ -135,7 +119,7 @@ const mapCanvas = createMapCanvas(document.getElementById("map-canvas"), {
     mapCanvas.fitZone(zoneId);
   },
   onZoneMoved() {
-    persistLayout(false).catch((err) => showToast(`Layout error: ${err.message}`));
+    prefs.persistLayout(false).catch((err) => showToast(`Layout error: ${err.message}`));
   },
 });
 
@@ -148,6 +132,14 @@ function showToast(message) {
     els.toast.classList.add("hidden");
   }, 2600);
 }
+
+const prefs = createPrefsController({
+  appState,
+  syncView,
+  showToast,
+  reloadModel: (preserveCamera) => loadModel(preserveCamera),
+  onLayoutPersisted: () => liveCtrl.syncFromServer(),
+});
 
 const panelHandlers = {
   onSelectBlock(blockId) {
@@ -252,87 +244,9 @@ function syncView() {
   renderSidePanel(els.sidePanel, appState, panelHandlers);
 }
 
-async function persistLayout(silentReadOnly = false) {
-  if (!appState.model) return;
-  if (appState.model.read_only) {
-    if (!silentReadOnly) {
-      showToast(t(appState.lang, "layout.readonly_toast"));
-    }
-    return;
-  }
-  const zones = {};
-  for (const z of appState.model.zones) {
-    zones[z.id] = { x: z.rect.x, y: z.rect.y };
-  }
-  const res = await fetch("/api/layout", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ schema_version: 1, lang: appState.lang, theme: appState.theme, zones }),
-  });
-  if (!res.ok) {
-    const err = await res.text();
-    showToast(`Layout error: ${err}`);
-    return;
-  }
-  const data = await res.json();
-  if (!silentReadOnly) {
-    showToast(t(appState.lang, data.saved ? "layout.saved" : "layout.updated"));
-  }
-}
-
-function setTheme(nextTheme) {
-  const norm = normalizeTheme(nextTheme);
-  appState.theme = norm;
-  safeLocalSet("nordarch.theme", norm);
-  syncView();
-  const msgKey =
-    norm === "colorblind"
-      ? "theme.on"
-      : norm === "dark"
-      ? "theme.dark_toast"
-      : norm === "high_contrast"
-      ? "theme.high_contrast_toast"
-      : "theme.default_toast";
-  showToast(t(appState.lang, msgKey));
-  persistLayout(true).catch((err) => console.warn("persist theme failed:", err));
-}
-
-function toggleTheme() {
-  setTheme(appState.theme === "colorblind" ? "default" : "colorblind");
-}
-
 async function fetchGhostDiff() {
   await loadGhostDiffIntoState(appState, els.ghostBaseInput);
   syncView();
-}
-
-function setLanguage(nextLang) {
-  const norm = normalizeLang(nextLang);
-  if (appState.lang === norm) return;
-  appState.lang = norm;
-  safeLocalSet("nordarch.lang", norm);
-  syncView();
-  showToast(t(norm, "lang.saved"));
-  persistLayout(true).catch((err) => console.warn("persist lang failed:", err));
-}
-
-async function resetLayout() {
-  if (!appState.model) return;
-  if (!appState.model.read_only) {
-    const res = await fetch("/api/layout/reset", { method: "POST" });
-    if (!res.ok) {
-      showToast(t(appState.lang, "layout.reset_err"));
-      return;
-    }
-  }
-  appState.selectedBlockIds = [];
-  appState.selectedZoneId = null;
-  appState.spotlightPrimary = null;
-  appState.onlyProblems = false;
-  appState.showDrift = false;
-  appState.showDocs = false;
-  await loadModel(false);
-  showToast(t(appState.lang, "layout.reset_ok"));
 }
 
 const actions = createActionController({
@@ -350,6 +264,7 @@ const actions = createActionController({
       appState.customIntent = null;
     }
     await loadModel(true);
+    if (appState.activeLens === "map") mapCanvas.fitAll();
     await liveCtrl.syncFromServer();
   },
 });
@@ -469,8 +384,8 @@ els.btnDocs.addEventListener("click", () => {
   if (appState.showDocs) appState.showDrift = false;
   syncView();
 });
-els.btnTheme.addEventListener("click", toggleTheme);
-els.selectTheme?.addEventListener("change", (ev) => setTheme(ev.target.value));
+els.btnTheme.addEventListener("click", prefs.toggleTheme);
+els.selectTheme?.addEventListener("change", (ev) => prefs.setTheme(ev.target.value));
 for (const btn of els.lensBtns) {
   btn.addEventListener("click", () => {
     appState.activeLens = btn.getAttribute("data-lens") || "map";
@@ -491,11 +406,11 @@ els.btnGhostRefresh?.addEventListener("click", () => {
   appState.showGhost = true;
   fetchGhostDiff();
 });
-els.btnLangSv.addEventListener("click", () => setLanguage("sv"));
-els.btnLangEn.addEventListener("click", () => setLanguage("en"));
+els.btnLangSv.addEventListener("click", () => prefs.setLanguage("sv"));
+els.btnLangEn.addEventListener("click", () => prefs.setLanguage("en"));
 els.btnSearch.addEventListener("click", spotlight.open);
 els.btnFit.addEventListener("click", () => mapCanvas.fitAll());
-els.btnResetLayout.addEventListener("click", resetLayout);
+els.btnResetLayout.addEventListener("click", prefs.resetLayout);
 els.btnZoomIn.addEventListener("click", () => mapCanvas.zoomBy(1.2));
 els.btnZoomOut.addEventListener("click", () => mapCanvas.zoomBy(0.84));
 els.btnZoom100.addEventListener("click", () => mapCanvas.resetCamera100());

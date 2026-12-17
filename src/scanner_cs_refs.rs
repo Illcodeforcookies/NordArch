@@ -284,3 +284,71 @@ pub(super) fn detect_extension_method_name(
     }
     None
 }
+
+pub(super) fn parse_attribute_lists_refs(
+    tokens: &[CsToken],
+    pos: &mut usize,
+    limit: usize,
+    imports: &mut BTreeSet<String>,
+) -> Option<bool> {
+    if !matches!(tokens.get(*pos).filter(|_| *pos < limit).map(|t| &t.kind), Some(CsTokKind::LBracket)) {
+        return None;
+    }
+    let mut is_test = false;
+    while matches!(tokens.get(*pos).filter(|_| *pos < limit).map(|t| &t.kind), Some(CsTokKind::LBracket)) {
+        let end_br = find_matching(tokens, *pos, limit, &CsTokKind::LBracket, &CsTokKind::RBracket);
+        let mut inner_pos = *pos + 1;
+        let is_target_attr = inner_pos + 1 < end_br
+            && matches!(tokens[inner_pos + 1].kind, CsTokKind::Colon)
+            && matches!(ident_text_at(tokens, inner_pos), Some("assembly" | "module" | "return"));
+        if !is_target_attr {
+            while inner_pos < end_br {
+                if let Some((qname, after)) = read_qualified_name(tokens, inner_pos, end_br) {
+                    let last = qname.rsplit('.').next().unwrap_or(&qname);
+                    let stripped = last.strip_suffix("Attribute").unwrap_or(last);
+                    if TEST_ATTRS.contains(&stripped) {
+                        is_test = true;
+                    } else if !is_test {
+                        if qname.contains('.') {
+                            imports.insert(format!("ref::{qname}"));
+                        } else {
+                            imports.insert(format!("type::{qname}"));
+                            if !qname.ends_with("Attribute") {
+                                imports.insert(format!("type::{qname}Attribute"));
+                            }
+                        }
+                    }
+                    inner_pos = after;
+                    if inner_pos < end_br && matches!(tokens[inner_pos].kind, CsTokKind::LParen) {
+                        let end_p = find_matching(tokens, inner_pos, end_br, &CsTokKind::LParen, &CsTokKind::RParen);
+                        if !is_test {
+                            scan_tokens_for_refs(tokens, inner_pos + 1, end_p, imports);
+                        }
+                        inner_pos = (end_p + 1).min(end_br);
+                    }
+                } else {
+                    inner_pos += 1;
+                }
+                if inner_pos < end_br && matches!(tokens[inner_pos].kind, CsTokKind::Comma) {
+                    inner_pos += 1;
+                }
+            }
+        }
+        *pos = (end_br + 1).min(limit);
+    }
+    Some(is_test)
+}
+
+pub(super) fn extract_delegate_name(tokens: &[CsToken], start: usize, end_stmt: usize) -> Option<String> {
+    let mut scan_i = start;
+    let mut last_ident: Option<String> = None;
+    while scan_i < end_stmt
+        && !matches!(tokens[scan_i].kind, CsTokKind::LParen | CsTokKind::Lt | CsTokKind::Semi)
+    {
+        if let Some(id) = ident_text_at(tokens, scan_i) {
+            last_ident = Some(id.to_string());
+        }
+        scan_i += 1;
+    }
+    last_ident
+}

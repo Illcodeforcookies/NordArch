@@ -1,6 +1,6 @@
 # NordArch — Masterplan
 
-> **Status:** Fas 3 · Etapp 12 klar (`3 / 3`) · Dags för **3:1-städrunda & projekt-audit**  
+> **Status:** Fas 3 + 3:1-städrunda klar (`0 / 3`) · Redo för **Fas 4 (Etapp 13–16)**  
 > **Röd tråd:** Två gränssnitt mot en enda deterministisk sanning (`docs/arch.json`) — en 10-sekunders Fast Stadsplan för människan utan hårboll, och ett blixtsnabbt Agent-CLI (`< 50 ms`, 0 fasta tokens) som både bygger och vaktar ren arkitektur från minut 1.
 
 ---
@@ -93,9 +93,10 @@
 ### Fas 4 — Vardag, AI-minne & Morgonfack
 *(Körs i 3:1-rytm från `0 / 3` efter Fas 3-städrundan -> städrunda efter Etapp 15, följt av Etapp 16 sist i ordningen. Bevarar alla hårda nej-regler: ingen fri spindelvävsgraf, ingen inbyggd textredigerare och inga molnberoenden — alla lärdomar och dokument förblir vanliga lokala `.md`-filer som även kan öppnas i t.ex. Obsidian.)*
 
-13. **Etapp 13 (Fas 4.1) — Vardagsstart (`PATH` & `nordarch setup`), Projektväxlare & C#-lösningar (`.sln`)**
+13. **Etapp 13 (Fas 4.1) — Vardagsstart (`PATH` & `nordarch setup`), Projektväxlare, C#-lösningar (`.sln`) & Färgteman**
     - 1-klicks installation av `nordarch.exe` på Windows `PATH` + `nordarch setup` (dry-run som standard, `--write` atomiskt) som på sekunder kopplar in `docs/arch.json`, NordArch-regeln i `AGENTS.md` och stopp-hook i valfritt projekt.
     - Projektväxlare i UI:t (snabbväxling mellan senaste/registrerade projekt som `NordCivil`, `NorthImprove`, `NordPillar` och `NordArch`) samt `.sln`/multi-projekt-stöd så gränser och beroenden mellan delprojekt i samma C#-lösning syns tydligt.
+    - Komplett färgpalett-lyft i UI:t med **Obsidian Charcoal** som förvalt Dark Mode-standardtema och samtliga 5 nya teman inbyggda (*Obsidian Charcoal*, *Nordic Pine & Brass*, *Nordic Slate*, *Nordic Blueprint* och ljust *Nordic Paper*) jämte högkontrast & färgblind-säkert läge, användarsparat temaval över projekt samt lugna klossramar så gula/röda problem sticker ut direkt.
 14. **Etapp 14 (Fas 4.2) — 1-anrops AI-brief (`nordarch brief`), Testkoppling & *"Var klipper jag cirkeln billigast?"***
     - Riktat kommando `nordarch brief <kloss>` (`--max-tokens`, `--json`, `SV/EN`, `< 50 ms`) som fungerar som en deterministisk uppdrags-router och i ett enda anrop samlar klossens ansvar, grannkontrakt, kopplade dokument, kloss-lärdomar, öppna kantfall och relevanta tester.
     - Deterministisk testkoppling per byggkloss (visar vilka testfiler som täcker klossen på Klosskortet och i `brief`/`focus` så både människa och AI direkt vet vilka tester som hör till en ändring).
