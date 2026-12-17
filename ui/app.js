@@ -1,7 +1,7 @@
 import { createActionController } from "./actions.js";
 import { createMapCanvas } from "./canvas.js";
-import { applyStaticTranslations, applyTheme, normalizeLang, normalizeTheme, statusGlyph, t } from "./i18n.js";
-import { createLensHandlers, ghostBannerText, loadGhostDiffIntoState, renderLensStage } from "./lenses.js";
+import { applyStaticTranslations, applyTheme, normalizeLang, normalizeTheme, t } from "./i18n.js";
+import { createLensHandlers, loadGhostDiffIntoState, renderLensStage, updateTopbarView } from "./lenses.js";
 import { renderSidePanel } from "./panel.js";
 import { copyTextToClipboard } from "./prompt.js";
 import { createSpotlight } from "./spotlight.js";
@@ -147,76 +147,6 @@ function showToast(message) {
   }, 2600);
 }
 
-function updateTopbar() {
-  const m = appState.model;
-  if (!m) return;
-  const lang = appState.lang;
-  els.projectName.textContent = m.project;
-  els.readonlyBadge.classList.toggle("hidden", !m.read_only);
-
-  const problemCount = m.red_count + m.yellow_count;
-  els.healthPill.className = `badge badge-health ${m.red_count > 0 ? "red" : m.yellow_count > 0 ? "yellow" : "green"}`;
-  els.healthPill.textContent =
-    m.red_count > 0
-      ? `${statusGlyph("red", "active")} ${t(lang, "health.red_n", { n: m.red_count })}`
-      : m.yellow_count > 0
-      ? `${statusGlyph("yellow", "active")} ${t(lang, "health.yellow_n", { n: m.yellow_count })}`
-      : `${statusGlyph("green", "active")} ${t(lang, "health.green")}`;
-
-  els.countZones.textContent = String(m.zones.length);
-  els.countBlocks.textContent = String(m.block_count);
-  els.countProblems.textContent = String(problemCount);
-  els.countRedundant.textContent = String(m.redundant_edge_count);
-  els.countDrift.textContent = String((m.unmapped_files || []).length + (m.proposals || []).length);
-  els.countDocs.textContent = String((m.docs || []).length);
-
-  els.btnZoomSystem.classList.toggle("active", appState.zoomLevel === "system");
-  els.btnZoomCity.classList.toggle("active", appState.zoomLevel === "city");
-  els.btnProblems.classList.toggle("active", appState.onlyProblems);
-  els.btnProblems.setAttribute("aria-pressed", String(appState.onlyProblems));
-  els.btnProblems.classList.toggle("has-alert", m.red_count > 0);
-  els.btnDetours.classList.toggle("active", appState.hideDetours);
-  els.btnDetours.setAttribute("aria-pressed", String(appState.hideDetours));
-  els.btnDrift.classList.toggle("active", appState.showDrift);
-  els.btnDrift.setAttribute("aria-pressed", String(appState.showDrift));
-  els.btnDocs.classList.toggle("active", appState.showDocs);
-  els.btnDocs.setAttribute("aria-pressed", String(appState.showDocs));
-  els.btnTheme.classList.toggle("active", appState.theme === "colorblind");
-  els.btnTheme.setAttribute("aria-pressed", String(appState.theme === "colorblind"));
-  if (els.selectTheme) els.selectTheme.value = appState.theme;
-  els.btnGhost?.classList.toggle("active", appState.showGhost);
-  els.btnGhost?.setAttribute("aria-pressed", String(appState.showGhost));
-  els.ghostRefGroup?.classList.toggle("hidden", !appState.showGhost);
-  for (const btn of els.lensBtns) {
-    const active = btn.getAttribute("data-lens") === appState.activeLens;
-    btn.classList.toggle("active", active);
-  }
-  const onMap = appState.activeLens === "map";
-  els.canvasStage?.classList.toggle("hidden", !onMap);
-  els.lensStage?.classList.toggle("hidden", onMap);
-
-  if (appState.showGhost && els.ghostBanner && els.ghostBannerText) {
-    els.ghostBanner.classList.remove("hidden");
-    els.ghostBannerText.textContent = ghostBannerText(appState);
-  } else {
-    els.ghostBanner?.classList.add("hidden");
-  }
-
-  els.btnLangSv.classList.toggle("active", lang === "sv");
-  els.btnLangEn.classList.toggle("active", lang === "en");
-
-  if (appState.spotlightPrimary) {
-    els.stageBanner.classList.remove("hidden");
-    els.stageBannerText.textContent = t(lang, "banner.spotlight", { id: appState.spotlightPrimary });
-  } else if (appState.selectedZoneId) {
-    const z = m.zones.find((item) => item.id === appState.selectedZoneId);
-    els.stageBanner.classList.remove("hidden");
-    els.stageBannerText.textContent = t(lang, "banner.zone", { name: z ? z.name : appState.selectedZoneId });
-  } else {
-    els.stageBanner.classList.add("hidden");
-  }
-}
-
 const panelHandlers = {
   onSelectBlock(blockId) {
     if (!blockId) return;
@@ -281,7 +211,7 @@ const panelHandlers = {
 function syncView() {
   applyTheme(appState.theme);
   applyStaticTranslations(appState.lang);
-  updateTopbar();
+  updateTopbarView(els, appState);
   mapCanvas.setViewOptions({
     zoomLevel: appState.zoomLevel,
     onlyProblems: appState.onlyProblems,

@@ -18,6 +18,7 @@ use std::env;
 use std::path::{Path, PathBuf};
 use std::process;
 
+mod main_help;
 mod main_write;
 
 #[derive(Debug)]
@@ -67,102 +68,10 @@ impl Default for CliFlags {
     }
 }
 
-fn print_help(lang: OutputLang) {
-    if lang == OutputLang::En {
-        println!(
-            concat!(
-                "nordarch {} — Local, deterministic architecture tool\n",
-                "\n",
-                "Commands:\n",
-                "  nordarch init [--write] [--force]   Generate initial arch.json from project (dry-run by default)\n",
-                "  nordarch check [--strict]           Verify rules, cycles, drift and docs (exit 0/1)\n",
-                "  nordarch overview [--zone <id>]     Compact zones and blocks overview\n",
-                "  nordarch find <query> [--zone <id>] Search blocks, files, symbols and docs\n",
-                "  nordarch focus <block|file>         Block/file details (--depth N)\n",
-                "  nordarch impact <block|file>        Downstream blast radius (--depth N)\n",
-                "  nordarch path <A> <B>               Test if A may import B (ALLOW/DENY)\n",
-                "  nordarch flow [id]                  List flows or inspect flow step budget\n",
-                "  nordarch matrix [id|block] [--gaps] Inspect 2D edge-case matrix or gaps\n",
-                "  nordarch diff [--base R] [--strict] Compare workspace against Git ref (read-only)\n",
-                "  nordarch block add|update ...       Add or update block atomically in arch.json\n",
-                "  nordarch drift approve|reject ...   Map/reject unmapped files or proposals\n",
-                "  nordarch matrix set ...             Set or append edge-case matrix cell\n",
-                "  nordarch proposal add ...           Save AI proposal under .nordarch/proposals/\n",
-                "  nordarch ui [--port N] [--no-open]  Start local web server and City Plan UI\n",
-                "\n",
-                "Flags:\n",
-                "  --root <dir>        Project root (default: . ; external --root is read-only without --cache)\n",
-                "  --arch <file>       Path to arch.json (default: <root>/docs/arch.json)\n",
-                "  --cache <file>      Path to incremental observed.json cache\n",
-                "  --layout <file>     Path to arch.layout.json (read-only with --root otherwise)\n",
-                "  --lang <sv|en>      Output language for CLI text (default: en)\n",
-                "  --write             Write docs/arch.json in `init` (requires --force to overwrite)\n",
-                "  --force             Allow overwriting existing arch.json in `init --write`\n",
-                "  --gaps              Show only yellow/red gaps in `matrix`\n",
-                "  --base <ref>        Git base ref for `diff` or `ui` ghost overlay\n",
-                "  --project <name>    Override project name in `init`\n",
-                "  --port <port>       Local port for `ui` (default: 0 = auto free port)\n",
-                "  --no-open           Start `ui` server without launching Edge\n",
-                "  --no-cache          Disable cache read and write\n",
-                "  --max-tokens <N>    Hard token budget for line output (default: {})\n",
-                "  --json              Emit machine-readable JSON output\n",
-                "  --version | -V      Show version\n",
-                "  --help    | -h      Show help text"
-            ),
-            env!("CARGO_PKG_VERSION"),
-            DEFAULT_MAX_TOKENS
-        );
-        return;
-    }
-    println!(
-        concat!(
-            "nordarch {} — Lokalt, deterministiskt arkitekturverktyg\n",
-            "\n",
-            "Kommandon:\n",
-            "  nordarch init [--write] [--force]  Generera start-arch.json från projekt (dry-run som standard)\n",
-            "  nordarch check [--strict]          Kontrollera regler, cirklar, drift och dokument (exit 0/1)\n",
-            "  nordarch overview [--zone <id>]    Kompakt zoner- och byggklossöversikt\n",
-            "  nordarch find <ord> [--zone <id>]  Sök klossar, filer, symboler och dokument\n",
-            "  nordarch focus <kloss|fil>         Detaljkort för kloss/fil (--depth N)\n",
-            "  nordarch impact <kloss|fil>        Sprängradie nedströms (--depth N)\n",
-            "  nordarch path <A> <B>              Pröva om A får importera B (ALLOW/DENY)\n",
-            "  nordarch flow [id]                 Lista flöden eller visa stegbudget\n",
-            "  nordarch matrix [id|kloss] [--gaps] Visa 2D-kantfallsmatris eller luckor\n",
-            "  nordarch diff [--base R] [--strict] Jämför mot Git-ref (skrivskyddad)\n",
-            "  nordarch block add|update ...      Skapa eller uppdatera kloss atomiskt i arch.json\n",
-            "  nordarch drift approve|reject ...  Godkänn/avslå driftfil eller förslag\n",
-            "  nordarch matrix set ...            Sätt eller lägg till kantfallscell i matris\n",
-            "  nordarch proposal add ...          Spara AI-förslag under .nordarch/proposals/\n",
-            "  nordarch ui [--port N] [--no-open] Starta lokal webbserver och Fast Stadsplan-UI\n",
-            "\n",
-            "Flaggor:\n",
-            "  --root <mapp>       Projektrot (standard: . ; extern --root är skrivskyddad utan --cache)\n",
-            "  --arch <fil>        Sökväg till arch.json (standard: <root>/docs/arch.json)\n",
-            "  --cache <fil>       Sökväg till inkrementell observed.json-cache\n",
-            "  --layout <fil>      Sökväg till arch.layout.json (annars skrivskyddad med --root)\n",
-            "  --lang <sv|en>      Utdata-språk för CLI-radtext (standard: en)\n",
-            "  --write             Skriv arch.json vid `init` (kräver --force för att skriva över)\n",
-            "  --force             Tillåt överskrivning av befintlig arch.json vid `init --write`\n",
-            "  --gaps              Visa bara gula/röda luckor i `matrix`\n",
-            "  --base <ref>        Git-basref för `diff` eller `ui` spöklager\n",
-            "  --project <namn>    Eget projektnamn vid `init`\n",
-            "  --port <port>       Lokal port för `ui` (standard: 0 = automatisk ledig port)\n",
-            "  --no-open           Starta `ui`-server utan att öppna Edge\n",
-            "  --no-cache          Inaktivera cacheläsning och cacheskrivning\n",
-            "  --max-tokens <N>    Hårt tokentak för radtext (standard: {})\n",
-            "  --json              Skriv maskinläsbar JSON-utdata\n",
-            "  --version | -V      Visa version\n",
-            "  --help    | -h      Visa hjälptext"
-        ),
-        env!("CARGO_PKG_VERSION"),
-        DEFAULT_MAX_TOKENS
-    );
-}
-
 fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
     if args.is_empty() {
-        print_help(OutputLang::Sv);
+        main_help::print_help(OutputLang::Sv);
         return;
     }
     if args.len() == 1 && (args[0] == "--version" || args[0] == "-V") {
@@ -175,7 +84,7 @@ fn main() {
             .find(|w| w[0] == "--lang")
             .and_then(|w| OutputLang::from_flag(&w[1]).ok())
             .unwrap_or(OutputLang::Sv);
-        print_help(help_lang);
+        main_help::print_help(help_lang);
         return;
     }
 

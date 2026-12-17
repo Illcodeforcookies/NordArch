@@ -1,12 +1,4 @@
-import { t } from "./i18n.js";
-
-function esc(value) {
-  return String(value ?? "")
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
-}
+import { esc, t } from "./i18n.js";
 
 async function postJson(url, payload) {
   const res = await fetch(url, {

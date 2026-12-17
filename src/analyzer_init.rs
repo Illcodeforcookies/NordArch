@@ -470,7 +470,10 @@ fn pick_facade(group: &[&ObservedFile]) -> Option<String> {
         "main.rs",
         "main.py",
     ] {
-        if let Some(f) = group.iter().find(|f| f.path.ends_with(candidate_name)) {
+        if let Some(f) = group
+            .iter()
+            .find(|f| f.path.rsplit('/').next() == Some(candidate_name))
+        {
             return Some(f.path.clone());
         }
     }

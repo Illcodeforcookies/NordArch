@@ -127,9 +127,12 @@ fn local_server_serves_assets_model_and_saves_layout_atomically() {
         ("/app.js", "javascript"),
         ("/canvas.js", "javascript"),
         ("/canvas_draw.js", "javascript"),
+        ("/canvas_theme.js", "javascript"),
         ("/panel.js", "javascript"),
         ("/prompt.js", "javascript"),
         ("/i18n.js", "javascript"),
+        ("/i18n_lenses.js", "javascript"),
+        ("/lenses.js", "javascript"),
         ("/spotlight.js", "javascript"),
         ("/actions.js", "javascript"),
     ] {

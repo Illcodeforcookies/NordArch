@@ -1,13 +1,5 @@
-import { findingIcon, localizeFindingMsg, statusGlyph, t } from "./i18n.js";
+import { esc, findingIcon, localizeFindingMsg, statusGlyph, t } from "./i18n.js";
 import { buildAiMissionPrompt, defaultIntentForBlock, estimateTokens } from "./prompt.js";
-
-function esc(value) {
-  return String(value ?? "")
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
-}
 
 function statusLabel(health, status, lang) {
   if (status === "planned") return t(lang, "status.planned");

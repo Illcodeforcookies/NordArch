@@ -360,6 +360,39 @@ fn batch_scan_git_blobs(
         .stdout
         .take()
         .ok_or_else(|| StorageError::new("Kunde inte öppna stdout från git cat-file."))?;
+    let out = match read_git_batch_entries(stdout, git_ref, targets, matcher) {
+        Ok(v) => v,
+        Err(err) => {
+            let _ = child.kill();
+            let _ = child.wait();
+            let _ = writer.join();
+            return Err(err);
+        }
+    };
+
+    let write_res = writer
+        .join()
+        .map_err(|_| StorageError::new("Git-skrivtråd avbröts oväntat."))?;
+    if let Err(err) = write_res {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err(StorageError::new(format!("Kunde inte mata git cat-file: {err}")));
+    }
+    let status = child
+        .wait()
+        .map_err(|e| StorageError::new(format!("Kunde inte invänta git cat-file: {e}")))?;
+    if !status.success() {
+        return Err(StorageError::new("git cat-file avslutades med felkod."));
+    }
+    Ok(out)
+}
+
+fn read_git_batch_entries(
+    stdout: std::process::ChildStdout,
+    git_ref: &str,
+    targets: &[(String, String, Option<&'static str>)],
+    matcher: &BlockMatcher,
+) -> Result<Vec<crate::schema::ObservedFile>, StorageError> {
     let mut reader = BufReader::new(stdout);
     let mut out = Vec::with_capacity(targets.len());
 
@@ -394,19 +427,6 @@ fn batch_scan_git_blobs(
             buf.len() as u64,
             0,
         ));
-    }
-
-    let write_res = writer
-        .join()
-        .map_err(|_| StorageError::new("Git-skrivtråd avbröts oväntat."))?;
-    if let Err(err) = write_res {
-        return Err(StorageError::new(format!("Kunde inte mata git cat-file: {err}")));
-    }
-    let status = child
-        .wait()
-        .map_err(|e| StorageError::new(format!("Kunde inte invänta git cat-file: {e}")))?;
-    if !status.success() {
-        return Err(StorageError::new("git cat-file avslutades med felkod."));
     }
     Ok(out)
 }

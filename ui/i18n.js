@@ -332,6 +332,14 @@ export function normalizeLang(raw) {
   return raw === "en" ? "en" : "sv";
 }
 
+export function esc(value) {
+  return String(value ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
 const VALID_THEMES = new Set(["default", "dark", "high_contrast", "colorblind"]);
 
 export function normalizeTheme(raw) {
