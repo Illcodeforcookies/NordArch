@@ -1,3 +1,6 @@
+#[path = "scanner_py_contracts.rs"]
+mod scanner_py_contracts;
+
 use crate::schema::{normalize_rel_path, strip_utf8_bom, ReexportRef, ScanError, ScanResult};
 use rustpython_parser::{ast, Parse};
 use std::collections::{BTreeMap, BTreeSet};
@@ -21,6 +24,7 @@ pub fn scan_python_source(rel_path: &str, source: &str) -> Result<ScanResult, Sc
     ctx.walk_suite(&suite, true);
 
     let reexports = ctx.finish_reexports();
+    let contracts = scanner_py_contracts::extract_py_contracts(clean, &suite, ctx.dunder_all.as_ref());
     Ok(ScanResult {
         path: norm_path,
         language: "python".to_string(),
@@ -28,6 +32,7 @@ pub fn scan_python_source(rel_path: &str, source: &str) -> Result<ScanResult, Sc
         reexports: reexports.into_iter().collect(),
         modules: Vec::new(),
         symbols: ctx.symbols.into_iter().collect(),
+        contracts,
         ignored_test_items: 0,
     })
 }

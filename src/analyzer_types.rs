@@ -295,6 +295,8 @@ pub struct UiBlock {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub facade: Option<String>,
     pub symbols: Vec<String>,
+    #[serde(default)]
+    pub contract_count: usize,
     pub files: Vec<UiBlockFile>,
     pub file_count: usize,
     pub total_lines: usize,

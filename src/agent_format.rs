@@ -6,7 +6,7 @@ mod agent_format_lenses;
 mod agent_format_write;
 
 pub use agent_format_i18n::OutputLang;
-pub use agent_format_lenses::{format_diff, format_flow, format_matrix};
+pub use agent_format_lenses::{format_api, format_diff, format_flow, format_matrix};
 pub use agent_format_write::{format_patch_result, format_proposal_written};
 
 use crate::analyzer::{

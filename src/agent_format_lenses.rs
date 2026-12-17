@@ -1,6 +1,7 @@
 use super::agent_format_i18n::{labels_for, localize_finding_message, OutputLang};
 use super::{apply_token_budget, join_capped, severity_label, to_pretty_json, FormatOptions};
-use crate::analyzer::{ArchDiffReport, FlowReport, MatrixCellStatus, MatrixReport};
+use crate::analyzer::{ApiReport, ArchDiffReport, FlowReport, MatrixCellStatus, MatrixReport};
+use crate::schema::ContractKind;
 
 pub fn format_flow(report: &FlowReport, opts: &FormatOptions) -> String {
     if opts.json {
@@ -191,4 +192,81 @@ pub fn format_diff(report: &ArchDiffReport, opts: &FormatOptions) -> String {
         lines.push(format!("-RESOLVED {sev} [{}] {target}", f.rule));
     }
     apply_token_budget(&lines, opts.max_tokens, l.use_json_hint, l.more_word)
+}
+
+pub fn format_api(report: &ApiReport, opts: &FormatOptions) -> String {
+    if opts.json {
+        return to_pretty_json(report);
+    }
+    let l = labels_for(opts.lang);
+    let sv = opts.lang == OutputLang::Sv;
+    let mut meta = Vec::new();
+    if let Some(bid) = &report.block_id {
+        meta.push(format!("{}={bid}", if sv { "kloss" } else { "block" }));
+    }
+    if let Some(zid) = &report.zone_id {
+        meta.push(format!("{}={zid}", if sv { "zon" } else { "zone" }));
+    }
+    meta.push(format!(
+        "{} {}",
+        report.contract_count,
+        if sv { "kontrakt" } else { "contracts" }
+    ));
+    meta.push(format!(
+        "{} {}",
+        report.member_count,
+        if sv { "medlemmar" } else { "members" }
+    ));
+    let mut lines = vec![format!("API {} ({})", report.target, meta.join(" · "))];
+
+    for f in &report.files {
+        if f.contracts.is_empty() && report.contract_count > 0 {
+            continue;
+        }
+        let file_tag = if sv { "FIL" } else { "FILE" };
+        let facade_tag = if f.is_facade {
+            if sv { " [fasad]" } else { " [facade]" }
+        } else {
+            ""
+        };
+        lines.push(format!("{file_tag} {}{facade_tag}", f.path));
+        for c in &f.contracts {
+            let kind = contract_kind_label(c.kind);
+            let doc_part = c
+                .doc
+                .as_deref()
+                .map(|d| format!(" — {d}"))
+                .unwrap_or_default();
+            lines.push(format!("  L{} [{kind}] {}{doc_part}", c.line, c.signature));
+            for m in &c.members {
+                let mkind = contract_kind_label(m.kind);
+                lines.push(format!("    L{} [{mkind}] {}", m.line, m.signature));
+            }
+        }
+    }
+    if report.contract_count == 0 {
+        lines.push(if sv {
+            "Inga publika kontrakt hittades.".to_string()
+        } else {
+            "No public contracts found.".to_string()
+        });
+    }
+    apply_token_budget(&lines, opts.max_tokens, l.use_json_hint, l.more_word)
+}
+
+fn contract_kind_label(kind: ContractKind) -> &'static str {
+    match kind {
+        ContractKind::Function => "fn",
+        ContractKind::Class => "class",
+        ContractKind::Struct => "struct",
+        ContractKind::Enum => "enum",
+        ContractKind::Interface => "interface",
+        ContractKind::Trait => "trait",
+        ContractKind::Record => "record",
+        ContractKind::Type => "type",
+        ContractKind::Const => "const",
+        ContractKind::Method => "method",
+        ContractKind::Property => "prop",
+        ContractKind::Field => "field",
+    }
 }

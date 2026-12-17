@@ -1,3 +1,6 @@
+#[path = "scanner_ts_contracts.rs"]
+mod scanner_ts_contracts;
+
 use crate::schema::{normalize_rel_path, strip_utf8_bom, ReexportRef, ScanError, ScanResult};
 use oxc_allocator::Allocator;
 use oxc_ast::ast::{
@@ -40,6 +43,7 @@ pub fn scan_ts_source(rel_path: &str, source: &str) -> Result<ScanResult, ScanEr
     collector.collect_program(&parsed.program);
     collector.visit_program(&parsed.program);
 
+    let contracts = scanner_ts_contracts::extract_ts_contracts(clean, &parsed.program);
     Ok(ScanResult {
         path: norm_path,
         language: lang.to_string(),
@@ -47,6 +51,7 @@ pub fn scan_ts_source(rel_path: &str, source: &str) -> Result<ScanResult, ScanEr
         reexports: collector.reexports.into_iter().collect(),
         modules: Vec::new(),
         symbols: collector.symbols.into_iter().collect(),
+        contracts,
         ignored_test_items: 0,
     })
 }

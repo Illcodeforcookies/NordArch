@@ -1,7 +1,14 @@
+#[path = "schema_contracts.rs"]
+mod schema_contracts;
 #[path = "schema_types.rs"]
 mod schema_types;
 #[path = "schema_validate.rs"]
 mod schema_validate;
+
+pub use schema_contracts::{
+    extract_first_doc_line, extract_preceding_comment, normalize_signature, sort_contracts,
+    CommentStyle, ContractItem, ContractKind, ContractMember, LineIndex,
+};
 
 pub use schema_types::{
     is_safe_rel_path, is_valid_id, normalize_rel_path, strip_utf8_bom, ArchIncludeSpec, ArchSpec,

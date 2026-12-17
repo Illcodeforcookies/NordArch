@@ -33,6 +33,7 @@ const UI_CANVAS_JS: &str = include_str!("../ui/canvas.js");
 const UI_CANVAS_DRAW_JS: &str = include_str!("../ui/canvas_draw.js");
 const UI_CANVAS_THEME_JS: &str = include_str!("../ui/canvas_theme.js");
 const UI_PANEL_JS: &str = include_str!("../ui/panel.js");
+const UI_CONTRACTS_JS: &str = include_str!("../ui/contracts.js");
 const UI_PROMPT_JS: &str = include_str!("../ui/prompt.js");
 const UI_I18N_JS: &str = include_str!("../ui/i18n.js");
 const UI_I18N_LENSES_JS: &str = include_str!("../ui/i18n_lenses.js");
@@ -163,6 +164,9 @@ fn handle_request(mut req: Request, config: &UiServerConfig) {
         (Method::Get, "/panel.js") => {
             respond_text(req, 200, "application/javascript; charset=utf-8", UI_PANEL_JS);
         }
+        (Method::Get, "/contracts.js") => {
+            respond_text(req, 200, "application/javascript; charset=utf-8", UI_CONTRACTS_JS);
+        }
         (Method::Get, "/prompt.js") => {
             respond_text(req, 200, "application/javascript; charset=utf-8", UI_PROMPT_JS);
         }
@@ -196,6 +200,9 @@ fn handle_request(mut req: Request, config: &UiServerConfig) {
         },
         (Method::Get, "/api/diff") => {
             local_server_api::handle_diff_get(req, &raw_url, config);
+        }
+        (Method::Get, "/api/contracts") => {
+            local_server_api::handle_contracts_get(req, &raw_url, config);
         }
         (Method::Post, "/api/layout") => {
             if !is_allowed_origin(&req) {

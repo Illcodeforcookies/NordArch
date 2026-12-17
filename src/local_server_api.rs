@@ -1,7 +1,8 @@
 use crate::analyzer::{
     apply_block_add, apply_block_update, apply_drift_approve_file, apply_drift_reject_file,
-    apply_matrix_set, apply_proposal, compute_arch_diff, evaluate_architecture_with_docs,
-    BlockAddInput, BlockUpdateInput, MatrixSetInput, PatchResult,
+    apply_matrix_set, apply_proposal, compute_arch_diff, compute_block_contracts_bundle,
+    evaluate_architecture_with_docs, ArchitectureAnalysis, BlockAddInput, BlockUpdateInput,
+    MatrixSetInput, PatchResult,
 };
 use crate::storage::{
     delete_proposal, load_arch_spec_in_root, load_git_baseline, load_or_scan_project,
@@ -33,6 +34,45 @@ enum ApiWriteErr {
     Storage(String),
 }
 
+fn load_current_analysis(config: &UiServerConfig) -> Result<ArchitectureAnalysis, String> {
+    let cur_spec = load_arch_spec_in_root(&config.project_root, &config.arch_path)
+        .map_err(|e| e.to_string())?;
+    let cur_snap = load_or_scan_project(
+        &config.project_root,
+        &cur_spec,
+        config.cache_path.as_deref(),
+    )
+    .map_err(|e| e.to_string())?;
+    evaluate_architecture_with_docs(&cur_spec, &cur_snap.files, &cur_snap.docs, false)
+        .map_err(|e| e.to_string())
+}
+
+pub(super) fn handle_contracts_get(req: Request, raw_url: &str, config: &UiServerConfig) {
+    let target = query_param(raw_url, "target")
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    let Some(target) = target else {
+        respond_error(req, 400, "Saknar query-parameter 'target'.");
+        return;
+    };
+    let include_neighbors = query_param(raw_url, "neighbors")
+        .is_some_and(|v| matches!(v.trim(), "1" | "true" | "yes"));
+    let analysis = match load_current_analysis(config) {
+        Ok(a) => a,
+        Err(err) => {
+            respond_error(req, 500, &err);
+            return;
+        }
+    };
+    match compute_block_contracts_bundle(&analysis, &target, include_neighbors) {
+        Ok(bundle) => match serde_json::to_string(&bundle) {
+            Ok(json) => respond_json(req, 200, &json),
+            Err(e) => respond_error(req, 500, &format!("Serialiseringsfel: {e}")),
+        },
+        Err(err) => respond_error(req, 404, &err.message),
+    }
+}
+
 pub(super) fn handle_diff_get(req: Request, raw_url: &str, config: &UiServerConfig) {
     let requested = query_param(raw_url, "base")
         .map(|s| s.trim().to_string())
@@ -54,21 +94,7 @@ pub(super) fn handle_diff_get(req: Request, raw_url: &str, config: &UiServerConf
             false,
         )
         .map_err(|e| e.to_string())?;
-        let cur_spec = load_arch_spec_in_root(&config.project_root, &config.arch_path)
-            .map_err(|e| e.to_string())?;
-        let cur_snap = load_or_scan_project(
-            &config.project_root,
-            &cur_spec,
-            config.cache_path.as_deref(),
-        )
-        .map_err(|e| e.to_string())?;
-        let cur_eval = evaluate_architecture_with_docs(
-            &cur_spec,
-            &cur_snap.files,
-            &cur_snap.docs,
-            false,
-        )
-        .map_err(|e| e.to_string())?;
+        let cur_eval = load_current_analysis(config)?;
         Ok(compute_arch_diff(&resolved_ref, &base_eval, &cur_eval))
     })();
 

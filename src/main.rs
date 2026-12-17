@@ -1,12 +1,12 @@
 use nordarch::agent_format::{
-    format_check, format_diff, format_find, format_flow, format_focus, format_impact,
+    format_api, format_check, format_diff, format_find, format_flow, format_focus, format_impact,
     format_init, format_matrix, format_overview, format_path, FormatOptions, OutputLang,
     DEFAULT_MAX_TOKENS,
 };
 use nordarch::analyzer::{
-    check_path, compute_arch_diff, compute_flow_report, compute_focus, compute_impact,
-    compute_matrix_report, compute_overview, evaluate_architecture_with_docs, find_matches,
-    generate_initial_arch,
+    check_path, compute_api_report, compute_arch_diff, compute_flow_report, compute_focus,
+    compute_impact, compute_matrix_report, compute_overview, evaluate_architecture_with_docs,
+    find_matches, generate_initial_arch,
 };
 use nordarch::local_server::{serve_ui, UiServerConfig};
 use nordarch::schema::Severity;
@@ -227,6 +227,7 @@ enum CommandKind {
     Overview,
     Find(String),
     Focus(String),
+    Api(String),
     Impact(String),
     Path(String, String),
     Flow(Option<String>),
@@ -256,6 +257,10 @@ fn parse_command(cmd: &str, rest: &[String]) -> Result<CommandKind, String> {
         "focus" => {
             ensure_arg_count(rest, 1, "focus <kloss|fil>")?;
             Ok(CommandKind::Focus(rest[0].clone()))
+        }
+        "api" => {
+            ensure_arg_count(rest, 1, "api <kloss|fil>")?;
+            Ok(CommandKind::Api(rest[0].clone()))
         }
         "impact" => {
             ensure_arg_count(rest, 1, "impact <kloss|fil>")?;
@@ -423,6 +428,12 @@ fn run_cli(args: &[String]) -> Result<i32, String> {
             let report = compute_focus(&analysis, &target, flags.depth)
                 .map_err(|e| e.to_string())?;
             println!("{}", format_focus(&report, &fmt_opts));
+            Ok(0)
+        }
+        CommandKind::Api(target) => {
+            let report = compute_api_report(&analysis, &target)
+                .map_err(|e| e.to_string())?;
+            println!("{}", format_api(&report, &fmt_opts));
             Ok(0)
         }
         CommandKind::Impact(target) => {

@@ -1,3 +1,4 @@
+import { formatNeighborContractsForPrompt } from "./contracts.js";
 import { localizeFindingMsg } from "./i18n.js";
 
 export function defaultIntentForBlock(block, lang = "sv") {
@@ -28,7 +29,33 @@ export function estimateTokens(text) {
   return Math.max(words, Math.ceil(text.length / 4));
 }
 
-export function buildAiMissionPrompt(model, selectedIds, customIntent, lang = "sv") {
+function collectMatrixGapsForBlocks(model, chosenIdSet, isEn) {
+  const gaps = [];
+  for (const m of model?.matrices || []) {
+    const cells = m.cells || {};
+    const rows = m.rows || [];
+    const cols = m.cols || [];
+    const chosenOwnsMatrix = Object.values(cells).some((c) => chosenIdSet.has(c.owner));
+    for (let r = 0; r < rows.length; r += 1) {
+      for (let c = 0; c < cols.length; c += 1) {
+        const key = `${r}:${c}`;
+        const cell = cells[key];
+        if (cell && chosenIdSet.has(cell.owner)) {
+          if (!(cell.expect || "").trim()) {
+            gaps.push(isEn ? `[RED] ${m.id}[${rows[r]} × ${cols[c]}]: missing expect` : `[RÖD] ${m.id}[${rows[r]} × ${cols[c]}]: saknar expect`);
+          } else if (!(cell.test || "").trim()) {
+            gaps.push(isEn ? `[YELLOW] ${m.id}[${rows[r]} × ${cols[c]}]: missing test` : `[GUL] ${m.id}[${rows[r]} × ${cols[c]}]: saknar test`);
+          }
+        } else if (!cell && chosenOwnsMatrix) {
+          gaps.push(isEn ? `[RED] ${m.id}[${rows[r]} × ${cols[c]}]: empty cell` : `[RÖD] ${m.id}[${rows[r]} × ${cols[c]}]: tom lucka`);
+        }
+      }
+    }
+  }
+  return gaps;
+}
+
+export function buildAiMissionPrompt(model, selectedIds, customIntent, lang = "sv", options = {}) {
   const isEn = lang === "en";
   const blocksById = new Map((model?.blocks || []).map((b) => [b.id, b]));
   const chosen = (selectedIds || [])
@@ -108,10 +135,31 @@ export function buildAiMissionPrompt(model, selectedIds, customIntent, lang = "s
     lines.push(isEn ? `DOCS: ${docList}` : `DOKUMENT: ${docList}`);
   }
 
+  const edgeGaps = collectMatrixGapsForBlocks(model, chosenIdSet, isEn);
+  if (edgeGaps.length > 0) {
+    const shown = edgeGaps.slice(0, 5);
+    const more = edgeGaps.length > 5 ? ` (+${edgeGaps.length - 5})` : "";
+    lines.push(isEn ? `EDGE CASES: ${shown.join("; ")}${more}` : `KANTFALL: ${shown.join("; ")}${more}`);
+  }
+
+  if (options?.includeNeighborContracts && options?.contractsBundle) {
+    const neighborLines = formatNeighborContractsForPrompt(options.contractsBundle, lang);
+    if (neighborLines.length > 0) {
+      lines.push(isEn ? "NEIGHBOR CONTRACTS:" : "GRANNKONTRAKT:");
+      lines.push(...neighborLines);
+    }
+  }
+
   lines.push(
     isEn
-      ? `CHECK: Run \`${focusCmd}\` before editing and \`nordarch check --strict\` afterwards.`
-      : `KONTROLL: Kör \`${focusCmd}\` före ändring och \`nordarch check --strict\` efteråt.`
+      ? "READ RULE: Contracts and summaries do not replace source code — always read the actual files you modify before editing."
+      : "LÄSREGEL: Kontrakt och sammanfattningar ersätter inte källkod — läs alltid filerna du faktiskt ändrar före redigering."
+  );
+
+  lines.push(
+    isEn
+      ? `CHECK: Run \`${focusCmd}\` (and \`nordarch api ${primary.id}\` for contracts) before editing and \`nordarch check --strict\` afterwards.`
+      : `KONTROLL: Kör \`${focusCmd}\` (och \`nordarch api ${primary.id}\` vid kontraktsfrågor) före ändring och \`nordarch check --strict\` efteråt.`
   );
   return lines.join("\n");
 }

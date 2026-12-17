@@ -1,5 +1,6 @@
 import { createActionController } from "./actions.js";
 import { createMapCanvas } from "./canvas.js";
+import { fetchBlockContracts } from "./contracts.js";
 import { applyStaticTranslations, applyTheme, normalizeLang, normalizeTheme, t } from "./i18n.js";
 import { createLensHandlers, loadGhostDiffIntoState, renderLensStage, updateTopbarView } from "./lenses.js";
 import { renderSidePanel } from "./panel.js";
@@ -77,9 +78,32 @@ const appState = {
   selectedZoneId: null,
   spotlightPrimary: null,
   customIntent: null,
+  blockTab: "overview",
+  contractsFilter: "",
+  includeNeighborContracts: false,
+  contractsCache: {},
+  contractsLoading: false,
+  contractsError: null,
   toastTimer: null,
   lastCopiedPrompt: "",
 };
+
+async function ensureBlockContracts(blockId) {
+  if (!blockId) return;
+  const cached = appState.contractsCache[blockId];
+  if (cached?.hasNeighbors) return;
+  appState.contractsLoading = true;
+  appState.contractsError = null;
+  syncView();
+  try {
+    await fetchBlockContracts(blockId, true, appState.contractsCache);
+  } catch (err) {
+    appState.contractsError = err.message;
+  } finally {
+    appState.contractsLoading = false;
+    syncView();
+  }
+}
 
 function safeLocalGet(key, fallback) {
   try {
@@ -98,30 +122,42 @@ function safeLocalSet(key, val) {
   }
 }
 
-const mapCanvas = createMapCanvas(document.getElementById("map-canvas"), {
-  onSelectBlock(blockId, additive) {
-    if (!blockId) {
-      appState.selectedBlockIds = [];
-      appState.spotlightPrimary = null;
-      appState.selectedZoneId = null;
-      appState.customIntent = null;
-      syncView();
-      return;
-    }
-    appState.showDrift = false;
-    appState.showDocs = false;
+function selectBlockAndSync(blockId, { additive = false, forceCity = false } = {}) {
+  if (!blockId) {
+    appState.selectedBlockIds = [];
+    appState.spotlightPrimary = null;
     appState.selectedZoneId = null;
-    appState.spotlightPrimary = blockId;
-    if (additive && appState.selectedBlockIds.length > 0) {
-      const next = appState.selectedBlockIds.includes(blockId)
-        ? appState.selectedBlockIds.filter((id) => id !== blockId)
-        : [...appState.selectedBlockIds, blockId].slice(0, 3);
-      appState.selectedBlockIds = next.length ? next : [blockId];
-    } else {
-      appState.selectedBlockIds = [blockId];
-    }
     appState.customIntent = null;
     syncView();
+    return;
+  }
+  if (forceCity) {
+    appState.activeLens = "map";
+    appState.zoomLevel = "city";
+  }
+  appState.showDrift = false;
+  appState.showDocs = false;
+  appState.selectedZoneId = null;
+  appState.spotlightPrimary = blockId;
+  if (additive && appState.selectedBlockIds.length > 0) {
+    const next = appState.selectedBlockIds.includes(blockId)
+      ? appState.selectedBlockIds.filter((id) => id !== blockId)
+      : [...appState.selectedBlockIds, blockId].slice(0, 3);
+    appState.selectedBlockIds = next.length ? next : [blockId];
+  } else {
+    appState.selectedBlockIds = [blockId];
+  }
+  appState.blockTab = "overview";
+  appState.contractsFilter = "";
+  appState.contractsError = null;
+  appState.customIntent = null;
+  syncView();
+  if (appState.includeNeighborContracts) ensureBlockContracts(appState.selectedBlockIds[0]);
+}
+
+const mapCanvas = createMapCanvas(document.getElementById("map-canvas"), {
+  onSelectBlock(blockId, additive) {
+    selectBlockAndSync(blockId, { additive });
   },
   onDrillZone(zoneId) {
     appState.activeLens = "map";
@@ -149,16 +185,7 @@ function showToast(message) {
 
 const panelHandlers = {
   onSelectBlock(blockId) {
-    if (!blockId) return;
-    appState.activeLens = "map";
-    appState.zoomLevel = "city";
-    appState.showDrift = false;
-    appState.showDocs = false;
-    appState.selectedZoneId = null;
-    appState.selectedBlockIds = [blockId];
-    appState.spotlightPrimary = blockId;
-    appState.customIntent = null;
-    syncView();
+    if (blockId) selectBlockAndSync(blockId, { forceCity: true });
   },
   onCloseDrift() {
     appState.showDrift = false;
@@ -199,6 +226,23 @@ const panelHandlers = {
   },
   onIntentChange(text) {
     appState.customIntent = text;
+  },
+  onBlockTabChange(tab) {
+    appState.blockTab = tab === "contracts" ? "contracts" : "overview";
+    syncView();
+    if (appState.blockTab === "contracts" && appState.selectedBlockIds.length > 0) {
+      ensureBlockContracts(appState.selectedBlockIds[0]);
+    }
+  },
+  onContractsFilterChange(text) {
+    appState.contractsFilter = text;
+  },
+  onToggleNeighborContracts(enabled) {
+    appState.includeNeighborContracts = Boolean(enabled);
+    syncView();
+    if (appState.includeNeighborContracts && appState.selectedBlockIds.length > 0) {
+      ensureBlockContracts(appState.selectedBlockIds[0]);
+    }
   },
   async onCopyMission(promptText) {
     appState.lastCopiedPrompt = promptText;
@@ -349,15 +393,7 @@ const spotlight = createSpotlight({
       syncView();
       return;
     }
-    appState.activeLens = "map";
-    appState.zoomLevel = "city";
-    appState.showDrift = false;
-    appState.showDocs = false;
-    appState.selectedZoneId = null;
-    appState.selectedBlockIds = [item.id];
-    appState.spotlightPrimary = item.id;
-    appState.customIntent = null;
-    syncView();
+    selectBlockAndSync(item.id, { forceCity: true });
   },
 });
 
@@ -376,6 +412,8 @@ async function loadModel(preserveCamera = false) {
     model = await res.json();
   }
   appState.model = model;
+  appState.contractsCache = {};
+  appState.contractsError = null;
   if (model.lang) {
     appState.lang = normalizeLang(model.lang);
     safeLocalSet("nordarch.lang", appState.lang);

@@ -12,6 +12,8 @@ pub(super) enum CsTokKind {
 #[derive(Debug, Clone)]
 pub(super) struct CsToken {
     pub(super) kind: CsTokKind,
+    pub(super) start: usize,
+    pub(super) end: usize,
 }
 
 #[derive(Debug, Clone)]
@@ -95,49 +97,50 @@ impl<'a> Lexer<'a> {
             return Ok(());
         }
         self.at_line_start = false;
+        let tok_start = self.pos;
 
-        if b == b'$' && self.try_lex_interpolated_string(out)? {
+        if b == b'$' && self.try_lex_interpolated_string(tok_start, out)? {
             return Ok(());
         }
         if b == b'@' && self.peek_at(1) == Some(b'$') && self.peek_at(2) == Some(b'"') {
             self.pos += 2;
-            return self.lex_interpolated_quoted(1, true, out);
+            return self.lex_interpolated_quoted(1, true, tok_start, out);
         }
         if b == b'@' && self.peek_at(1) == Some(b'"') {
             self.pos += 2;
             self.skip_verbatim_string()?;
-            out.push(tok_item(CsTokKind::StringLit));
+            out.push(tok_item(CsTokKind::StringLit, tok_start, self.pos));
             return Ok(());
         }
         if b == b'"' {
             self.lex_plain_or_raw_string()?;
-            out.push(tok_item(CsTokKind::StringLit));
+            out.push(tok_item(CsTokKind::StringLit, tok_start, self.pos));
             return Ok(());
         }
         if b == b'\'' {
             self.skip_char_literal()?;
-            out.push(tok_item(CsTokKind::CharLit));
+            out.push(tok_item(CsTokKind::CharLit, tok_start, self.pos));
             return Ok(());
         }
         if b == b'@' && self.peek_at(1).is_some_and(is_ident_start_byte) {
             self.pos += 1;
             let text = self.read_ident();
-            out.push(tok_item(CsTokKind::Ident { text, verbatim: true }));
+            out.push(tok_item(CsTokKind::Ident { text, verbatim: true }, tok_start, self.pos));
             return Ok(());
         }
         if is_ident_start_byte(b) {
             let text = self.read_ident();
-            out.push(tok_item(CsTokKind::Ident { text, verbatim: false }));
+            out.push(tok_item(CsTokKind::Ident { text, verbatim: false }, tok_start, self.pos));
             return Ok(());
         }
         if b.is_ascii_digit() {
             self.skip_number();
-            out.push(tok_item(CsTokKind::NumberLit));
+            out.push(tok_item(CsTokKind::NumberLit, tok_start, self.pos));
             return Ok(());
         }
 
         let kind = self.lex_punct();
-        out.push(tok_item(kind));
+        out.push(tok_item(kind, tok_start, self.pos));
         Ok(())
     }
 
@@ -188,7 +191,11 @@ impl<'a> Lexer<'a> {
         }
     }
 
-    fn try_lex_interpolated_string(&mut self, out: &mut Vec<RawItem>) -> Result<bool, ScanError> {
+    fn try_lex_interpolated_string(
+        &mut self,
+        tok_start: usize,
+        out: &mut Vec<RawItem>,
+    ) -> Result<bool, ScanError> {
         let mut dollars = 0usize;
         while self.peek_at(dollars) == Some(b'$') {
             dollars += 1;
@@ -203,7 +210,7 @@ impl<'a> Lexer<'a> {
             return Ok(false);
         }
         self.pos += cursor;
-        self.lex_interpolated_quoted(dollars, verbatim, out)?;
+        self.lex_interpolated_quoted(dollars, verbatim, tok_start, out)?;
         Ok(true)
     }
 
@@ -211,6 +218,7 @@ impl<'a> Lexer<'a> {
         &mut self,
         dollars: usize,
         verbatim: bool,
+        tok_start: usize,
         out: &mut Vec<RawItem>,
     ) -> Result<(), ScanError> {
         let quote_count = self.count_run(b'"');
@@ -221,7 +229,7 @@ impl<'a> Lexer<'a> {
             self.pos += 1;
             self.lex_interp_std_body(verbatim, out)?;
         }
-        out.push(tok_item(CsTokKind::StringLit));
+        out.push(tok_item(CsTokKind::StringLit, tok_start, self.pos));
         Ok(())
     }
 
@@ -504,7 +512,9 @@ fn braces_balanced(tokens: &[CsToken]) -> bool {
     depth == 0
 }
 
-fn tok_item(kind: CsTokKind) -> RawItem { RawItem::Tok(CsToken { kind }) }
+fn tok_item(kind: CsTokKind, start: usize, end: usize) -> RawItem {
+    RawItem::Tok(CsToken { kind, start, end })
+}
 
 fn verify_delimiters(path: &str, tokens: &[CsToken]) -> Result<(), ScanError> {
     let mut stack: Vec<char> = Vec::new();

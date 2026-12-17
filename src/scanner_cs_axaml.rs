@@ -64,6 +64,7 @@ pub fn scan_axaml_source(rel_path: &str, source: &str) -> Result<ScanResult, Sca
         reexports: Vec::new(),
         modules: modules.into_iter().collect(),
         symbols: Vec::new(),
+        contracts: Vec::new(),
         ignored_test_items: 0,
     })
 }

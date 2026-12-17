@@ -104,6 +104,7 @@ pub fn compute_ui_model(
         let total_lines = b_files.iter().map(|f| f.lines).sum();
         let max_file_lines = b_files.iter().map(|f| f.lines).max().unwrap_or(0);
         let symbols = collect_block_symbols(b, b_files);
+        let contract_count: usize = b_files.iter().map(|f| f.contracts.len()).sum();
         let callers: Vec<String> = rev_adj
             .get(&b.id)
             .map(|s| s.iter().cloned().collect())
@@ -145,6 +146,7 @@ pub fn compute_ui_model(
             summary: b.summary.clone(),
             facade: b.facade.clone(),
             symbols,
+            contract_count,
             file_count: ui_files.len(),
             files: ui_files,
             total_lines,

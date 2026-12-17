@@ -53,7 +53,7 @@
       "summary": "Datamodell för arch.json, layout, observationer och deterministisk sortering (0 interna beroenden).",
       "paths": ["src/schema*.rs"],
       "facade": "src/schema.rs",
-      "symbols": ["ArchIncludeSpec", "ArchSpec", "BlockSpec", "CheckFinding", "CheckReport", "DocSpec", "LayoutSpec", "ModuleDecl", "ObservedCsProject", "ObservedDoc", "ObservedFile", "ObservedSnapshot", "ProposalPayload", "ProposalSpec", "ReexportRef", "RulesSpec", "ScanError", "ScanResult", "SchemaError", "ZoneSpec", "is_safe_rel_path", "is_valid_id", "merge_arch_includes", "normalize_rel_path"]
+      "symbols": ["ArchIncludeSpec", "ArchSpec", "BlockSpec", "CheckFinding", "CheckReport", "CommentStyle", "ContractItem", "ContractKind", "ContractMember", "DocSpec", "LayoutSpec", "LineIndex", "ModuleDecl", "ObservedCsProject", "ObservedDoc", "ObservedFile", "ObservedSnapshot", "ProposalPayload", "ProposalSpec", "ReexportRef", "RulesSpec", "ScanError", "ScanResult", "SchemaError", "ZoneSpec", "extract_first_doc_line", "extract_preceding_comment", "is_safe_rel_path", "is_valid_id", "merge_arch_includes", "normalize_rel_path", "normalize_signature", "sort_contracts"]
     },
     {
       "id": "scanner_cs",
@@ -91,7 +91,7 @@
       "status": "active",
       "tags": ["pure"],
       "summary": "Exakt TypeScript/JavaScript-AST-skanner (oxc_parser) för ESM, CommonJS, dynamisk import och barrels.",
-      "paths": ["src/scanner_ts.rs"],
+      "paths": ["src/scanner_ts*.rs"],
       "facade": "src/scanner_ts.rs",
       "symbols": ["scan_ts_source"]
     },
@@ -103,7 +103,7 @@
       "summary": "Filgraf, DFS-cirkelkontroll, zon-/tagg-/fasadregler, transitiv reduktion, impact, patch-motor och klosslayout.",
       "paths": ["src/analyzer*.rs"],
       "facade": "src/analyzer.rs",
-      "symbols": ["ArchDiffReport", "BlockAddInput", "BlockDiffEntry", "BlockMatcher", "BlockUpdateInput", "EdgeDiffEntry", "FlowItem", "FlowReport", "FlowStepReport", "GhostBlock", "MatrixCellReport", "MatrixCellStatus", "MatrixEntry", "MatrixReport", "MatrixSetInput", "PatchResult", "apply_block_add", "apply_block_update", "apply_drift_approve_file", "apply_drift_reject_file", "apply_matrix_set", "apply_proposal", "check_path", "compute_arch_diff", "compute_flow_report", "compute_focus", "compute_impact", "compute_matrix_report", "compute_overview", "compute_ui_model", "evaluate_architecture", "evaluate_architecture_with_docs", "find_matches", "generate_initial_arch", "transitive_reduction"]
+      "symbols": ["ApiFileContracts", "ApiReport", "ArchDiffReport", "BlockAddInput", "BlockDiffEntry", "BlockMatcher", "BlockUpdateInput", "ContractsBundle", "EdgeDiffEntry", "FlowItem", "FlowReport", "FlowStepReport", "GhostBlock", "MatrixCellReport", "MatrixCellStatus", "MatrixEntry", "MatrixReport", "MatrixSetInput", "PatchResult", "apply_block_add", "apply_block_update", "apply_drift_approve_file", "apply_drift_reject_file", "apply_matrix_set", "apply_proposal", "check_path", "compute_api_report", "compute_arch_diff", "compute_block_contracts_bundle", "compute_flow_report", "compute_focus", "compute_impact", "compute_matrix_report", "compute_overview", "compute_ui_model", "evaluate_architecture", "evaluate_architecture_with_docs", "find_matches", "generate_initial_arch", "transitive_reduction"]
     },
     {
       "id": "storage",
@@ -123,7 +123,7 @@
       "summary": "Kompakt radtextformatering för Agent-CLI med hårt --max-tokens-tak och --json-stöd.",
       "paths": ["src/agent_format*.rs"],
       "facade": "src/agent_format.rs",
-      "symbols": ["FormatOptions", "OutputLang", "estimate_tokens", "format_check", "format_diff", "format_find", "format_flow", "format_focus", "format_impact", "format_init", "format_matrix", "format_overview", "format_patch_result", "format_path", "format_proposal_written"]
+      "symbols": ["FormatOptions", "OutputLang", "estimate_tokens", "format_api", "format_check", "format_diff", "format_find", "format_flow", "format_focus", "format_impact", "format_init", "format_matrix", "format_overview", "format_patch_result", "format_path", "format_proposal_written"]
     },
     {
       "id": "local_server",
@@ -140,7 +140,7 @@
       "zone": "interface",
       "status": "active",
       "tags": ["io", "shell"],
-      "summary": "Tunt CLI-skal (0 affärslogik) för nordarch init/check/overview/find/focus/impact/path/ui samt block/drift/matrix/proposal-skrivning.",
+      "summary": "Tunt CLI-skal (0 affärslogik) för nordarch init/check/overview/find/focus/api/impact/path/flow/matrix/diff/ui samt block/drift/matrix/proposal-skrivning.",
       "paths": ["src/lib.rs", "src/main*.rs"],
       "facade": "src/main.rs",
       "symbols": ["main"]
@@ -150,7 +150,7 @@
       "zone": "interface",
       "status": "active",
       "tags": ["ui"],
-      "summary": "Byggfri HTML5 Canvas + CSS + ES-moduler (Nivå 1–3 zoom, Ctrl+K, Dokumentvy, SV/EN, snabbåtgärder, AI-uppdrag).",
+      "summary": "Byggfri HTML5 Canvas + CSS + ES-moduler (Nivå 1–3 zoom, Ctrl+K, Kontraktskort, Dokumentvy, SV/EN, snabbåtgärder, smarta AI-uppdrag).",
       "paths": ["ui/**"],
       "facade": "ui/index.html"
     }

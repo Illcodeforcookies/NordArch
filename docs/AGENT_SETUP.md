@@ -29,10 +29,12 @@ nordarch check --strict
   - Snabb översikt: `nordarch overview`
   - Hitta kloss, symbol eller dokument: `nordarch find <ord>`
   - Granska ansvar, filer, dokument & regler för en kloss: `nordarch focus <kloss>`
+  - Hämta publika signaturer & radnummer för kloss eller fil: `nordarch api <kloss|fil>`
   - Räkna sprängradie före gränssnittsändring: `nordarch impact <kloss>`
   - Pröva om import är tillåten före ny koppling: `nordarch path <A> <B>`
   - Visa flödesbudget eller kantfallsluckor: `nordarch flow [id]` / `nordarch matrix --gaps`
   - Jämför mot Git-baslinje inför merge: `nordarch diff --base main --strict`
+- Läs alltid de faktiska filerna du ändrar före redigering — kontrakt och sammanfattningar ersätter inte källkod.
 - Före leverans/commit: `nordarch check --strict` måste ge exit 0 (`0 red`). Se [NORTHIMPROVE_SUITE.md](NORTHIMPROVE_SUITE.md) för svitflöde i sandlåda/worktree.
 ```
 
@@ -46,10 +48,12 @@ nordarch check --strict
   - Compact map: `nordarch overview`
   - Find block, symbol or doc: `nordarch find <query>`
   - Inspect files, docs and rules for a block: `nordarch focus <block>`
+  - Inspect public signatures & line numbers for a block or file: `nordarch api <block|file>`
   - Check blast radius before API changes: `nordarch impact <block>`
   - Verify whether A may import B: `nordarch path <A> <B>`
   - Inspect flow budgets or matrix gaps: `nordarch flow [id]` / `nordarch matrix --gaps`
   - Compare changes against Git base before merge: `nordarch diff --base main --strict`
+- Always read the actual files you modify before editing — contracts and summaries do not replace source code.
 - Before finishing any change, run `nordarch check --strict` (must exit 0). See [NORTHIMPROVE_SUITE.md](NORTHIMPROVE_SUITE.md) for decoupled suite workflows.
 ```
 

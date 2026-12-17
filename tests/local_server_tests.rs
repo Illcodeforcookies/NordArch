@@ -129,6 +129,7 @@ fn local_server_serves_assets_model_and_saves_layout_atomically() {
         ("/canvas_draw.js", "javascript"),
         ("/canvas_theme.js", "javascript"),
         ("/panel.js", "javascript"),
+        ("/contracts.js", "javascript"),
         ("/prompt.js", "javascript"),
         ("/i18n.js", "javascript"),
         ("/i18n_lenses.js", "javascript"),
@@ -157,6 +158,15 @@ fn local_server_serves_assets_model_and_saves_layout_atomically() {
     assert_eq!(docs1[0]["id"], "guide");
     assert_eq!(docs1[0]["exists"], true);
     assert_eq!(docs1[0]["headings"][0], "Serverguide");
+
+    let contracts = http_request(port, "GET", "/api/contracts?target=cli&neighbors=1", &[], "");
+    assert_eq!(contracts.status, 200);
+    let c_json: serde_json::Value = serde_json::from_str(&contracts.body).unwrap();
+    assert_eq!(c_json["block"]["block_id"], "cli");
+    assert_eq!(c_json["neighbors"][0]["block_id"], "model");
+    assert_eq!(c_json["neighbors"][0]["files"][0]["contracts"][0]["name"], "x");
+    assert_eq!(http_request(port, "GET", "/api/contracts", &[], "").status, 400);
+    assert_eq!(http_request(port, "GET", "/api/contracts?target=missing", &[], "").status, 404);
 
     // Ogiltig JSON, NaN, för stor body och främmande Origin ska avvisas utan att röra disk
     let bad_json = http_request(port, "POST", "/api/layout", &[], "{trasig");

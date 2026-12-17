@@ -5,6 +5,8 @@ use crate::schema::{
 use globset::{GlobBuilder, GlobSet, GlobSetBuilder};
 use std::collections::{BTreeMap, BTreeSet};
 
+#[path = "analyzer_api.rs"]
+mod analyzer_api;
 #[path = "analyzer_diff.rs"]
 mod analyzer_diff;
 #[path = "analyzer_docs.rs"]
@@ -40,6 +42,10 @@ mod analyzer_rules;
 #[path = "analyzer_types.rs"]
 mod analyzer_types;
 
+pub use analyzer_api::{
+    compute_api_report, compute_block_contracts_bundle, ApiFileContracts, ApiReport,
+    ContractsBundle,
+};
 pub use analyzer_diff::{
     compute_arch_diff, ArchDiffReport, BlockDiffEntry, EdgeDiffEntry, GhostBlock,
 };

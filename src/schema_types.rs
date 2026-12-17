@@ -1,3 +1,4 @@
+use super::schema_contracts::ContractItem;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fmt;
@@ -243,7 +244,7 @@ pub struct ZonePos {
     pub y: f64,
 }
 
-pub const OBSERVED_SCANNER_VERSION: u32 = 5;
+pub const OBSERVED_SCANNER_VERSION: u32 = 6;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ObservedCsProject {
@@ -315,6 +316,8 @@ pub struct ObservedFile {
     pub modules: Vec<ModuleDecl>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub symbols: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub contracts: Vec<ContractItem>,
     #[serde(default, skip_serializing_if = "is_zero_usize")]
     pub ignored_test_items: usize,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -350,6 +353,8 @@ pub struct ScanResult {
     pub modules: Vec<ModuleDecl>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub symbols: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub contracts: Vec<ContractItem>,
     #[serde(default)]
     pub ignored_test_items: usize,
 }

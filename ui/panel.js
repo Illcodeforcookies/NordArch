@@ -1,3 +1,4 @@
+import { renderContractsTabHtml } from "./contracts.js";
 import { esc, findingIcon, localizeFindingMsg, statusGlyph, t } from "./i18n.js";
 import { buildAiMissionPrompt, defaultIntentForBlock, estimateTokens } from "./prompt.js";
 
@@ -284,7 +285,36 @@ function renderOverviewPanel(panelEl, model, lang, handlers, ghostDiff = null) {
   });
 }
 
-function renderBlockPanel(panelEl, model, selectedIds, customIntent, lang, handlers) {
+function bindContractsFilter(panelEl, primary, contractsBundle, state, lang, handlers) {
+  const inputEl = panelEl.querySelector("#contracts-filter-input");
+  inputEl?.addEventListener("input", () => {
+    const val = inputEl.value;
+    const caret = inputEl.selectionStart ?? val.length;
+    handlers.onContractsFilterChange(val);
+    const bodyEl = panelEl.querySelector("#contracts-tab-body");
+    if (!bodyEl) return;
+    bodyEl.innerHTML = renderContractsTabHtml(
+      primary,
+      contractsBundle,
+      val,
+      state.contractsLoading,
+      state.contractsError,
+      lang
+    );
+    const nextInput = panelEl.querySelector("#contracts-filter-input");
+    if (nextInput) {
+      nextInput.focus();
+      nextInput.setSelectionRange(caret, caret);
+      bindContractsFilter(panelEl, primary, contractsBundle, state, lang, handlers);
+    }
+  });
+}
+
+function renderBlockPanel(panelEl, state, handlers) {
+  const model = state.model;
+  const selectedIds = state.selectedBlockIds || [];
+  const customIntent = state.customIntent;
+  const lang = state.lang || "sv";
   const blocksById = new Map((model.blocks || []).map((b) => [b.id, b]));
   const primary = blocksById.get(selectedIds[0]);
   if (!primary) {
@@ -292,8 +322,13 @@ function renderBlockPanel(panelEl, model, selectedIds, customIntent, lang, handl
     return;
   }
 
+  const contractsEntry = state.contractsCache?.[primary.id] || null;
+  const contractsBundle = contractsEntry?.bundle || null;
+  const includeNeighbors = Boolean(state.includeNeighborContracts);
+  const blockTab = state.blockTab === "contracts" ? "contracts" : "overview";
   const intentValue = customIntent !== null ? customIntent : defaultIntentForBlock(primary, lang);
-  const promptText = buildAiMissionPrompt(model, selectedIds, intentValue, lang);
+  const promptOpts = { includeNeighborContracts: includeNeighbors, contractsBundle };
+  const promptText = buildAiMissionPrompt(model, selectedIds, intentValue, lang, promptOpts);
   const tokens = estimateTokens(promptText);
   const zoneObj = (model.zones || []).find((z) => z.id === primary.zone);
 
@@ -357,22 +392,16 @@ function renderBlockPanel(panelEl, model, selectedIds, customIntent, lang, handl
 
   const zoneTitle = zoneObj ? zoneObj.name : primary.zone;
   const facadeTxt = primary.facade ? ` · ${t(lang, "block.facade", { path: primary.facade })}` : "";
+  const contractCount = contractsBundle?.block?.contract_count ?? primary.contract_count ?? 0;
 
-  panelEl.innerHTML = `
-    <div class="panel-header">
-      <div class="panel-kicker">${esc(t(lang, "block.kicker", { zone: zoneTitle, layer: primary.layer }))}</div>
-      <div class="panel-title-row">
-        <h2 class="panel-title">${esc(primary.id)}</h2>
-        <span class="badge badge-health ${esc(primary.health)}">${esc(statusGlyph(primary.health, primary.status))} ${esc(statusLabel(primary.health, primary.status, lang))}</span>
-      </div>
-      <p class="panel-summary">${esc(primary.summary)}</p>
-      <div class="tag-row">
-        ${primary.port_code ? `<span class="port-sample">${esc(primary.port_code)}</span>` : ""}
-        ${tagsHtml}
-        <span class="tag">${esc(t(lang, "block.impact", { n: primary.impact_count }))}</span>
-      </div>
-    </div>
-    <div class="section-block">
+  const tabsHtml = `<div class="segmented panel-tabs" role="tablist">
+    <button id="tab-block-overview" type="button" class="seg-btn${blockTab === "overview" ? " active" : ""}">${esc(t(lang, "block.tab.overview"))}</button>
+    <button id="tab-block-contracts" type="button" class="seg-btn${blockTab === "contracts" ? " active" : ""}">${esc(t(lang, "block.tab.contracts", { n: contractCount }))}</button>
+  </div>`;
+
+  const bodyHtml = blockTab === "contracts"
+    ? `<div id="contracts-tab-body">${renderContractsTabHtml(primary, contractsBundle, state.contractsFilter, state.contractsLoading, state.contractsError, lang)}</div>`
+    : `<div class="section-block">
       <h3 class="section-title">${esc(t(lang, "block.files", { n: primary.file_count }))}${esc(facadeTxt)}</h3>
       <div class="file-list">${filesHtml}</div>
     </div>
@@ -391,14 +420,39 @@ function renderBlockPanel(panelEl, model, selectedIds, customIntent, lang, handl
     ${renderQuickActions(model, lang, primary.id)}
     <div class="mission-box">
       <div class="panel-title-row">
-        <h3 class="section-title">${esc(t(lang, "mission.title", { n: tokens }))}</h3>
+        <h3 id="mission-title" class="section-title">${esc(t(lang, "mission.title", { n: tokens }))}</h3>
         <span class="panel-summary">${esc(selectedIds.length > 1 ? t(lang, "mission.multi", { n: selectedIds.length }) : t(lang, "mission.hint"))}</span>
       </div>
+      <label class="mission-checkbox-row">
+        <input id="mission-include-neighbors" type="checkbox"${includeNeighbors ? " checked" : ""} />
+        <span>${esc(t(lang, "mission.include_neighbors"))}</span>
+      </label>
       <input id="mission-intent-input" class="mission-input" type="text" value="${esc(intentValue)}" aria-label="AI mission intent" />
       <pre id="mission-preview" class="mission-preview">${esc(promptText)}</pre>
       <button id="btn-copy-mission" type="button" class="primary-btn">${esc(t(lang, "mission.copy"))}</button>
+    </div>`;
+
+  panelEl.innerHTML = `
+    <div class="panel-header">
+      <div class="panel-kicker">${esc(t(lang, "block.kicker", { zone: zoneTitle, layer: primary.layer }))}</div>
+      <div class="panel-title-row">
+        <h2 class="panel-title">${esc(primary.id)}</h2>
+        <span class="badge badge-health ${esc(primary.health)}">${esc(statusGlyph(primary.health, primary.status))} ${esc(statusLabel(primary.health, primary.status, lang))}</span>
+      </div>
+      <p class="panel-summary">${esc(primary.summary)}</p>
+      <div class="tag-row">
+        ${primary.port_code ? `<span class="port-sample">${esc(primary.port_code)}</span>` : ""}
+        ${tagsHtml}
+        <span class="tag">${esc(t(lang, "block.impact", { n: primary.impact_count }))}</span>
+      </div>
     </div>
+    ${tabsHtml}
+    ${bodyHtml}
   `;
+
+  panelEl.querySelector("#tab-block-overview")?.addEventListener("click", () => handlers.onBlockTabChange("overview"));
+  panelEl.querySelector("#tab-block-contracts")?.addEventListener("click", () => handlers.onBlockTabChange("contracts"));
+  bindContractsFilter(panelEl, primary, contractsBundle, state, lang, handlers);
 
   bindQuickActions(panelEl, model, handlers);
   panelEl.querySelectorAll("[data-jump]").forEach((btn) => {
@@ -408,15 +462,28 @@ function renderBlockPanel(panelEl, model, selectedIds, customIntent, lang, handl
     btn.addEventListener("click", () => handlers.onOpenDoc(btn.getAttribute("data-open-doc")));
   });
 
+  const neighborCb = panelEl.querySelector("#mission-include-neighbors");
+  neighborCb?.addEventListener("change", () => {
+    handlers.onToggleNeighborContracts(Boolean(neighborCb.checked));
+  });
+
   const intentInput = panelEl.querySelector("#mission-intent-input");
   const previewEl = panelEl.querySelector("#mission-preview");
+  const titleEl = panelEl.querySelector("#mission-title");
   intentInput?.addEventListener("input", () => {
-    const nextText = buildAiMissionPrompt(model, selectedIds, intentInput.value, lang);
+    const nextText = buildAiMissionPrompt(model, selectedIds, intentInput.value, lang, promptOpts);
     if (previewEl) previewEl.textContent = nextText;
+    if (titleEl) titleEl.textContent = t(lang, "mission.title", { n: estimateTokens(nextText) });
     handlers.onIntentChange(intentInput.value);
   });
   panelEl.querySelector("#btn-copy-mission")?.addEventListener("click", () => {
-    const finalPrompt = buildAiMissionPrompt(model, selectedIds, intentInput ? intentInput.value : intentValue, lang);
+    const finalPrompt = buildAiMissionPrompt(
+      model,
+      selectedIds,
+      intentInput ? intentInput.value : intentValue,
+      lang,
+      promptOpts
+    );
     handlers.onCopyMission(finalPrompt);
   });
 }
@@ -430,7 +497,7 @@ export function renderSidePanel(panelEl, state, handlers) {
       : state.showDocs
         ? `docs:${state.selectedDocId || ""}`
         : state.selectedBlockIds.length > 0
-          ? `block:${state.selectedBlockIds.join(",")}`
+          ? `block:${state.selectedBlockIds.join(",")}:${state.blockTab || "overview"}`
           : `overview:${state.showGhost ? (state.ghostDiff?.base_ref || "on") : "off"}`;
   const viewChanged = panelEl.dataset.viewKey !== viewKey;
   panelEl.dataset.viewKey = viewKey;
@@ -444,7 +511,7 @@ export function renderSidePanel(panelEl, state, handlers) {
   } else if (state.showDocs) {
     renderDocsPanel(panelEl, state.model, state.selectedDocId, lang, handlers);
   } else if (state.selectedBlockIds.length > 0) {
-    renderBlockPanel(panelEl, state.model, state.selectedBlockIds, state.customIntent, lang, handlers);
+    renderBlockPanel(panelEl, state, handlers);
   } else {
     renderOverviewPanel(panelEl, state.model, lang, handlers, state.showGhost ? state.ghostDiff : null);
   }
