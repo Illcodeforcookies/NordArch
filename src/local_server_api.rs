@@ -1,14 +1,18 @@
 use crate::analyzer::{
     apply_block_add, apply_block_update, apply_drift_approve_file, apply_drift_reject_file,
-    apply_matrix_set, apply_proposal, BlockAddInput, BlockUpdateInput, MatrixSetInput, PatchResult,
+    apply_matrix_set, apply_proposal, compute_arch_diff, evaluate_architecture_with_docs,
+    BlockAddInput, BlockUpdateInput, MatrixSetInput, PatchResult,
 };
-use crate::storage::{delete_proposal, load_proposal, mutate_arch_atomic_in_root};
+use crate::storage::{
+    delete_proposal, load_arch_spec_in_root, load_git_baseline, load_or_scan_project,
+    load_proposal, mutate_arch_atomic_in_root, resolve_default_base_ref,
+};
 use serde::Deserialize;
 use tiny_http::Request;
 
 use super::local_server_http::{
-    is_allowed_origin, read_limited_body, respond_error, respond_json, UiServerConfig,
-    MAX_LAYOUT_BODY_BYTES,
+    is_allowed_origin, query_param, read_limited_body, respond_error, respond_json,
+    UiServerConfig, MAX_LAYOUT_BODY_BYTES,
 };
 
 #[derive(Deserialize)]
@@ -27,6 +31,57 @@ struct DriftRejectBody {
 enum ApiWriteErr {
     BadRequest(String),
     Storage(String),
+}
+
+pub(super) fn handle_diff_get(req: Request, raw_url: &str, config: &UiServerConfig) {
+    let requested = query_param(raw_url, "base")
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .or_else(|| config.default_base_ref.clone());
+
+    let diff_res = (|| -> Result<_, String> {
+        let base_ref = match requested.clone() {
+            Some(r) => r,
+            None => resolve_default_base_ref(&config.project_root).map_err(|e| e.to_string())?,
+        };
+        let (resolved_ref, base_spec, base_snap) =
+            load_git_baseline(&config.project_root, &config.arch_path, &base_ref)
+                .map_err(|e| e.to_string())?;
+        let base_eval = evaluate_architecture_with_docs(
+            &base_spec,
+            &base_snap.files,
+            &base_snap.docs,
+            false,
+        )
+        .map_err(|e| e.to_string())?;
+        let cur_spec = load_arch_spec_in_root(&config.project_root, &config.arch_path)
+            .map_err(|e| e.to_string())?;
+        let cur_snap = load_or_scan_project(
+            &config.project_root,
+            &cur_spec,
+            config.cache_path.as_deref(),
+        )
+        .map_err(|e| e.to_string())?;
+        let cur_eval = evaluate_architecture_with_docs(
+            &cur_spec,
+            &cur_snap.files,
+            &cur_snap.docs,
+            false,
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(compute_arch_diff(&resolved_ref, &base_eval, &cur_eval))
+    })();
+
+    let body = match diff_res {
+        Ok(diff) => serde_json::json!({ "available": true, "diff": diff }).to_string(),
+        Err(reason) => serde_json::json!({
+            "available": false,
+            "base_ref": requested,
+            "reason": reason,
+        })
+        .to_string(),
+    };
+    respond_json(req, 200, &body);
 }
 
 pub(super) fn handle_write_post(req: Request, path: &str, config: &UiServerConfig) {

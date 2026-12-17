@@ -146,18 +146,19 @@ export function createActionController({ backdrop, modal, getModel, getLang, onM
     });
   }
 
-  function openNewMatrixModal(defaultOwnerId) {
+  function openNewMatrixModal(defaultOwnerId, preset = null) {
     if (!guardWritable() || !backdrop || !modal) return;
     const model = getModel();
     const lang = getLang();
     const matrices = model.matrices || [];
     const blocks = model.blocks || [];
-    const ownerId = defaultOwnerId && blocks.some((b) => b.id === defaultOwnerId)
-      ? defaultOwnerId
+    const chosenOwner = preset?.owner || defaultOwnerId;
+    const ownerId = chosenOwner && blocks.some((b) => b.id === chosenOwner)
+      ? chosenOwner
       : (blocks[0]?.id || "");
 
     const matrixOpts = [
-      ...matrices.map((m) => `<option value="${esc(m.id)}">${esc(m.name)} (${esc(m.id)})</option>`),
+      ...matrices.map((m) => `<option value="${esc(m.id)}"${preset?.matrixId === m.id ? " selected" : ""}>${esc(m.name)} (${esc(m.id)})</option>`),
       `<option value="__new__">${esc(t(lang, "modal.matrix.new_option"))}</option>`,
     ].join("");
     const ownerOpts = blocks
@@ -204,11 +205,11 @@ export function createActionController({ backdrop, modal, getModel, getLang, onM
         </div>
         <label class="form-field">
           <span>${esc(t(lang, "modal.matrix.expect"))}</span>
-          <input id="f-matrix-expect" type="text" required placeholder="${esc(t(lang, "modal.matrix.expect_ph"))}" />
+          <input id="f-matrix-expect" type="text" required value="${esc(preset?.expect || "")}" placeholder="${esc(t(lang, "modal.matrix.expect_ph"))}" />
         </label>
         <label class="form-field">
           <span>${esc(t(lang, "modal.matrix.test"))}</span>
-          <input id="f-matrix-test" type="text" placeholder="${esc(t(lang, "modal.matrix.test_ph"))}" />
+          <input id="f-matrix-test" type="text" value="${esc(preset?.test || "")}" placeholder="${esc(t(lang, "modal.matrix.test_ph"))}" />
         </label>
         <div id="action-form-error" class="finding-card red hidden"></div>
         <div class="action-foot">
@@ -241,6 +242,10 @@ export function createActionController({ backdrop, modal, getModel, getLang, onM
       ].join("");
       if (rows.length === 0) selRow.value = "new";
       if (cols.length === 0) selCol.value = "new";
+      if (preset && mId === preset.matrixId) {
+        if (preset.rowIdx !== undefined && rows[Number(preset.rowIdx)] !== undefined) selRow.value = String(preset.rowIdx);
+        if (preset.colIdx !== undefined && cols[Number(preset.colIdx)] !== undefined) selCol.value = String(preset.colIdx);
+      }
       inpRowNew.classList.toggle("hidden", selRow.value !== "new");
       inpColNew.classList.toggle("hidden", selCol.value !== "new");
     }

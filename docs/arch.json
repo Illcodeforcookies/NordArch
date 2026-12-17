@@ -103,7 +103,7 @@
       "summary": "Filgraf, DFS-cirkelkontroll, zon-/tagg-/fasadregler, transitiv reduktion, impact, patch-motor och klosslayout.",
       "paths": ["src/analyzer*.rs"],
       "facade": "src/analyzer.rs",
-      "symbols": ["BlockAddInput", "BlockMatcher", "BlockUpdateInput", "MatrixSetInput", "PatchResult", "apply_block_add", "apply_block_update", "apply_drift_approve_file", "apply_drift_reject_file", "apply_matrix_set", "apply_proposal", "check_path", "compute_focus", "compute_impact", "compute_overview", "compute_ui_model", "evaluate_architecture", "evaluate_architecture_with_docs", "find_matches", "generate_initial_arch", "transitive_reduction"]
+      "symbols": ["ArchDiffReport", "BlockAddInput", "BlockDiffEntry", "BlockMatcher", "BlockUpdateInput", "EdgeDiffEntry", "FlowItem", "FlowReport", "FlowStepReport", "GhostBlock", "MatrixCellReport", "MatrixCellStatus", "MatrixEntry", "MatrixReport", "MatrixSetInput", "PatchResult", "apply_block_add", "apply_block_update", "apply_drift_approve_file", "apply_drift_reject_file", "apply_matrix_set", "apply_proposal", "check_path", "compute_arch_diff", "compute_flow_report", "compute_focus", "compute_impact", "compute_matrix_report", "compute_overview", "compute_ui_model", "evaluate_architecture", "evaluate_architecture_with_docs", "find_matches", "generate_initial_arch", "transitive_reduction"]
     },
     {
       "id": "storage",
@@ -113,7 +113,7 @@
       "summary": "Skrivskyddad projektläsning (--root/--arch), .nordarch-cache, förslag och atomisk fillås-skrivning.",
       "paths": ["src/storage*.rs"],
       "facade": "src/storage.rs",
-      "symbols": ["StorageError", "collect_project_files", "delete_proposal", "discover_init_inputs", "infer_project_root", "load_arch_spec", "load_arch_spec_in_root", "load_layout_spec", "load_or_scan_project", "load_proposal", "load_proposals", "mutate_arch_atomic", "mutate_arch_atomic_in_root", "observe_spec_docs", "write_arch_atomic", "write_layout_atomic", "write_observed_cache_atomic", "write_proposal_atomic"]
+      "symbols": ["StorageError", "collect_project_files", "delete_proposal", "discover_init_inputs", "infer_project_root", "load_arch_spec", "load_arch_spec_in_root", "load_git_baseline", "load_layout_spec", "load_or_scan_project", "load_proposal", "load_proposals", "mutate_arch_atomic", "mutate_arch_atomic_in_root", "observe_spec_docs", "resolve_default_base_ref", "validate_git_ref", "write_arch_atomic", "write_layout_atomic", "write_observed_cache_atomic", "write_proposal_atomic"]
     },
     {
       "id": "agent_format",
@@ -123,7 +123,7 @@
       "summary": "Kompakt radtextformatering för Agent-CLI med hårt --max-tokens-tak och --json-stöd.",
       "paths": ["src/agent_format*.rs"],
       "facade": "src/agent_format.rs",
-      "symbols": ["FormatOptions", "OutputLang", "estimate_tokens", "format_check", "format_find", "format_focus", "format_impact", "format_init", "format_overview", "format_patch_result", "format_path", "format_proposal_written"]
+      "symbols": ["FormatOptions", "OutputLang", "estimate_tokens", "format_check", "format_diff", "format_find", "format_flow", "format_focus", "format_impact", "format_init", "format_matrix", "format_overview", "format_patch_result", "format_path", "format_proposal_written"]
     },
     {
       "id": "local_server",
@@ -175,7 +175,7 @@
     {
       "id": "decisions",
       "path": "docs/DECISIONS.md",
-      "title": "Beslutslogg (D1–D9)",
+      "title": "Beslutslogg (D1–D11)",
       "summary": "Kronologisk logg över arkitekturvägval, licensspärr mot LGPL och prestandaoptimeringar.",
       "blocks": ["schema", "scanner_py", "scanner_rs", "analyzer"],
       "tags": ["decisions", "license"]
@@ -203,6 +203,14 @@
       "summary": "Vision, Nej-lista, Ögon & Måttband samt etappplan för Fas 1 och Fas 2.",
       "blocks": ["schema", "analyzer", "main", "ui"],
       "tags": ["plan", "roadmap"]
+    },
+    {
+      "id": "northimprove_suite",
+      "path": "docs/NORTHIMPROVE_SUITE.md",
+      "title": "NorthImprove-svitkoppling",
+      "summary": "Löskopplat fil- och CLI-kontrakt (docs/arch.json, proposals, check/diff --strict) mot NorthImprove.",
+      "blocks": ["main", "storage", "ui"],
+      "tags": ["suite", "northimprove", "workflow"]
     }
   ],
   "flows": [

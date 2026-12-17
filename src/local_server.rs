@@ -31,9 +31,12 @@ const UI_STYLES_CSS: &str = include_str!("../ui/styles.css");
 const UI_APP_JS: &str = include_str!("../ui/app.js");
 const UI_CANVAS_JS: &str = include_str!("../ui/canvas.js");
 const UI_CANVAS_DRAW_JS: &str = include_str!("../ui/canvas_draw.js");
+const UI_CANVAS_THEME_JS: &str = include_str!("../ui/canvas_theme.js");
 const UI_PANEL_JS: &str = include_str!("../ui/panel.js");
 const UI_PROMPT_JS: &str = include_str!("../ui/prompt.js");
 const UI_I18N_JS: &str = include_str!("../ui/i18n.js");
+const UI_I18N_LENSES_JS: &str = include_str!("../ui/i18n_lenses.js");
+const UI_LENSES_JS: &str = include_str!("../ui/lenses.js");
 const UI_SPOTLIGHT_JS: &str = include_str!("../ui/spotlight.js");
 const UI_ACTIONS_JS: &str = include_str!("../ui/actions.js");
 
@@ -154,6 +157,9 @@ fn handle_request(mut req: Request, config: &UiServerConfig) {
         (Method::Get, "/canvas_draw.js") => {
             respond_text(req, 200, "application/javascript; charset=utf-8", UI_CANVAS_DRAW_JS);
         }
+        (Method::Get, "/canvas_theme.js") => {
+            respond_text(req, 200, "application/javascript; charset=utf-8", UI_CANVAS_THEME_JS);
+        }
         (Method::Get, "/panel.js") => {
             respond_text(req, 200, "application/javascript; charset=utf-8", UI_PANEL_JS);
         }
@@ -162,6 +168,12 @@ fn handle_request(mut req: Request, config: &UiServerConfig) {
         }
         (Method::Get, "/i18n.js") => {
             respond_text(req, 200, "application/javascript; charset=utf-8", UI_I18N_JS);
+        }
+        (Method::Get, "/i18n_lenses.js") => {
+            respond_text(req, 200, "application/javascript; charset=utf-8", UI_I18N_LENSES_JS);
+        }
+        (Method::Get, "/lenses.js") => {
+            respond_text(req, 200, "application/javascript; charset=utf-8", UI_LENSES_JS);
         }
         (Method::Get, "/spotlight.js") => {
             respond_text(req, 200, "application/javascript; charset=utf-8", UI_SPOTLIGHT_JS);
@@ -182,6 +194,9 @@ fn handle_request(mut req: Request, config: &UiServerConfig) {
             Ok(json) => respond_json(req, 200, &json),
             Err(err) => respond_error(req, 500, &err.message),
         },
+        (Method::Get, "/api/diff") => {
+            local_server_api::handle_diff_get(req, &raw_url, config);
+        }
         (Method::Post, "/api/layout") => {
             if !is_allowed_origin(&req) {
                 respond_error(req, 403, "Otillåten Origin-header för lokal layoutsparning.");
@@ -280,6 +295,7 @@ fn build_ui_model_json(config: &UiServerConfig) -> Result<String, LocalServerErr
     };
     let mut model = compute_ui_model(&analysis, saved_layout.as_ref());
     model.read_only = !config.arch_write_enabled;
+    model.git_base_ref = config.default_base_ref.clone();
     if let Some(dir) = &config.proposals_dir {
         model.proposals = load_proposals(dir).map_err(|e| LocalServerError::new(e.to_string()))?;
     }
@@ -299,7 +315,10 @@ fn parse_and_validate_layout(bytes: &[u8]) -> Result<LayoutSpec, String> {
         }
     }
     if let Some(theme) = &layout.theme {
-        if theme != "default" && theme != "colorblind" {
+        if !matches!(
+            theme.as_str(),
+            "default" | "dark" | "high_contrast" | "colorblind"
+        ) {
             return Err(format!("Ogiltigt tema i layout-JSON: '{theme}'."));
         }
     }

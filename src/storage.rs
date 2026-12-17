@@ -9,12 +9,15 @@ use crate::schema::{
 };
 #[path = "storage_docs.rs"]
 mod storage_docs;
+#[path = "storage_git.rs"]
+mod storage_git;
 #[path = "storage_includes.rs"]
 mod storage_includes;
 #[path = "storage_write.rs"]
 mod storage_write;
 
 pub use storage_docs::{discover_init_inputs, observe_spec_docs, write_arch_atomic};
+pub use storage_git::{load_git_baseline, resolve_default_base_ref, validate_git_ref};
 pub use storage_includes::{
     infer_project_root, load_arch_spec_in_root, mutate_arch_atomic, mutate_arch_atomic_in_root,
 };
@@ -33,7 +36,7 @@ use walkdir::{DirEntry, WalkDir};
 
 static TMP_SEQ: AtomicU64 = AtomicU64::new(1);
 
-const IGNORED_DIRS: &[&str] = &[
+pub(super) const IGNORED_DIRS: &[&str] = &[
     ".git", "target", "node_modules", ".venv", "venv", "__pycache__",
     ".nordarch", "dist", "build", "bin", "obj", ".pytest_cache",
 ];
@@ -370,10 +373,28 @@ pub(super) fn scan_single_file(
     let bytes = std::fs::read(full_path).map_err(|e| {
         StorageError::new(format!("Kunde inte läsa fil {}: {e}", full_path.display()))
     })?;
-    let lines = count_bytes_lines(&bytes);
+    Ok(scan_bytes_to_observed(
+        rel_path,
+        &bytes,
+        block_id,
+        lang,
+        size_bytes,
+        mtime_ns,
+    ))
+}
+
+pub(super) fn scan_bytes_to_observed(
+    rel_path: &str,
+    bytes: &[u8],
+    block_id: Option<String>,
+    lang: Option<&str>,
+    size_bytes: u64,
+    mtime_ns: u128,
+) -> ObservedFile {
+    let lines = count_bytes_lines(bytes);
 
     let Some(lang_str) = lang else {
-        return Ok(ObservedFile {
+        return ObservedFile {
             path: rel_path.to_string(),
             lines,
             block_id,
@@ -381,11 +402,11 @@ pub(super) fn scan_single_file(
             size_bytes,
             mtime_ns,
             ..ObservedFile::default()
-        });
+        };
     };
 
-    let Ok(source) = std::str::from_utf8(&bytes) else {
-        return Ok(ObservedFile {
+    let Ok(source) = std::str::from_utf8(bytes) else {
+        return ObservedFile {
             path: rel_path.to_string(),
             lines,
             block_id,
@@ -394,7 +415,7 @@ pub(super) fn scan_single_file(
             mtime_ns,
             parse_error: Some("Ogiltig UTF-8 i källfil".to_string()),
             ..ObservedFile::default()
-        });
+        };
     };
 
     let scanned = match lang_str {
@@ -406,7 +427,7 @@ pub(super) fn scan_single_file(
     };
 
     match scanned {
-        Ok(res) => Ok(ObservedFile {
+        Ok(res) => ObservedFile {
             path: res.path,
             lines,
             block_id,
@@ -419,8 +440,8 @@ pub(super) fn scan_single_file(
             symbols: res.symbols,
             ignored_test_items: res.ignored_test_items,
             parse_error: None,
-        }),
-        Err(err) => Ok(ObservedFile {
+        },
+        Err(err) => ObservedFile {
             path: rel_path.to_string(),
             lines,
             block_id,
@@ -429,14 +450,14 @@ pub(super) fn scan_single_file(
             mtime_ns,
             parse_error: Some(err.message),
             ..ObservedFile::default()
-        }),
+        },
     }
 }
 
-struct EnabledLangs { py: bool, rs: bool, cs: bool, ts: bool, js: bool }
+pub(super) struct EnabledLangs { py: bool, rs: bool, cs: bool, ts: bool, js: bool }
 
 impl EnabledLangs {
-    fn from_spec(langs: &[String]) -> Self {
+    pub(super) fn from_spec(langs: &[String]) -> Self {
         if langs.is_empty() {
             return Self { py: true, rs: true, cs: true, ts: true, js: true };
         }
@@ -453,7 +474,7 @@ impl EnabledLangs {
     }
 }
 
-fn detect_enabled_language(rel_path: &str, flags: &EnabledLangs) -> Option<&'static str> {
+pub(super) fn detect_enabled_language(rel_path: &str, flags: &EnabledLangs) -> Option<&'static str> {
     let lower = rel_path.to_ascii_lowercase();
     if flags.py && lower.ends_with(".py") {
         Some("python")

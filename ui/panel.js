@@ -184,7 +184,36 @@ function renderDocsPanel(panelEl, model, selectedDocId, lang, handlers) {
   });
 }
 
-function renderOverviewPanel(panelEl, model, lang, handlers) {
+function renderGhostSummary(ghostDiff, lang) {
+  if (!ghostDiff) return "";
+  const added = (ghostDiff.blocks_added || []).length;
+  const removed = (ghostDiff.blocks_removed || []).length;
+  const changed = (ghostDiff.blocks_changed || []).length;
+  const eAdd = (ghostDiff.edges_added || []).length;
+  const eRem = (ghostDiff.edges_removed || []).length;
+  const fAdd = ghostDiff.findings_added || [];
+  const fRes = ghostDiff.findings_resolved || [];
+  const sign = (n) => (n >= 0 ? `+${n}` : String(n));
+  const emptyDiff = !added && !removed && !changed && !eAdd && !eRem && !fAdd.length && !fRes.length;
+  const findingRows = fAdd.slice(0, 4).map((f) =>
+    `<div class="finding-card ${f.severity === "red" ? "red" : "yellow"}">+ [${esc(f.rule)}] ${esc(f.path || f.block_id || "-")}</div>`
+  ).join("");
+  return `<div class="section-block ghost-panel-box">
+    <h3 class="section-title">${esc(t(lang, "ghost.panel_title", { ref: ghostDiff.base_ref }))}</h3>
+    ${emptyDiff
+      ? `<p class="panel-summary">${esc(t(lang, "ghost.none", { ref: ghostDiff.base_ref }))}</p>`
+      : `<div class="file-row"><span>${esc(t(lang, "ghost.files_delta", { n: ghostDiff.current_file_count, delta: sign(ghostDiff.file_delta) }))}</span><strong>${esc(t(lang, "ghost.red_delta", { delta: sign(ghostDiff.red_delta) }))}</strong></div>
+         <div class="tag-row">
+           <span class="tag">+${added} / −${removed} / Δ${changed}</span>
+           <span class="tag">${esc(t(lang, "ghost.edges_summary", { added: eAdd, removed: eRem }))}</span>
+           ${fRes.length ? `<span class="tag">${esc(t(lang, "ghost.resolved_badge", { n: fRes.length }))}</span>` : ""}
+         </div>
+         ${findingRows}`
+    }
+  </div>`;
+}
+
+function renderOverviewPanel(panelEl, model, lang, handlers, ghostDiff = null) {
   const topProblems = (model.findings || []).slice(0, 6);
   const problemHtml = topProblems.length
     ? topProblems
@@ -246,6 +275,7 @@ function renderOverviewPanel(panelEl, model, lang, handlers) {
       <h3 class="section-title">${esc(t(lang, "overview.bus"))}</h3>
       <div class="chip-list">${busHtml}</div>
     </div>
+    ${renderGhostSummary(ghostDiff, lang)}
     ${docsHtml}
     ${renderQuickActions(model, lang, "")}
     <div class="section-block">
@@ -409,7 +439,7 @@ export function renderSidePanel(panelEl, state, handlers) {
         ? `docs:${state.selectedDocId || ""}`
         : state.selectedBlockIds.length > 0
           ? `block:${state.selectedBlockIds.join(",")}`
-          : "overview";
+          : `overview:${state.showGhost ? (state.ghostDiff?.base_ref || "on") : "off"}`;
   const viewChanged = panelEl.dataset.viewKey !== viewKey;
   panelEl.dataset.viewKey = viewKey;
 
@@ -424,7 +454,7 @@ export function renderSidePanel(panelEl, state, handlers) {
   } else if (state.selectedBlockIds.length > 0) {
     renderBlockPanel(panelEl, state.model, state.selectedBlockIds, state.customIntent, lang, handlers);
   } else {
-    renderOverviewPanel(panelEl, state.model, lang, handlers);
+    renderOverviewPanel(panelEl, state.model, lang, handlers, state.showGhost ? state.ghostDiff : null);
   }
   if (viewChanged) {
     panelEl.scrollTop = 0;

@@ -35,7 +35,52 @@ pub struct UiServerConfig {
     pub layout_write_path: Option<PathBuf>,
     pub proposals_dir: Option<PathBuf>,
     pub arch_write_enabled: bool,
+    pub default_base_ref: Option<String>,
     pub port: u16,
+}
+
+pub(super) fn query_param(raw_url: &str, key: &str) -> Option<String> {
+    let query = raw_url.split_once('?')?.1;
+    for pair in query.split('&') {
+        let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
+        if k == key {
+            return Some(decode_pct(v));
+        }
+    }
+    None
+}
+
+fn decode_pct(raw: &str) -> String {
+    let bytes = raw.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0usize;
+    while i < bytes.len() {
+        if bytes[i] == b'+' {
+            out.push(b' ');
+            i += 1;
+        } else if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let (Some(hi), Some(lo)) = (hex_val(bytes[i + 1]), hex_val(bytes[i + 2])) {
+                out.push((hi << 4) | lo);
+                i += 3;
+                continue;
+            }
+            out.push(bytes[i]);
+            i += 1;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8_lossy(&out).to_string()
+}
+
+fn hex_val(b: u8) -> Option<u8> {
+    match b {
+        b'0'..=b'9' => Some(b - b'0'),
+        b'a'..=b'f' => Some(b - b'a' + 10),
+        b'A'..=b'F' => Some(b - b'A' + 10),
+        _ => None,
+    }
 }
 
 pub(super) fn is_allowed_origin(req: &Request) -> bool {

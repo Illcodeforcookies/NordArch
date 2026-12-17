@@ -1,14 +1,18 @@
 use nordarch::agent_format::{
-    format_check, format_find, format_focus, format_impact, format_init, format_overview,
-    format_path, FormatOptions, OutputLang, DEFAULT_MAX_TOKENS,
+    format_check, format_diff, format_find, format_flow, format_focus, format_impact,
+    format_init, format_matrix, format_overview, format_path, FormatOptions, OutputLang,
+    DEFAULT_MAX_TOKENS,
 };
 use nordarch::analyzer::{
-    check_path, compute_focus, compute_impact, compute_overview, evaluate_architecture_with_docs,
-    find_matches, generate_initial_arch,
+    check_path, compute_arch_diff, compute_flow_report, compute_focus, compute_impact,
+    compute_matrix_report, compute_overview, evaluate_architecture_with_docs, find_matches,
+    generate_initial_arch,
 };
 use nordarch::local_server::{serve_ui, UiServerConfig};
+use nordarch::schema::Severity;
 use nordarch::storage::{
-    discover_init_inputs, load_arch_spec_in_root, load_or_scan_project, write_arch_atomic,
+    discover_init_inputs, load_arch_spec_in_root, load_git_baseline, load_or_scan_project,
+    resolve_default_base_ref, write_arch_atomic,
 };
 use std::env;
 use std::path::{Path, PathBuf};
@@ -33,7 +37,9 @@ struct CliFlags {
     lang: OutputLang,
     write: bool,
     force: bool,
+    gaps: bool,
     project: Option<String>,
+    base: Option<String>,
 }
 
 impl Default for CliFlags {
@@ -54,7 +60,9 @@ impl Default for CliFlags {
             lang: OutputLang::En,
             write: false,
             force: false,
+            gaps: false,
             project: None,
+            base: None,
         }
     }
 }
@@ -73,6 +81,9 @@ fn print_help(lang: OutputLang) {
                 "  nordarch focus <block|file>         Block/file details (--depth N)\n",
                 "  nordarch impact <block|file>        Downstream blast radius (--depth N)\n",
                 "  nordarch path <A> <B>               Test if A may import B (ALLOW/DENY)\n",
+                "  nordarch flow [id]                  List flows or inspect flow step budget\n",
+                "  nordarch matrix [id|block] [--gaps] Inspect 2D edge-case matrix or gaps\n",
+                "  nordarch diff [--base R] [--strict] Compare workspace against Git ref (read-only)\n",
                 "  nordarch block add|update ...       Add or update block atomically in arch.json\n",
                 "  nordarch drift approve|reject ...   Map/reject unmapped files or proposals\n",
                 "  nordarch matrix set ...             Set or append edge-case matrix cell\n",
@@ -87,6 +98,8 @@ fn print_help(lang: OutputLang) {
                 "  --lang <sv|en>      Output language for CLI text (default: en)\n",
                 "  --write             Write docs/arch.json in `init` (requires --force to overwrite)\n",
                 "  --force             Allow overwriting existing arch.json in `init --write`\n",
+                "  --gaps              Show only yellow/red gaps in `matrix`\n",
+                "  --base <ref>        Git base ref for `diff` or `ui` ghost overlay\n",
                 "  --project <name>    Override project name in `init`\n",
                 "  --port <port>       Local port for `ui` (default: 0 = auto free port)\n",
                 "  --no-open           Start `ui` server without launching Edge\n",
@@ -113,6 +126,9 @@ fn print_help(lang: OutputLang) {
             "  nordarch focus <kloss|fil>         Detaljkort för kloss/fil (--depth N)\n",
             "  nordarch impact <kloss|fil>        Sprängradie nedströms (--depth N)\n",
             "  nordarch path <A> <B>              Pröva om A får importera B (ALLOW/DENY)\n",
+            "  nordarch flow [id]                 Lista flöden eller visa stegbudget\n",
+            "  nordarch matrix [id|kloss] [--gaps] Visa 2D-kantfallsmatris eller luckor\n",
+            "  nordarch diff [--base R] [--strict] Jämför mot Git-ref (skrivskyddad)\n",
             "  nordarch block add|update ...      Skapa eller uppdatera kloss atomiskt i arch.json\n",
             "  nordarch drift approve|reject ...  Godkänn/avslå driftfil eller förslag\n",
             "  nordarch matrix set ...            Sätt eller lägg till kantfallscell i matris\n",
@@ -127,6 +143,8 @@ fn print_help(lang: OutputLang) {
             "  --lang <sv|en>      Utdata-språk för CLI-radtext (standard: en)\n",
             "  --write             Skriv arch.json vid `init` (kräver --force för att skriva över)\n",
             "  --force             Tillåt överskrivning av befintlig arch.json vid `init --write`\n",
+            "  --gaps              Visa bara gula/röda luckor i `matrix`\n",
+            "  --base <ref>        Git-basref för `diff` eller `ui` spöklager\n",
             "  --project <namn>    Eget projektnamn vid `init`\n",
             "  --port <port>       Lokal port för `ui` (standard: 0 = automatisk ledig port)\n",
             "  --no-open           Starta `ui`-server utan att öppna Edge\n",
@@ -161,7 +179,9 @@ fn main() {
         return;
     }
 
-    if matches!(args[0].as_str(), "block" | "drift" | "matrix" | "proposal") {
+    let is_write_cmd = matches!(args[0].as_str(), "block" | "drift" | "proposal")
+        || (args[0] == "matrix" && args.get(1).map(String::as_str) == Some("set"));
+    if is_write_cmd {
         match main_write::run_write_command(&args) {
             Ok(code) => {
                 if code != 0 {
@@ -203,6 +223,10 @@ fn parse_args(args: &[String]) -> Result<(String, Vec<String>, CliFlags), String
             "--no-open" => flags.no_open = true,
             "--write" => flags.write = true,
             "--force" => flags.force = true,
+            "--gaps" => flags.gaps = true,
+            "--base" => {
+                flags.base = Some(next_value(args, &mut i, "--base")?);
+            }
             "--root" => {
                 flags.root = Some(PathBuf::from(next_value(args, &mut i, "--root")?));
             }
@@ -296,6 +320,9 @@ enum CommandKind {
     Focus(String),
     Impact(String),
     Path(String, String),
+    Flow(Option<String>),
+    Matrix(Option<String>),
+    Diff,
     Ui,
 }
 
@@ -328,6 +355,22 @@ fn parse_command(cmd: &str, rest: &[String]) -> Result<CommandKind, String> {
         "path" => {
             ensure_arg_count(rest, 2, "path <A> <B>")?;
             Ok(CommandKind::Path(rest[0].clone(), rest[1].clone()))
+        }
+        "flow" => {
+            if rest.len() > 1 {
+                return Err("Fel antal argument för `flow [id]`.".to_string());
+            }
+            Ok(CommandKind::Flow(rest.first().cloned()))
+        }
+        "matrix" => {
+            if rest.len() > 1 {
+                return Err("Fel antal argument för `matrix [id|kloss]`.".to_string());
+            }
+            Ok(CommandKind::Matrix(rest.first().cloned()))
+        }
+        "diff" => {
+            ensure_arg_count(rest, 0, "diff")?;
+            Ok(CommandKind::Diff)
         }
         "ui" => {
             ensure_arg_count(rest, 0, "ui")?;
@@ -373,6 +416,7 @@ fn run_cli(args: &[String]) -> Result<i32, String> {
                 layout_write_path,
                 proposals_dir,
                 arch_write_enabled: flags.root.is_none(),
+                default_base_ref: flags.base.clone(),
                 port: flags.port.unwrap_or(0),
             },
             !flags.no_open,
@@ -405,6 +449,41 @@ fn run_cli(args: &[String]) -> Result<i32, String> {
         return Ok(0);
     }
 
+    if matches!(cmd, CommandKind::Diff) {
+        let base_ref = match flags.base.clone() {
+            Some(r) => r,
+            None => resolve_default_base_ref(&project_root).map_err(|e| e.to_string())?,
+        };
+        let (resolved_ref, base_spec, base_snap) =
+            load_git_baseline(&project_root, &arch_path, &base_ref).map_err(|e| e.to_string())?;
+        let base_eval = evaluate_architecture_with_docs(
+            &base_spec,
+            &base_snap.files,
+            &base_snap.docs,
+            flags.strict,
+        )
+        .map_err(|e| e.to_string())?;
+        let cur_spec =
+            load_arch_spec_in_root(&project_root, &arch_path).map_err(|e| e.to_string())?;
+        let cur_snap = load_or_scan_project(&project_root, &cur_spec, cache_path.as_deref())
+            .map_err(|e| e.to_string())?;
+        let cur_eval = evaluate_architecture_with_docs(
+            &cur_spec,
+            &cur_snap.files,
+            &cur_snap.docs,
+            flags.strict,
+        )
+        .map_err(|e| e.to_string())?;
+        let diff = compute_arch_diff(&resolved_ref, &base_eval, &cur_eval);
+        println!("{}", format_diff(&diff, &fmt_opts));
+        let has_new_red = flags.strict
+            && diff
+                .findings_added
+                .iter()
+                .any(|f| f.severity == Severity::Red);
+        return Ok(if has_new_red { 1 } else { 0 });
+    }
+
     let spec = load_arch_spec_in_root(&project_root, &arch_path).map_err(|e| e.to_string())?;
     let snapshot =
         load_or_scan_project(&project_root, &spec, cache_path.as_deref())
@@ -414,7 +493,7 @@ fn run_cli(args: &[String]) -> Result<i32, String> {
             .map_err(|e| e.to_string())?;
 
     match cmd {
-        CommandKind::Init | CommandKind::Ui => unreachable!(),
+        CommandKind::Init | CommandKind::Ui | CommandKind::Diff => unreachable!(),
         CommandKind::Check => {
             println!("{}", format_check(&analysis.report, &fmt_opts));
             Ok(if analysis.report.red_count == 0 { 0 } else { 1 })
@@ -447,6 +526,18 @@ fn run_cli(args: &[String]) -> Result<i32, String> {
             let decision = check_path(&analysis, &from, &to)
                 .map_err(|e| e.to_string())?;
             println!("{}", format_path(&decision, &fmt_opts));
+            Ok(0)
+        }
+        CommandKind::Flow(flow_id) => {
+            let report = compute_flow_report(&analysis, flow_id.as_deref())
+                .map_err(|e| e.to_string())?;
+            println!("{}", format_flow(&report, &fmt_opts));
+            Ok(0)
+        }
+        CommandKind::Matrix(filter) => {
+            let report = compute_matrix_report(&analysis, filter.as_deref(), flags.gaps)
+                .map_err(|e| e.to_string())?;
+            println!("{}", format_matrix(&report, &fmt_opts));
             Ok(0)
         }
     }

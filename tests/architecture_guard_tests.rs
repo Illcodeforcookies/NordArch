@@ -27,6 +27,7 @@ fn pure_modules_have_zero_io_or_storage_dependencies() {
         "scanner_rs_attrs.rs",
         "scanner_ts.rs",
         "analyzer.rs",
+        "analyzer_diff.rs",
         "analyzer_types.rs",
         "analyzer_docs.rs",
         "analyzer_init.rs",
@@ -39,11 +40,13 @@ fn pure_modules_have_zero_io_or_storage_dependencies() {
         "analyzer_graph.rs",
         "analyzer_layout.rs",
         "analyzer_layout_edges.rs",
+        "analyzer_lenses.rs",
         "analyzer_patch.rs",
         "analyzer_query.rs",
         "analyzer_path.rs",
         "agent_format.rs",
         "agent_format_i18n.rs",
+        "agent_format_lenses.rs",
         "agent_format_write.rs",
     ] {
         let path = repo_root().join("src").join(file);

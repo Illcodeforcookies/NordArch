@@ -1,6 +1,7 @@
 import { createActionController } from "./actions.js";
 import { createMapCanvas } from "./canvas.js";
 import { applyStaticTranslations, applyTheme, normalizeLang, normalizeTheme, statusGlyph, t } from "./i18n.js";
+import { createLensHandlers, ghostBannerText, loadGhostDiffIntoState, renderLensStage } from "./lenses.js";
 import { renderSidePanel } from "./panel.js";
 import { copyTextToClipboard } from "./prompt.js";
 import { createSpotlight } from "./spotlight.js";
@@ -25,6 +26,16 @@ const els = {
   btnFit: document.getElementById("btn-fit"),
   btnResetLayout: document.getElementById("btn-reset-layout"),
   btnTheme: document.getElementById("btn-theme"),
+  selectTheme: document.getElementById("select-theme"),
+  btnGhost: document.getElementById("btn-ghost"),
+  ghostRefGroup: document.getElementById("ghost-ref-group"),
+  ghostBaseInput: document.getElementById("ghost-base-input"),
+  btnGhostRefresh: document.getElementById("btn-ghost-refresh"),
+  ghostBanner: document.getElementById("ghost-banner"),
+  ghostBannerText: document.getElementById("ghost-banner-text"),
+  canvasStage: document.getElementById("canvas-stage"),
+  lensStage: document.getElementById("lens-stage"),
+  lensBtns: [...document.querySelectorAll("[data-lens]")],
   btnLangSv: document.getElementById("btn-lang-sv"),
   btnLangEn: document.getElementById("btn-lang-en"),
   btnZoomIn: document.getElementById("btn-zoom-in"),
@@ -48,10 +59,19 @@ const appState = {
   lang: normalizeLang(safeLocalGet("nordarch.lang", "sv")),
   theme: normalizeTheme(safeLocalGet("nordarch.theme", "default")),
   zoomLevel: "city",
+  activeLens: "map",
   onlyProblems: false,
   hideDetours: true,
   showDrift: false,
   showDocs: false,
+  showGhost: false,
+  ghostBaseRef: "main",
+  ghostDiff: null,
+  ghostError: null,
+  matrixGapsOnly: false,
+  catalogQuery: "",
+  catalogZone: "",
+  catalogHealth: "",
   selectedDocId: null,
   selectedBlockIds: [],
   selectedZoneId: null,
@@ -104,6 +124,7 @@ const mapCanvas = createMapCanvas(document.getElementById("map-canvas"), {
     syncView();
   },
   onDrillZone(zoneId) {
+    appState.activeLens = "map";
     appState.zoomLevel = "city";
     appState.selectedZoneId = zoneId;
     appState.selectedBlockIds = [];
@@ -162,6 +183,25 @@ function updateTopbar() {
   els.btnDocs.setAttribute("aria-pressed", String(appState.showDocs));
   els.btnTheme.classList.toggle("active", appState.theme === "colorblind");
   els.btnTheme.setAttribute("aria-pressed", String(appState.theme === "colorblind"));
+  if (els.selectTheme) els.selectTheme.value = appState.theme;
+  els.btnGhost?.classList.toggle("active", appState.showGhost);
+  els.btnGhost?.setAttribute("aria-pressed", String(appState.showGhost));
+  els.ghostRefGroup?.classList.toggle("hidden", !appState.showGhost);
+  for (const btn of els.lensBtns) {
+    const active = btn.getAttribute("data-lens") === appState.activeLens;
+    btn.classList.toggle("active", active);
+  }
+  const onMap = appState.activeLens === "map";
+  els.canvasStage?.classList.toggle("hidden", !onMap);
+  els.lensStage?.classList.toggle("hidden", onMap);
+
+  if (appState.showGhost && els.ghostBanner && els.ghostBannerText) {
+    els.ghostBanner.classList.remove("hidden");
+    els.ghostBannerText.textContent = ghostBannerText(appState);
+  } else {
+    els.ghostBanner?.classList.add("hidden");
+  }
+
   els.btnLangSv.classList.toggle("active", lang === "sv");
   els.btnLangEn.classList.toggle("active", lang === "en");
 
@@ -180,6 +220,7 @@ function updateTopbar() {
 const panelHandlers = {
   onSelectBlock(blockId) {
     if (!blockId) return;
+    appState.activeLens = "map";
     appState.zoomLevel = "city";
     appState.showDrift = false;
     appState.showDocs = false;
@@ -250,7 +291,15 @@ function syncView() {
     selectedBlockIds: appState.selectedBlockIds,
     selectedZoneId: appState.selectedZoneId,
     spotlightPrimary: appState.spotlightPrimary,
+    ghostDiff: appState.showGhost ? appState.ghostDiff : null,
   });
+  if (appState.activeLens !== "map") {
+    renderLensStage(
+      els.lensStage,
+      appState,
+      createLensHandlers({ appState, panelHandlers, mapCanvas, actions, syncView, showToast }),
+    );
+  }
   renderSidePanel(els.sidePanel, appState, panelHandlers);
 }
 
@@ -282,12 +331,30 @@ async function persistLayout(silentReadOnly = false) {
   }
 }
 
-function toggleTheme() {
-  appState.theme = appState.theme === "colorblind" ? "default" : "colorblind";
-  safeLocalSet("nordarch.theme", appState.theme);
+function setTheme(nextTheme) {
+  const norm = normalizeTheme(nextTheme);
+  appState.theme = norm;
+  safeLocalSet("nordarch.theme", norm);
   syncView();
-  showToast(t(appState.lang, appState.theme === "colorblind" ? "theme.on" : "theme.off"));
+  const msgKey =
+    norm === "colorblind"
+      ? "theme.on"
+      : norm === "dark"
+      ? "theme.dark_toast"
+      : norm === "high_contrast"
+      ? "theme.high_contrast_toast"
+      : "theme.default_toast";
+  showToast(t(appState.lang, msgKey));
   persistLayout(true).catch((err) => console.warn("persist theme failed:", err));
+}
+
+function toggleTheme() {
+  setTheme(appState.theme === "colorblind" ? "default" : "colorblind");
+}
+
+async function fetchGhostDiff() {
+  await loadGhostDiffIntoState(appState, els.ghostBaseInput);
+  syncView();
 }
 
 function setLanguage(nextLang) {
@@ -352,6 +419,7 @@ const spotlight = createSpotlight({
       syncView();
       return;
     }
+    appState.activeLens = "map";
     appState.zoomLevel = "city";
     appState.showDrift = false;
     appState.showDocs = false;
@@ -388,8 +456,17 @@ async function loadModel(preserveCamera = false) {
   }
   if (!preserveCamera) {
     appState.zoomLevel = model.default_zoom === "system" ? "system" : "city";
+    if (model.git_base_ref) {
+      appState.showGhost = true;
+      appState.ghostBaseRef = model.git_base_ref;
+      if (els.ghostBaseInput) els.ghostBaseInput.value = model.git_base_ref;
+      fetchGhostDiff();
+    }
   }
   mapCanvas.setModel(model, preserveCamera);
+  if (appState.showGhost && preserveCamera) {
+    fetchGhostDiff();
+  }
   syncView();
 }
 
@@ -423,6 +500,27 @@ els.btnDocs.addEventListener("click", () => {
   syncView();
 });
 els.btnTheme.addEventListener("click", toggleTheme);
+els.selectTheme?.addEventListener("change", (ev) => setTheme(ev.target.value));
+for (const btn of els.lensBtns) {
+  btn.addEventListener("click", () => {
+    appState.activeLens = btn.getAttribute("data-lens") || "map";
+    syncView();
+    if (appState.activeLens === "map") mapCanvas.fitAll();
+  });
+}
+els.btnGhost?.addEventListener("click", () => {
+  appState.showGhost = !appState.showGhost;
+  if (appState.showGhost) {
+    appState.activeLens = "map";
+    fetchGhostDiff();
+  } else {
+    syncView();
+  }
+});
+els.btnGhostRefresh?.addEventListener("click", () => {
+  appState.showGhost = true;
+  fetchGhostDiff();
+});
 els.btnLangSv.addEventListener("click", () => setLanguage("sv"));
 els.btnLangEn.addEventListener("click", () => setLanguage("en"));
 els.btnSearch.addEventListener("click", spotlight.open);

@@ -400,7 +400,7 @@ fn resolve_include_path(
     Err(StorageError::new(format!("Include-fil saknas: '{norm}'.")))
 }
 
-fn canonicalize_or_abs(path: &Path) -> Result<PathBuf, std::io::Error> {
+pub(super) fn canonicalize_or_abs(path: &Path) -> Result<PathBuf, std::io::Error> {
     match std::fs::canonicalize(path) {
         Ok(p) => Ok(p),
         Err(err) if err.kind() == std::io::ErrorKind::PermissionDenied => {

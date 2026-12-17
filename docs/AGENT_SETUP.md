@@ -31,7 +31,9 @@ nordarch check --strict
   - Granska ansvar, filer, dokument & regler för en kloss: `nordarch focus <kloss>`
   - Räkna sprängradie före gränssnittsändring: `nordarch impact <kloss>`
   - Pröva om import är tillåten före ny koppling: `nordarch path <A> <B>`
-- Före leverans/commit: `nordarch check --strict` måste ge exit 0 (`0 red · 0 yellow`).
+  - Visa flödesbudget eller kantfallsluckor: `nordarch flow [id]` / `nordarch matrix --gaps`
+  - Jämför mot Git-baslinje inför merge: `nordarch diff --base main --strict`
+- Före leverans/commit: `nordarch check --strict` måste ge exit 0 (`0 red`). Se [NORTHIMPROVE_SUITE.md](NORTHIMPROVE_SUITE.md) för svitflöde i sandlåda/worktree.
 ```
 
 ---
@@ -46,7 +48,9 @@ nordarch check --strict
   - Inspect files, docs and rules for a block: `nordarch focus <block>`
   - Check blast radius before API changes: `nordarch impact <block>`
   - Verify whether A may import B: `nordarch path <A> <B>`
-- Before finishing any change, run `nordarch check --strict` (must exit 0).
+  - Inspect flow budgets or matrix gaps: `nordarch flow [id]` / `nordarch matrix --gaps`
+  - Compare changes against Git base before merge: `nordarch diff --base main --strict`
+- Before finishing any change, run `nordarch check --strict` (must exit 0). See [NORTHIMPROVE_SUITE.md](NORTHIMPROVE_SUITE.md) for decoupled suite workflows.
 ```
 
 ---

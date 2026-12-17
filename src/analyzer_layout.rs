@@ -9,7 +9,9 @@ use super::analyzer_types::{
     ArchitectureAnalysis, UiBlock, UiBlockEdge, UiBlockFile, UiMatrixCheck, UiModel, UiRect,
     UiUnmappedFile, UiZone,
 };
-use crate::schema::{BlockSpec, CheckFinding, LayoutSpec, MatrixSpec, ObservedFile, Severity, ZoneSpec};
+use crate::schema::{
+    BlockSpec, CheckFinding, LayoutSpec, MatrixSpec, ObservedFile, Severity, ZoneSpec,
+};
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -238,11 +240,13 @@ pub fn compute_ui_model(
         matrices: spec.matrices.clone(),
         proposals: Vec::new(),
         docs,
+        flows: spec.flows.clone(),
+        git_base_ref: None,
         findings: analysis.report.findings.clone(),
     }
 }
 
-fn group_files_by_block<'a>(files: &'a [ObservedFile]) -> BTreeMap<&'a str, Vec<&'a ObservedFile>> {
+pub(super) fn group_files_by_block<'a>(files: &'a [ObservedFile]) -> BTreeMap<&'a str, Vec<&'a ObservedFile>> {
     let mut map: BTreeMap<&'a str, Vec<&'a ObservedFile>> = BTreeMap::new();
     for f in files {
         if let Some(bid) = f.block_id.as_deref() {
@@ -252,7 +256,7 @@ fn group_files_by_block<'a>(files: &'a [ObservedFile]) -> BTreeMap<&'a str, Vec<
     map
 }
 
-fn collect_block_findings(
+pub(super) fn collect_block_findings(
     all_findings: &[CheckFinding],
     block_id: &str,
     file_paths: &BTreeSet<&str>,
@@ -272,7 +276,7 @@ fn collect_block_findings(
         .collect()
 }
 
-fn health_from_findings(findings: &[CheckFinding]) -> String {
+pub(super) fn health_from_findings(findings: &[CheckFinding]) -> String {
     if findings.iter().any(|f| f.severity == Severity::Red) {
         "red".to_string()
     } else if findings.iter().any(|f| f.severity == Severity::Yellow) {

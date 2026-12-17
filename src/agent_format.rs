@@ -1,9 +1,12 @@
 #[path = "agent_format_i18n.rs"]
 mod agent_format_i18n;
+#[path = "agent_format_lenses.rs"]
+mod agent_format_lenses;
 #[path = "agent_format_write.rs"]
 mod agent_format_write;
 
 pub use agent_format_i18n::OutputLang;
+pub use agent_format_lenses::{format_diff, format_flow, format_matrix};
 pub use agent_format_write::{format_patch_result, format_proposal_written};
 
 use crate::analyzer::{
@@ -311,14 +314,14 @@ pub fn format_path(decision: &PathDecision, opts: &FormatOptions) -> String {
     apply_token_budget(&[line], opts.max_tokens, l.use_json_hint, l.more_word)
 }
 
-fn severity_label(sev: Severity) -> &'static str {
+pub(super) fn severity_label(sev: Severity) -> &'static str {
     match sev { Severity::Red => "RED", Severity::Yellow => "YELLOW", Severity::Info => "INFO" }
 }
-fn to_pretty_json<T: Serialize>(value: &T) -> String {
+pub(super) fn to_pretty_json<T: Serialize>(value: &T) -> String {
     serde_json::to_string_pretty(value).unwrap_or_else(|e| format!("{{\"error\":\"{e}\"}}"))
 }
-fn short_file_name(path: &str) -> &str { path.rsplit('/').next().unwrap_or(path) }
-fn join_capped(items: &[String], limit: usize, sep: &str) -> String {
+pub(super) fn short_file_name(path: &str) -> &str { path.rsplit('/').next().unwrap_or(path) }
+pub(super) fn join_capped(items: &[String], limit: usize, sep: &str) -> String {
     if items.len() <= limit { return items.join(sep); }
     let shown: Vec<&str> = items.iter().take(limit).map(String::as_str).collect();
     format!("{}{sep}(+{})", shown.join(sep), items.len() - limit)
@@ -337,7 +340,7 @@ fn append_fitting_trailer(prefix: &str, remaining: usize, hint: &str, more: &str
     None
 }
 
-fn apply_token_budget(lines: &[String], max_tokens: usize, hint: &str, more: &str) -> String {
+pub(super) fn apply_token_budget(lines: &[String], max_tokens: usize, hint: &str, more: &str) -> String {
     let budget = max_tokens.max(1);
     let full = lines.join("\n");
     if estimate_tokens(&full) <= budget { return full; }

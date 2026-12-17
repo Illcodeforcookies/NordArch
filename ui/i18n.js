@@ -1,3 +1,5 @@
+import { LENS_DICT } from "./i18n_lenses.js";
+
 const DICT = {
   sv: {
     "doc.title": "NordArch — Fast Stadsplan",
@@ -323,12 +325,17 @@ const DICT = {
   },
 };
 
+DICT.sv = { ...DICT.sv, ...LENS_DICT.sv };
+DICT.en = { ...DICT.en, ...LENS_DICT.en };
+
 export function normalizeLang(raw) {
   return raw === "en" ? "en" : "sv";
 }
 
+const VALID_THEMES = new Set(["default", "dark", "high_contrast", "colorblind"]);
+
 export function normalizeTheme(raw) {
-  return raw === "colorblind" ? "colorblind" : "default";
+  return VALID_THEMES.has(raw) ? raw : "default";
 }
 
 export function applyTheme(theme) {

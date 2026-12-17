@@ -1,20 +1,18 @@
+import {
+  CANVAS_THEMES,
+  computeGhostBlockLayout,
+  drawGhostBlocks,
+  drawGhostEdges,
+  edgeChangeKind,
+  ghostBadgeForBlock,
+  themeFor,
+} from "./canvas_theme.js";
 import { findingIcon, statusGlyph } from "./i18n.js";
 
-export const PALETTES = {
-  default: {
-    green: { border: "#16a34a", fill: "#ffffff", accent: "#15803d", badgeBg: "#dcfce7" },
-    yellow: { border: "#d97706", fill: "#fffdf5", accent: "#b45309", badgeBg: "#fef3c7" },
-    red: { border: "#dc2626", fill: "#fff6f6", accent: "#b91c1c", badgeBg: "#fee2e2" },
-  },
-  colorblind: {
-    green: { border: "#0072b2", fill: "#ffffff", accent: "#005a8d", badgeBg: "#dbeafe" },
-    yellow: { border: "#d97706", fill: "#fffdf5", accent: "#92400e", badgeBg: "#fef3c7" },
-    red: { border: "#be185d", fill: "#fff5fa", accent: "#9d174d", badgeBg: "#fce7f3" },
-  },
-};
+export const PALETTES = CANVAS_THEMES;
 
 function palFor(state, health) {
-  const palSet = PALETTES[state.theme] || PALETTES.default;
+  const palSet = themeFor(state.theme);
   return palSet[health] || palSet.green;
 }
 
@@ -103,6 +101,7 @@ function activeFocusIds(state) {
 export function drawSystemView(ctx, state, inView) {
   state.visibleBlockEdgeCount = 0;
   const isEn = state.lang === "en";
+  const tTheme = themeFor(state.theme);
   const redPal = palFor(state, "red");
 
   for (const ze of state.model.zone_edges) {
@@ -117,7 +116,7 @@ export function drawSystemView(ctx, state, inView) {
     const ctrlY = (y1 + y2) * 0.5;
 
     ctx.save();
-    ctx.strokeStyle = ze.has_violation ? redPal.border : "#64748b";
+    ctx.strokeStyle = ze.has_violation ? redPal.border : tTheme.edge;
     ctx.fillStyle = ctx.strokeStyle;
     ctx.lineWidth = ze.has_violation ? 2.6 : 1.8;
     if (ze.has_violation) ctx.setLineDash([8, 3]);
@@ -130,13 +129,13 @@ export function drawSystemView(ctx, state, inView) {
 
     const lx = (x1 + x2) * 0.5;
     const pillW = ze.has_violation ? 42 : 32;
-    ctx.fillStyle = ze.has_violation ? redPal.badgeBg : "#ffffff";
-    ctx.strokeStyle = ze.has_violation ? redPal.border : "#94a3b8";
+    ctx.fillStyle = ze.has_violation ? redPal.badgeBg : tTheme.pillBg;
+    ctx.strokeStyle = ze.has_violation ? redPal.border : tTheme.edgeMuted;
     ctx.lineWidth = 1;
     drawRoundedRect(ctx, lx - pillW / 2, ctrlY - 10, pillW, 20, 10);
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = ze.has_violation ? redPal.accent : "#1e293b";
+    ctx.fillStyle = ze.has_violation ? redPal.accent : tTheme.pillText;
     ctx.font = "700 11px Segoe UI, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
@@ -150,7 +149,7 @@ export function drawSystemView(ctx, state, inView) {
     const dim = state.onlyProblems && z.health === "green";
     ctx.save();
     ctx.globalAlpha = dim ? 0.16 : 1;
-    ctx.fillStyle = z.is_bus ? "#eef4ff" : pal.fill;
+    ctx.fillStyle = z.is_bus ? tTheme.sysBusFill : pal.fill;
     ctx.strokeStyle = pal.border;
     ctx.lineWidth = 2;
     drawRoundedRect(ctx, z.rect.x, z.rect.y, z.rect.w, z.rect.h, 12);
@@ -158,13 +157,13 @@ export function drawSystemView(ctx, state, inView) {
     ctx.stroke();
     drawStatusMarker(ctx, z.rect.x + z.rect.w - 18, z.rect.y + 22, z.health, pal);
 
-    ctx.fillStyle = "#152232";
+    ctx.fillStyle = tTheme.text;
     ctx.font = "700 17px Segoe UI, sans-serif";
     ctx.textAlign = "left";
     ctx.textBaseline = "top";
     ctx.fillText(fitText(ctx, z.name, z.rect.w - 50), z.rect.x + 18, z.rect.y + 18);
 
-    ctx.fillStyle = "#52647a";
+    ctx.fillStyle = tTheme.textMuted;
     ctx.font = "600 13px Segoe UI, sans-serif";
     const busWord = isEn ? "Foundation" : "Grundplatta";
     const hasBus = z.name.toLowerCase().includes("grundplatta") || z.name.toLowerCase().includes("foundation");
@@ -217,6 +216,7 @@ export function drawCityView(ctx, state, inView) {
   const focusIds = activeFocusIds(state);
   const spotlightSet = state.spotlightSet;
   const isEn = state.lang === "en";
+  const tTheme = themeFor(state.theme);
   const redPal = palFor(state, "red");
   const yellowPal = palFor(state, "yellow");
 
@@ -227,15 +227,15 @@ export function drawCityView(ctx, state, inView) {
       (state.selectedZoneId && state.selectedZoneId !== z.id);
     ctx.save();
     ctx.globalAlpha = zoneDim ? 0.25 : 1;
-    ctx.fillStyle = z.is_bus ? "#edf3fd" : "#f8fafc";
-    ctx.strokeStyle = z.is_bus ? "#6b93e0" : "#cbd5e1";
+    ctx.fillStyle = z.is_bus ? tTheme.busFill : tTheme.zoneFill;
+    ctx.strokeStyle = z.is_bus ? tTheme.busStroke : tTheme.zoneStroke;
     ctx.lineWidth = z.is_bus ? 1.8 : 1.3;
     drawRoundedRect(ctx, z.rect.x, z.rect.y, z.rect.w, z.rect.h, 11);
     ctx.fill();
     ctx.stroke();
 
     if (z.is_bus) {
-      ctx.strokeStyle = "#93b4f4";
+      ctx.strokeStyle = tTheme.busTopLine;
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(z.rect.x + 10, z.rect.y + 4);
@@ -243,20 +243,20 @@ export function drawCityView(ctx, state, inView) {
       ctx.stroke();
     }
 
-    ctx.fillStyle = "#64748b";
+    ctx.fillStyle = tTheme.textSubtle;
     ctx.font = "700 12px Segoe UI, sans-serif";
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     ctx.fillText("⋮⋮", z.rect.x + 12, z.rect.y + 22);
 
-    ctx.fillStyle = "#152232";
+    ctx.fillStyle = tTheme.text;
     ctx.font = "700 13px Segoe UI, sans-serif";
     const busWord = isEn ? "Foundation" : "Grundplatta";
     const hasBus = z.name.toLowerCase().includes("grundplatta") || z.name.toLowerCase().includes("foundation");
     const label = z.is_bus && !hasBus ? `${z.name} · ${busWord}` : z.name;
     ctx.fillText(fitText(ctx, label, z.rect.w - 115), z.rect.x + 30, z.rect.y + 22);
 
-    ctx.fillStyle = "#64748b";
+    ctx.fillStyle = tTheme.textSubtle;
     ctx.font = "600 11px Segoe UI, sans-serif";
     ctx.textAlign = "right";
     ctx.fillText(`L${z.layer} · ${z.block_count} ${isEn ? "b" : "k"}`, z.rect.x + z.rect.w - 12, z.rect.y + 22);
@@ -273,16 +273,17 @@ export function drawCityView(ctx, state, inView) {
     drawnEdges += 1;
 
     const highlighted = focusIds.has(edge.from) || focusIds.has(edge.to);
+    const edgeDiff = edgeChangeKind(edge, state.ghostDiff);
     const dimmed = (spotlightSet && !highlighted && !edge.has_violation) || (state.onlyProblems && !edge.has_violation);
     const { x1, y1, x2, y2, horizontal } = edgeAnchorPoints(fb.rect, tb.rect);
 
     ctx.save();
-    ctx.globalAlpha = dimmed ? 0.1 : highlighted ? 0.95 : 0.65;
+    ctx.globalAlpha = dimmed ? 0.1 : highlighted || edgeDiff ? 0.95 : 0.65;
     ctx.strokeStyle = edge.has_violation
       ? redPal.border
-      : highlighted ? "#1d5fd6" : edge.redundant ? "#94a3b8" : "#64748b";
+      : edgeDiff ? tTheme.edgeFocus : highlighted ? tTheme.edgeFocus : edge.redundant ? tTheme.edgeMuted : tTheme.edge;
     ctx.fillStyle = ctx.strokeStyle;
-    ctx.lineWidth = edge.has_violation ? 2.4 : highlighted ? 2.0 : 1.3;
+    ctx.lineWidth = edge.has_violation ? 2.4 : highlighted || edgeDiff ? 2.0 : 1.3;
     if (edge.has_violation) ctx.setLineDash([8, 3]);
     else if (edge.redundant) ctx.setLineDash([4, 4]);
 
@@ -302,25 +303,30 @@ export function drawCityView(ctx, state, inView) {
       drawArrowHead(ctx, x2, midY, x2, y2, 7);
     }
 
-    if (edge.has_violation && !dimmed) {
+    if ((edge.has_violation || edgeDiff) && !dimmed) {
       const mx = (x1 + x2) * 0.5;
       const my = (y1 + y2) * 0.5;
-      ctx.fillStyle = redPal.badgeBg;
-      ctx.strokeStyle = redPal.border;
+      const dualBadge = edge.has_violation && edgeDiff;
+      ctx.fillStyle = edge.has_violation ? redPal.badgeBg : tTheme.addedBg;
+      ctx.strokeStyle = edge.has_violation ? redPal.border : tTheme.edgeFocus;
       ctx.lineWidth = 1.2;
       ctx.beginPath();
-      ctx.arc(mx, my, 7, 0, Math.PI * 2);
+      ctx.arc(mx, my, dualBadge ? 9 : 7, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = redPal.accent;
+      ctx.fillStyle = edge.has_violation ? redPal.accent : tTheme.addedText;
       ctx.font = "800 8px Segoe UI, sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText("✕", mx, my + 0.3);
+      ctx.fillText(dualBadge ? "+✕" : edge.has_violation ? "✕" : "+", mx, my + 0.3);
     }
     ctx.restore();
   }
   state.visibleBlockEdgeCount = drawnEdges;
+  const ghostLayout = state.ghostDiff ? computeGhostBlockLayout(state) : null;
+  if (ghostLayout) {
+    drawGhostEdges(ctx, state, inView, tTheme, edgeAnchorPoints, drawArrowHead, ghostLayout.rectsById);
+  }
 
   for (const b of state.model.blocks) {
     if (!inView(b.rect)) continue;
@@ -330,11 +336,12 @@ export function drawCityView(ctx, state, inView) {
     const dimByProblems = state.onlyProblems && b.health === "green";
     const dimBySpotlight = spotlightSet && !spotlightSet.has(b.id);
     const dimByZone = state.selectedZoneId && b.zone !== state.selectedZoneId;
+    const ghostTag = ghostBadgeForBlock(b.id, state.ghostDiff);
 
     ctx.save();
     ctx.globalAlpha = dimByProblems || dimBySpotlight || dimByZone ? 0.26 : 1;
     ctx.fillStyle = pal.fill;
-    ctx.strokeStyle = isSelected ? "#1d5fd6" : isHovered ? "#475569" : "#cbd5e1";
+    ctx.strokeStyle = isSelected ? tTheme.selectedStroke : isHovered ? tTheme.hoverStroke : tTheme.cardBorder;
     ctx.lineWidth = isSelected ? 2.4 : 1.2;
     if (b.status === "planned") ctx.setLineDash([5, 3]);
     drawRoundedRect(ctx, b.rect.x, b.rect.y, b.rect.w, b.rect.h, 8);
@@ -346,20 +353,30 @@ export function drawCityView(ctx, state, inView) {
     drawRoundedRect(ctx, b.rect.x, b.rect.y, 5, b.rect.h, [8, 0, 0, 8]);
     ctx.fill();
 
-    ctx.fillStyle = "#152232";
+    ctx.fillStyle = tTheme.text;
     ctx.font = "700 13px Segoe UI, sans-serif";
     ctx.textAlign = "left";
     ctx.textBaseline = "top";
-    ctx.fillText(fitText(ctx, b.id, b.rect.w - 64), b.rect.x + 12, b.rect.y + 10);
+    ctx.fillText(fitText(ctx, b.id, b.rect.w - (ghostTag ? 82 : 64)), b.rect.x + 12, b.rect.y + 10);
+
+    if (ghostTag) {
+      ctx.fillStyle = tTheme.addedBg;
+      drawRoundedRect(ctx, b.rect.x + b.rect.w - 64, b.rect.y + 9, 18, 16, 4);
+      ctx.fill();
+      ctx.fillStyle = tTheme.addedText;
+      ctx.font = "800 10px Cascadia Code, Consolas, monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(ghostTag, b.rect.x + b.rect.w - 55, b.rect.y + 11);
+    }
 
     if (b.port_code) {
-      ctx.fillStyle = b.health === "green" ? "#e8f0fe" : pal.badgeBg;
-      ctx.strokeStyle = b.health === "green" ? "#9bbaf6" : pal.border;
+      ctx.fillStyle = b.health === "green" ? tTheme.portBg : pal.badgeBg;
+      ctx.strokeStyle = b.health === "green" ? tTheme.portBorder : pal.border;
       ctx.lineWidth = 1;
       drawRoundedRect(ctx, b.rect.x + b.rect.w - 42, b.rect.y + 8, 34, 18, 5);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = b.health === "green" ? "#1346a8" : pal.accent;
+      ctx.fillStyle = b.health === "green" ? tTheme.portText : pal.accent;
       ctx.font = "700 9.5px Cascadia Code, Consolas, monospace";
       ctx.textAlign = "center";
       const label = b.health === "green" ? b.port_code : `${statusGlyph(b.health, b.status)}${b.port_code}`;
@@ -371,7 +388,7 @@ export function drawCityView(ctx, state, inView) {
     const overLines = b.max_file_lines > state.model.max_file_lines;
     const warnLines = !overLines && b.max_file_lines * 10 >= state.model.max_file_lines * 9;
     ctx.textAlign = "left";
-    ctx.fillStyle = overLines ? redPal.accent : warnLines ? yellowPal.accent : "#52647a";
+    ctx.fillStyle = overLines ? redPal.accent : warnLines ? yellowPal.accent : tTheme.textMuted;
     ctx.font = "600 11px Segoe UI, sans-serif";
     const lineIcon = overLines || warnLines ? " ↕" : "";
     const facadeIcon = b.facade ? " · 🔒" : "";
@@ -382,20 +399,20 @@ export function drawCityView(ctx, state, inView) {
     const py = b.rect.y + 56;
     const shownPorts = (b.bus_ports || []).slice(0, 3);
     for (const code of shownPorts) {
-      ctx.fillStyle = "#eef2f7";
-      ctx.strokeStyle = "#cbd5e1";
+      ctx.fillStyle = tTheme.chipBg;
+      ctx.strokeStyle = tTheme.chipBorder;
       ctx.lineWidth = 1;
       drawRoundedRect(ctx, px, py, 26, 17, 4);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = "#334155";
+      ctx.fillStyle = tTheme.chipText;
       ctx.font = "700 10px Cascadia Code, Consolas, monospace";
       ctx.textAlign = "center";
       ctx.fillText(code, px + 13, py + 3);
       px += 30;
     }
     if ((b.bus_ports || []).length > 3) {
-      ctx.fillStyle = "#64748b";
+      ctx.fillStyle = tTheme.textSubtle;
       ctx.font = "600 10px Segoe UI, sans-serif";
       ctx.textAlign = "left";
       ctx.fillText(`+${b.bus_ports.length - 3}`, px + 2, py + 3);
@@ -408,5 +425,8 @@ export function drawCityView(ctx, state, inView) {
       ctx.fillText(`${icons} ${b.findings.length}`, b.rect.x + b.rect.w - 10, py + 2);
     }
     ctx.restore();
+  }
+  if (ghostLayout) {
+    drawGhostBlocks(ctx, state, inView, tTheme, drawRoundedRect, fitText, ghostLayout.entries);
   }
 }

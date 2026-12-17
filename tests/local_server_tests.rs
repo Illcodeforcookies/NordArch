@@ -115,6 +115,7 @@ fn local_server_serves_assets_model_and_saves_layout_atomically() {
         layout_write_path: Some(layout_path.clone()),
         proposals_dir: Some(root.join(".nordarch").join("proposals")),
         arch_write_enabled: true,
+        default_base_ref: None,
         port: 0,
     })
     .expect("start_ui_server");
@@ -239,6 +240,7 @@ fn local_server_read_only_never_writes_target_directory() {
         layout_write_path: None,
         proposals_dir: Some(root.join(".nordarch").join("proposals")),
         arch_write_enabled: false,
+        default_base_ref: None,
         port: 0,
     })
     .expect("start_ui_server read_only");
@@ -313,6 +315,7 @@ fn local_server_write_endpoints_mutate_arch_and_proposals_atomically() {
         layout_write_path: Some(root.join("docs").join("arch.layout.json")),
         proposals_dir: Some(props_dir.clone()),
         arch_write_enabled: true,
+        default_base_ref: None,
         port: 0,
     })
     .unwrap();

@@ -1,6 +1,6 @@
 use crate::schema::{
-    ArchSpec, BlockStatus, CheckFinding, CheckReport, MatrixSpec, ObservedDoc, ObservedFile,
-    ProposalSpec,
+    ArchSpec, BlockStatus, CheckFinding, CheckReport, FlowSpec, MatrixSpec, ObservedDoc,
+    ObservedFile, ProposalSpec,
 };
 use serde::{Deserialize, Serialize};
 use std::fmt;
@@ -401,9 +401,13 @@ pub struct UiModel {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub matrices: Vec<MatrixSpec>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub flows: Vec<FlowSpec>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub proposals: Vec<ProposalSpec>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub docs: Vec<UiDoc>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub git_base_ref: Option<String>,
     pub findings: Vec<CheckFinding>,
 }
 

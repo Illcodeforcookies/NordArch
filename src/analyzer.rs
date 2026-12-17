@@ -5,6 +5,8 @@ use crate::schema::{
 use globset::{GlobBuilder, GlobSet, GlobSetBuilder};
 use std::collections::{BTreeMap, BTreeSet};
 
+#[path = "analyzer_diff.rs"]
+mod analyzer_diff;
 #[path = "analyzer_docs.rs"]
 mod analyzer_docs;
 #[path = "analyzer_graph.rs"]
@@ -15,6 +17,8 @@ mod analyzer_init;
 mod analyzer_layout;
 #[path = "analyzer_layout_edges.rs"]
 mod analyzer_layout_edges;
+#[path = "analyzer_lenses.rs"]
+mod analyzer_lenses;
 #[path = "analyzer_patch.rs"]
 mod analyzer_patch;
 #[path = "analyzer_path.rs"]
@@ -36,8 +40,15 @@ mod analyzer_rules;
 #[path = "analyzer_types.rs"]
 mod analyzer_types;
 
+pub use analyzer_diff::{
+    compute_arch_diff, ArchDiffReport, BlockDiffEntry, EdgeDiffEntry, GhostBlock,
+};
 pub use analyzer_init::generate_initial_arch;
 pub use analyzer_layout::compute_ui_model;
+pub use analyzer_lenses::{
+    compute_flow_report, compute_matrix_report, FlowItem, FlowReport, FlowStepReport,
+    MatrixCellReport, MatrixCellStatus, MatrixEntry, MatrixReport,
+};
 pub use analyzer_patch::{
     apply_block_add, apply_block_update, apply_drift_approve_file, apply_drift_reject_file,
     apply_matrix_set, apply_proposal, BlockAddInput, BlockUpdateInput, MatrixSetInput, PatchResult,

@@ -17,6 +17,7 @@ export function createMapCanvas(canvas, handlers) {
     spotlightPrimary: null,
     spotlightSet: null,
     hoveredBlockId: null,
+    ghostDiff: null,
     camera: { x: 0, y: 0, scale: 1 },
     drag: null,
     rafPending: false,
@@ -312,6 +313,7 @@ export function createMapCanvas(canvas, handlers) {
         selectedBlockIds: [...state.selectedBlockIds],
         selectedZoneId: state.selectedZoneId,
         spotlightPrimary: state.spotlightPrimary,
+        ghostActive: Boolean(state.ghostDiff),
         scale: state.camera.scale,
         lastFrameMs: state.lastFrameMs,
         firstPaintMs: state.firstPaintMs,
@@ -361,7 +363,7 @@ export function createMapCanvas(canvas, handlers) {
         }
       }
     },
-    setViewOptions({ zoomLevel, onlyProblems, hideDetours, theme, lang, selectedBlockIds, selectedZoneId, spotlightPrimary }) {
+    setViewOptions({ zoomLevel, onlyProblems, hideDetours, theme, lang, selectedBlockIds, selectedZoneId, spotlightPrimary, ghostDiff }) {
       if (zoomLevel !== undefined) state.zoomLevel = zoomLevel;
       if (onlyProblems !== undefined) state.onlyProblems = onlyProblems;
       if (hideDetours !== undefined) state.hideDetours = hideDetours;
@@ -369,6 +371,7 @@ export function createMapCanvas(canvas, handlers) {
       if (lang !== undefined) state.lang = lang;
       if (selectedBlockIds !== undefined) state.selectedBlockIds = selectedBlockIds;
       if (selectedZoneId !== undefined) state.selectedZoneId = selectedZoneId;
+      if (ghostDiff !== undefined) state.ghostDiff = ghostDiff;
       if (spotlightPrimary !== undefined) {
         state.spotlightPrimary = spotlightPrimary;
         state.spotlightSet = computeSpotlightSet(spotlightPrimary);

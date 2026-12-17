@@ -3,15 +3,14 @@
 *Håll den här filen kort (10-sekundersblick) så varje ny session kommer rätt direkt.*
 
 ## Senaste status (2026-12-17)
-- **Nuläge (`2 / 3` — Fas 2 · Etapp 8 klar · Klar för Etapp 9):**
-  - Implementerade ren Rust C# AST-skanner & resolver (`src/scanner_cs_lexer.rs`, `src/scanner_cs_refs.rs`, `src/scanner_cs.rs`, `src/analyzer_resolve_cs.rs`) med stöd för strängvarianter, `#if`/`#else`, `using var`, `global using`, `partial class`, extension methods, testattribut och anti-falsk-grön spärr.
-  - Implementerade TypeScript/JavaScript AST-skanner & resolver via `oxc_parser 0.163.0` (`MIT`, 0 `cc`; `src/scanner_ts.rs`, `src/analyzer_resolve_ts.rs`) med ESM/CJS/barrels/`.js->.ts`/`@/`-alias och dogfooding på `ui/*.js` i `docs/arch.json`.
-  - Implementerade `includes`-filsplit (`src/storage_includes.rs`, `src/schema.rs`) med rekursion, diamantsammanslagning, traversal-/cirkelspärrar, atomiska fragmentsägande skrivningar samt `nordarch init` för C# och TS/JS (`src/analyzer_init.rs`).
+- **Nuläge (`3 / 3` — Fas 2 · Etapp 9 klar · Redo för 3:1-städrunda & 1.0-slutleverans):**
+  - Implementerade ren `flow`/`matrix`/`diff`-analys (`src/analyzer_lenses.rs`, `src/analyzer_diff.rs`), kompakt CLI-formatering (`src/agent_format_lenses.rs`) samt 100 % skrivskyddad Git-baslinjeläsare via `git cat-file --batch` och `GET /api/diff` (`src/storage_git.rs`, `src/local_server_api.rs`).
+  - Implementerade de övriga 3 One-Page-linserna i UI (**Flöden**, **Kantfall**, **Byggklossar**), 4 fullständiga färgteman (`default`, `dark`, `high_contrast`, `colorblind`), Git-spöklager med spökpilar (`ui/lenses.js`, `ui/canvas_theme.js`, `ui/i18n_lenses.js`) och `NorthImprove`-svitguide (`docs/NORTHIMPROVE_SUITE.md`).
 - **Senaste verifiering:**
-  - **Release-kvitto (`verify-release.ps1`):** **GODKÄND (6/6)** (`clippy -D warnings` 0 varningar, **62/62** integrationstester gröna, `nordarch check --strict` -> `OK 49 files · 11 blocks · 0 red · 0 yellow`, 72/72 filer `<= 600` rader, 0 hemligheter/mojibake i 100 skannade filer, Release CLI median `7.85 ms`, 134 paket i `Cargo.lock` med endast tillåtna öppna licenser).
-  - **400-filers skala & fällor:** 250 `.cs` + 150 `.ts/.tsx` över 5 `includes`-filer klarar varm CLI-median `11.63–12.94 ms` (`check --strict` `11.92 ms`, `overview` `12.42 ms`, `focus` `11.63 ms`, `impact` `12.94 ms`, `path` `11.76 ms`) och fångar injicerade fällor (`EXIT=1`, `4 red`).
-  - **UI E2E-klicktester (`scripts/test_ui_e2e.py` + `scripts/test_ui_e2e_write.py`):** **GRÖNA** (0 JS-fel, 500-noders medelbildruta `1.37 ms`).
+  - **Release-kvitto (`verify-release.ps1`):** **GODKÄND (6/6)** (`clippy -D warnings` 0 varningar, **66/66** integrationstester gröna, `nordarch check --strict` -> `OK 56 files · 11 blocks · 0 red · 3 yellow`, alla 81 egna filer `<= 600` rader, 0 hemligheter/mojibake i 109 skannade filer, Release CLI `--version` median `6.96 ms`).
+  - **CLI-latens (`nordarch.exe`):** `flow` median `12.35 ms`, `matrix --gaps` median `13.49 ms` (`< 50 ms`); skrivskyddad `diff --base HEAD~1` median `191.94 ms`.
+  - **UI E2E-klicktester (`test_ui_e2e.py`, `test_ui_e2e_write.py`, `test_ui_e2e_lenses.py`):** Samtliga **GRÖNA** (`0` JS-fel, 500-noders medelbildruta `1.54 ms`, `Ctrl+K` `0.10 ms`, skärmdumpar `01`–`20` synade).
   - **Dubbel oberoende granskning (`granska-kod` + `granska-funktion`):** **GODKÄND (`0 P0, 0 P1`)**.
 
-## Nästa steg (Fas 2 · Etapp 9)
-1. **Fas 2 · Etapp 9 — Lösningar utan hårboll & komplett slutfinnish (`3 / 3`):** Enligt [docs/MASTERPLAN.md](MASTERPLAN.md) efter planeringshandover.
+## Nästa steg
+1. **3:1-städrunda (`3 / 3` nått) & 1.0-slutleverans:** Kort städrunda utan nya funktioner (bl.a. splitta de 3 filer som närmar sig 600 rader: `ui/app.js` 560, `src/main.rs` 554, `src/storage.rs` 549) inför slutrapport till produktägaren.
