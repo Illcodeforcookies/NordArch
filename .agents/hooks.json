@@ -1,0 +1,63 @@
+{
+  "write-safety-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "write_file|edit_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "powershell -NoProfile -ExecutionPolicy Bypass -File hooks\\guard-write-safety.ps1",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "shell-and-git-safety": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "powershell -NoProfile -ExecutionPolicy Bypass -File hooks\\block-sensitive-git.ps1",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "powershell -NoProfile -ExecutionPolicy Bypass -File hooks\\block-dangerous-shell.ps1",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "powershell -NoProfile -ExecutionPolicy Bypass -File hooks\\kvalitet-och-stop.ps1 -EventName PreToolUse",
+            "timeout": 120
+          }
+        ]
+      }
+    ]
+  },
+  "large-file-guard": {
+    "PostToolUse": [
+      {
+        "matcher": "write_file|edit_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "powershell -NoProfile -ExecutionPolicy Bypass -File hooks\\stor-fil-varning.ps1",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "quality-on-stop": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "powershell -NoProfile -ExecutionPolicy Bypass -File hooks\\kvalitet-och-stop.ps1 -EventName Stop",
+        "timeout": 120
+      }
+    ]
+  }
+}

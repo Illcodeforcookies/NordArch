@@ -1,0 +1,17 @@
+# Beslutslogg — NordArch
+
+*Kort, kronologisk logg över viktiga vägval och **varför** de gjordes (`D1`, `D2`…).*
+
+- **D1 (2026-12-17) — Projektstart, namnbyte (`NorthMap` → `NordArch`) & skrivskydd:**
+  - Startade `D:\Projects\NordArch` från `D:\Projects\_ProjektMall` med säkerhetshooks, dubbel oberoende granskning och verifieringsskript anpassat för Rust + byggfri HTML5/CSS/JS (`ui/`).
+  - Bytte projektnamn från arbetsnamnet `NorthMap` till `NordArch` för skarpare profil bredvid `NorthImprove` och `NordPillar`.
+  - Lät **`docs/arch.json`** vara NordArchs egen maskinläsbara sanning för moduler och byggklossar redan från Dag 1 (`docs/ARKITEKTUR.md` hålls tunn för att undvika dubbel bokföring).
+  - Låste hela **`D:\Projects\NordCivil*`-familjen** (mest kritiska projektet — får aldrig röras förrän NordArch är färdigt), `NorthImprove`, `NordPillar`, `_ProjektMall` och `_Ideer` som strikt skrivskyddade i regler och hooks.
+
+- **D2 (2026-12-17) — Låsta vägval från förstudien (`utforska-forst` Steg 1–4):**
+  - **1B (Låsta zoner + Sidovärldsskydd + Gult Morgonfack):** `docs/arch.json` lagrar bara avsikt och regler; privat filsplit i godkänd kloss ger Grönt, regelbrott/cirkel/`> 600` rader ger Rött, okänd ny fil ger Gult (Rött vid `--strict`).
+  - **2B (Fast Stadsplan):** 4–10 låsta kvarter i skiktad ordning, kompakt 2D-rutnät, Grundplatta med port-märken och transitiv reduktion som standard mot hårbollsgrafer.
+  - **3B (Byggkloss-först):** Zon → Byggkloss → Filer, men alltid exakt fil-/modulnivå under skalet för cirkel- och regelkontroll.
+  - **4B (Röntgen + 4 snabbknappar):** Ingen frihandspil-ritning; i Fas 1 byggs röntgen + kvartersdragning + *"Kopiera AI-uppdrag"* före de 3 skrivande snabbknapparna i Fas 2.
+  - **Teknikval (Spår 1):** Kompilerad Rust-kärna (`nordarch.exe`, `< 50 ms` CLI, 100 % MIT/Apache-2.0 inkl. `syn` & `rustpython-parser`) + byggfri HTML5 Canvas/CSS/ES-moduler i `msedge.exe --app` (0 Node.js, 0 Electron, 0 EPL/GPL-bibliotek).
+  - **5B+5C (Ägarskaps-split + skrivskyddad extern skanning):** Skilda skrivägare (`docs/arch.json`, `docs/arch.layout.json`, `.nordarch/observed.json`, `.nordarch/proposals/*.json`), samt krav på `--root`/`--arch` så `NorthImprove` och `NordPillar` skannas 100 % skrivskyddat.

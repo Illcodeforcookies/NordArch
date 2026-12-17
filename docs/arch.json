@@ -1,0 +1,183 @@
+{
+  "schema_version": 1,
+  "meta": {
+    "project": "NordArch",
+    "languages": ["rust"],
+    "roots": ["src", "ui"]
+  },
+  "rules": {
+    "max_file_lines": 600,
+    "allow_cycles": false,
+    "unmapped_file_mode": "warn_quarantine",
+    "forbid_tag_deps": [
+      {
+        "from_tag": "pure",
+        "to_tags": ["io", "http", "shell", "ui"],
+        "reason": "Ren modell-, skannings- och analyslogik får aldrig dra in disk-, nätverks-, skal- eller UI-sidovärld."
+      }
+    ]
+  },
+  "zones": [
+    {
+      "id": "foundation",
+      "name": "Grundplatta",
+      "layer": 0,
+      "allowed_deps": [],
+      "display": "bus"
+    },
+    {
+      "id": "analysis",
+      "name": "Skanning & Analys",
+      "layer": 1,
+      "allowed_deps": ["foundation"]
+    },
+    {
+      "id": "adapters",
+      "name": "Lagring, CLI-format & Lokal server",
+      "layer": 1,
+      "allowed_deps": ["foundation", "analysis"]
+    },
+    {
+      "id": "interface",
+      "name": "Gränssnitt (CLI & Webbvy)",
+      "layer": 2,
+      "allowed_deps": ["foundation", "analysis", "adapters"]
+    }
+  ],
+  "blocks": [
+    {
+      "id": "schema",
+      "zone": "foundation",
+      "status": "active",
+      "tags": ["pure", "hub"],
+      "summary": "Datamodell för arch.json, layout, observationer och deterministisk sortering (0 interna beroenden).",
+      "paths": ["src/schema*.rs"],
+      "facade": "src/schema.rs",
+      "symbols": ["ArchSpec", "BlockSpec", "CheckFinding", "CheckReport", "LayoutSpec", "ObservedFile", "ObservedSnapshot", "RulesSpec", "SchemaError", "ZoneSpec", "normalize_rel_path"]
+    },
+    {
+      "id": "scanner_py",
+      "zone": "analysis",
+      "status": "planned",
+      "tags": ["pure"],
+      "summary": "Exakt Python-AST-skanner (rustpython-parser) för importer, radantal, re-exporter och symboler.",
+      "paths": ["src/scanner_py*.rs"],
+      "facade": "src/scanner_py.rs",
+      "symbols": ["scan_python_source"]
+    },
+    {
+      "id": "scanner_rs",
+      "zone": "analysis",
+      "status": "planned",
+      "tags": ["pure"],
+      "summary": "Exakt Rust-AST-skanner (syn) för mod/use/pub use, symboler och filtrering av #[cfg(test)].",
+      "paths": ["src/scanner_rs*.rs"],
+      "facade": "src/scanner_rs.rs",
+      "symbols": ["scan_rust_source"]
+    },
+    {
+      "id": "analyzer",
+      "zone": "analysis",
+      "status": "planned",
+      "tags": ["pure"],
+      "summary": "Filgraf, DFS-cirkelkontroll, zon-/tagg-/fasadregler, transitiv reduktion, impact och klosslayout.",
+      "paths": ["src/analyzer*.rs"],
+      "facade": "src/analyzer.rs",
+      "symbols": ["evaluate_architecture", "compute_impact", "check_path", "transitive_reduction"]
+    },
+    {
+      "id": "storage",
+      "zone": "adapters",
+      "status": "active",
+      "tags": ["io"],
+      "summary": "Skrivskyddad projektläsning (--root/--arch), .nordarch/observed.json-cache och atomisk filskrivning.",
+      "paths": ["src/storage*.rs"],
+      "facade": "src/storage.rs",
+      "symbols": ["StorageError", "collect_project_files", "load_arch_spec", "load_layout_spec", "write_layout_atomic", "write_observed_cache_atomic"]
+    },
+    {
+      "id": "agent_format",
+      "zone": "adapters",
+      "status": "planned",
+      "tags": ["pure"],
+      "summary": "Kompakt radtextformatering för Agent-CLI med hårt --max-tokens-tak och --json-stöd.",
+      "paths": ["src/agent_format*.rs"],
+      "facade": "src/agent_format.rs",
+      "symbols": ["format_check", "format_overview", "format_find", "format_focus", "format_impact", "format_path"]
+    },
+    {
+      "id": "local_server",
+      "zone": "adapters",
+      "status": "planned",
+      "tags": ["io", "http"],
+      "summary": "Lokal HTTP+JSON-server (127.0.0.1 via tiny_http) som serverar inbäddat UI och layoutsparning.",
+      "paths": ["src/local_server*.rs"],
+      "facade": "src/local_server.rs",
+      "symbols": ["serve_ui"]
+    },
+    {
+      "id": "main",
+      "zone": "interface",
+      "status": "active",
+      "tags": ["io", "shell"],
+      "summary": "Tunt CLI-skal (0 affärslogik) för nordarch check/overview/find/focus/impact/path/ui.",
+      "paths": ["src/main.rs"],
+      "facade": "src/main.rs",
+      "symbols": ["main"]
+    },
+    {
+      "id": "ui",
+      "zone": "interface",
+      "status": "planned",
+      "tags": ["ui"],
+      "summary": "Byggfri HTML5 Canvas + CSS + ES-moduler (Nivå 1–3 zoom, Ctrl+K, Bara problem, Dölj omvägar, Kopiera AI-uppdrag).",
+      "paths": ["ui/**"],
+      "facade": "ui/index.html"
+    }
+  ],
+  "flows": [
+    {
+      "id": "cli_check",
+      "name": "Arkitekturkontroll via CLI",
+      "trigger": "nordarch check",
+      "budget_ms": 50,
+      "steps": [
+        { "block": "storage", "action": "Läs arch.json och källfiler skrivskyddat", "budget_ms": 15 },
+        { "block": "scanner_rs", "action": "Parsa AST och extrahera beroenden", "budget_ms": 20 },
+        { "block": "analyzer", "action": "Bygg filgraf och kontrollera regler", "budget_ms": 10 },
+        { "block": "agent_format", "action": "Formatera kompakt svar under tokenbudget", "budget_ms": 5 }
+      ]
+    },
+    {
+      "id": "ui_launch",
+      "name": "Starta Fast Stadsplan i Edge --app",
+      "trigger": "nordarch ui",
+      "budget_ms": 500,
+      "steps": [
+        { "block": "storage", "action": "Ladda arch.json + arch.layout.json", "budget_ms": 20 },
+        { "block": "analyzer", "action": "Beräkna skikt, transitiv reduktion och status", "budget_ms": 30 },
+        { "block": "local_server", "action": "Starta 127.0.0.1-server och öppna Edge --app", "budget_ms": 250 },
+        { "block": "ui", "action": "Rendera första bildruta (<= 16.6 ms)", "budget_ms": 200 }
+      ]
+    }
+  ],
+  "matrices": [
+    {
+      "id": "phase1_edges",
+      "name": "Fas 1 — kritiska kantfall",
+      "rows": [
+        "Import i #[cfg(test)]-modul",
+        "Cirkel via re-export (pub use / __init__)",
+        "Fil över 600 rader",
+        "Skrivskyddad skanning av externt repo"
+      ],
+      "cols": ["Förväntad reaktion"],
+      "cells": {
+        "0:0": { "expect": "Ignoreras så 0 falska cirklar uppstår i NordPillar", "owner": "scanner_rs", "test": "tests/scanner_rs_tests.rs" },
+        "1:0": { "expect": "RÖD (exit 1) med exakt filkedja", "owner": "analyzer", "test": "tests/analyzer_tests.rs" },
+        "2:0": { "expect": "RÖD (exit 1) i check; gul varning från 90%", "owner": "analyzer", "test": "tests/analyzer_tests.rs" },
+        "3:0": { "expect": "0 skapade/ändrade filer i målmappen vid --root/--arch", "owner": "storage", "test": "tests/storage_tests.rs" }
+      }
+    }
+  ]
+}
