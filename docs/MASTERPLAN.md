@@ -1,6 +1,6 @@
 # NordArch — Masterplan
 
-> **Status:** Fas 1 Etapp 1–5 (automatiskt Go/No-Go-prov klarat) · Väntar på produktägarens 10-sekundersblick för GO till Fas 2  
+> **Status:** Fas 1 avslutad med **GO (6/6 kriterier)** · Klar för **Fas 2 · Etapp 6**  
 > **Röd tråd:** Två gränssnitt mot en enda deterministisk sanning (`docs/arch.json`) — en 10-sekunders Fast Stadsplan för människan utan hårboll, och ett blixtsnabbt Agent-CLI (`< 50 ms`, 0 fasta tokens) som både bygger och vaktar ren arkitektur från minut 1.
 
 ---
@@ -62,5 +62,14 @@
 5. **Etapp 5 — Det obarmhärtiga Go/No-Go-provet**
    - Kör alla 3 token-duellfrågorna, de 3 injicerade fällorna (i isolerade tempkopior), `NordPillar`-skanningen, 500-noders stresstest och produktägarens 10-sekundersblick. Utfall avgör **GO** till Fas 2 eller omtag.
 
-### Fas 2 — Skjuts medvetet upp till efter **GO**
-- Skrivande atomiska snabbknappar & CLI (`block add`, `matrix set`, `drift approve/reject`, `proposal add`), `flow`- och `matrix`-CLI, övriga 3 One-Page-linser (*Flödespartitur*, *Kantfallsmatris*, *Byggkloss-katalog*), `includes`-filsplit för 80–500+ noder, Git-worktree spöklager, extra färgteman, fler språkskannrar (t.ex. C#/TypeScript/Go för `NordCivil`) samt koppling till `NorthImprove`.
+### Fas 2 — Dagligt superverktyg, tvåspråkighet & storskalighet
+*(Startar efter **GO (6/6)** på Fas 1. 3:1-städrunda körs direkt efter Etapp 6 när räknaren når `3 / 3`.)*
+
+6. **Etapp 6 (Fas 2.1) — 1-sekunds uppstart (`init`), Dokumentindex & Engelska (`SV / EN`)**
+   - `nordarch init` för automatisk startkarta, lättviktigt dokumentindex (`docs` i `docs/arch.json`, sökbart i `find` + `Ctrl+K`, visat på Klosskortet och med i AI-uppdrag, trasig-länk-varning i `check` — aldrig som brus på Stadsplanen), central språkväxlare `SV / EN` i UI + `--lang sv|en` i CLI/AI-uppdrag samt färdig agent-/hook-mall. *(3:1-städrunda körs direkt efter Etapp 6 när räknaren når `3 / 3`!)*
+7. **Etapp 7 (Fas 2.2) — Skrivande atomiska snabbknappar & CLI**
+   - Atomiska `block add/update`, `drift approve/reject`, `matrix set` och `proposal add` i CLI + de 3 skrivande snabbknapparna i sidopanelen (inaktiverade i skrivskyddat `--root`-läge).
+8. **Etapp 8 (Fas 2.3) — Fler språkskannrar & storskaliga projekt (`NordCivil`-redo)**
+   - Exakta AST-skannrar för C# och TypeScript/JavaScript (ren Rust, endast MIT/Apache-2.0/BSD/ISC-crates) + `includes`-filsplit i `docs/arch.json` för 200–500+ filer under `< 50 ms`.
+9. **Etapp 9 (Fas 2.4) — Övriga 3 One-Page-linser, Git-spöklager & `NorthImprove`-svitkoppling**
+   - *Flödespartitur*, *Kantfallsmatris* och *Byggkloss-katalog* (UI + `flow`/`matrix`-CLI), Git-worktree spöklager (Före/Efter-röntgen mot `main`), extra färgteman samt löskopplad svitintegration med `NorthImprove` via `docs/arch.json`.

@@ -40,12 +40,14 @@ Körs i isolerade tempkopior (rör aldrig riktiga projektfiler):
 
 | # | Kriterium | Hårt GO-krav | NO-GO-broms *(avbryt & tänk om!)* | Uppmätt utfall *(fylls i efter prov)* |
 | :---: | :--- | :--- | :--- | :--- |
-| **1** | **Mänsklig 10-sekundersblick** | Daniel pekar på **≤ 10 s** (utan kodredigerare) ut zoner, flödesriktning, 2 största nav och sprängradie på både `NorthImprove` & `NordPillar` | Kartan kräver manuell handstädning eller ser ut som en hårboll | **Väntar på Daniels 10-sekundersblick** *(bilder + live-kommandon klara)* |
+| **1** | **Mänsklig 10-sekundersblick** | Daniel pekar på **≤ 10 s** (utan kodredigerare) ut zoner, flödesriktning, 2 största nav och sprängradie på både `NorthImprove` & `NordPillar` | Kartan kräver manuell handstädning eller ser ut som en hårboll | **PASS (GO 2026-12-17):** Produktägaren granskade live i `nordarch ui`, såg direkt verkliga cirkelberoenden och arkitekturvärde samt gav uttryckligt **GO** för Fas 2. |
 | **2** | **Uppmätt tokenbesparing** | **≥ 75 % färre tokens** på `NorthImprove` och **≥ 85 % färre** på `NordPillar` vid 100 % rätt svar (Q1–Q3) | Besparingen blir **< 60 %** eller tvingar AI:n att ändå läsa filerna | **PASS:** `NorthImprove` **99,9 %** (`79 663 → 116 t`); `NordPillar` **99,7 %** (`54 955 → 155 t`), 100 % rätt |
 | **3** | **100 % facit-träff (`NorthImprove`)** | Fångar 100 % av `test_architecture.py` + Fälla 1, 2 & 3 (0 falska grönflaggor) | Missar något av felen eller ger fel exitkod | **PASS:** `0 red` baslinje (`23` filer, `14` klossar), fångade Fälla 1–3b + paritet (`6/6` med exit 1) |
 | **4** | **Skarp Rust-skanning (`NordPillar`)** | **0 falska cirklar** från `#[cfg(test)]` och läsbar crate-karta ur lådan | Så mycket falskt brus att man måste kontrollera koden för hand | **PASS:** `142` `.rs`-filer i `15` klossar, `0` parse-fel, `0` zonbrott, `0` falska `#[cfg(test)]`/cross-crate/`lib.rs`-cirklar |
 | **5** | **Fart (CLI & UI)** | Agent-CLI **< 50 ms** på båda projekten; synlig `NordPillar`-karta **≤ 500 ms** | CLI > 100 ms eller seg start | **PASS:** CLI `19,14–20,46 ms` (`NI`), `38,16–41,12 ms` (`NP`); UI median `260,7 ms` (`NI`) & `370,4 ms` (`NP`) |
 | **6** | **500-noders skala & ren layout** | **≥ 60 FPS** zoom/pan/`Ctrl+K` och **0 överlappande rutor** på syntetisk 500-nodersfil | Lagg (< 30 FPS) eller överlappande rutor/text | **PASS:** Laddning `176,5 ms`, snitt-ramtid `3,87 ms` (`~258 FPS`), `Ctrl+K` `0,60 ms`, `0` överlapp |
+
+**Slututfall (2026-12-17):** **GO (6/6 kriterier uppfyllda)** — Fas 1 godkänd för övergång till Fas 2.
 
 ---
 
