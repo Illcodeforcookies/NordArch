@@ -30,6 +30,13 @@ pub fn load_arch_spec_in_root(
     project_root: &Path,
     arch_path: &Path,
 ) -> Result<ArchSpec, StorageError> {
+    Ok(load_arch_with_include_paths(project_root, arch_path)?.0)
+}
+
+pub(super) fn load_arch_with_include_paths(
+    project_root: &Path,
+    arch_path: &Path,
+) -> Result<(ArchSpec, Vec<PathBuf>), StorageError> {
     let raw = std::fs::read_to_string(arch_path).map_err(|e| {
         StorageError::new(format!("Kunde inte läsa arch.json ({}): {e}", arch_path.display()))
     })?;
@@ -38,12 +45,15 @@ pub fn load_arch_spec_in_root(
         root_spec
             .validate()
             .map_err(|e| StorageError::new(e.to_string()))?;
-        return Ok(root_spec);
+        return Ok((root_spec, Vec::new()));
     }
 
     let frags = load_fragments_recursive(project_root, arch_path, &root_spec.includes)?;
+    let inc_paths: Vec<PathBuf> = frags.iter().map(|f| f.path.clone()).collect();
     let frag_specs: Vec<ArchIncludeSpec> = frags.into_iter().map(|f| f.spec).collect();
-    merge_arch_includes(root_spec, &frag_specs).map_err(|e| StorageError::new(e.to_string()))
+    let merged =
+        merge_arch_includes(root_spec, &frag_specs).map_err(|e| StorageError::new(e.to_string()))?;
+    Ok((merged, inc_paths))
 }
 
 pub fn mutate_arch_atomic<F, T>(arch_path: &Path, mutator: F) -> Result<T, StorageError>
@@ -92,7 +102,7 @@ where
         .map_err(|e| StorageError::new(e.to_string()))?;
     let merged_after = merged_after.normalized();
 
-    let (block_owner, matrix_owner, zone_owner, flow_owner, doc_owner, tag_owner, rej_owner) =
+    let (block_owner, matrix_owner, zone_owner, flow_owner, doc_owner, tag_owner, rej_owner, dup_owner) =
         build_ownership_maps(&orig_frags);
 
     let mut next_root = raw_root.clone();
@@ -102,6 +112,7 @@ where
     next_root.rules.unmapped_file_mode = merged_after.rules.unmapped_file_mode;
     next_root.rules.forbid_tag_deps.clear();
     next_root.rules.rejected_paths.clear();
+    next_root.rules.allow_duplicate_symbols.clear();
     next_root.zones.clear();
     next_root.blocks.clear();
     next_root.flows.clear();
@@ -114,6 +125,7 @@ where
             let mut empty = f.spec.clone();
             empty.forbid_tag_deps.clear();
             empty.rejected_paths.clear();
+            empty.allow_duplicate_symbols.clear();
             empty.zones.clear();
             empty.blocks.clear();
             empty.flows.clear();
@@ -173,6 +185,14 @@ where
             next_root.rules.rejected_paths.push(norm);
         }
     }
+    for sym in merged_after.rules.allow_duplicate_symbols {
+        let trimmed = sym.trim().to_string();
+        if let Some(&idx) = dup_owner.get(&trimmed) {
+            next_frags[idx].allow_duplicate_symbols.push(trimmed);
+        } else {
+            next_root.rules.allow_duplicate_symbols.push(trimmed);
+        }
+    }
 
     // Validera sammanslagningen innan något skrivs till disk.
     merge_arch_includes(next_root.clone(), &next_frags)
@@ -207,6 +227,7 @@ type OwnershipMaps = (
     BTreeMap<String, usize>,
     BTreeMap<crate::schema::ForbidTagRule, usize>,
     BTreeMap<String, usize>,
+    BTreeMap<String, usize>,
 );
 
 fn build_ownership_maps(frags: &[LoadedFragment]) -> OwnershipMaps {
@@ -217,6 +238,7 @@ fn build_ownership_maps(frags: &[LoadedFragment]) -> OwnershipMaps {
     let mut doc_owner = BTreeMap::new();
     let mut tag_owner = BTreeMap::new();
     let mut rej_owner = BTreeMap::new();
+    let mut dup_owner = BTreeMap::new();
 
     for (idx, frag) in frags.iter().enumerate() {
         let norm = frag.spec.normalized();
@@ -241,6 +263,9 @@ fn build_ownership_maps(frags: &[LoadedFragment]) -> OwnershipMaps {
         for p in norm.rejected_paths {
             rej_owner.entry(p).or_insert(idx);
         }
+        for s in norm.allow_duplicate_symbols {
+            dup_owner.entry(s).or_insert(idx);
+        }
     }
 
     (
@@ -251,6 +276,7 @@ fn build_ownership_maps(frags: &[LoadedFragment]) -> OwnershipMaps {
         doc_owner,
         tag_owner,
         rej_owner,
+        dup_owner,
     )
 }
 

@@ -6,8 +6,8 @@ mod schema_types;
 mod schema_validate;
 
 pub use schema_contracts::{
-    extract_first_doc_line, extract_preceding_comment, normalize_signature, sort_contracts,
-    CommentStyle, ContractItem, ContractKind, ContractMember, LineIndex,
+    extract_first_doc_line, extract_preceding_comment, normalize_ref_idents, normalize_signature,
+    sort_contracts, CommentStyle, ContractItem, ContractKind, ContractMember, LineIndex,
 };
 
 pub use schema_types::{
@@ -57,6 +57,7 @@ impl ArchSpec {
         }
         schema_validate::validate_forbid_tag_rules(&self.rules.forbid_tag_deps)?;
         schema_validate::validate_rejected_paths(&self.rules.rejected_paths)?;
+        schema_validate::validate_allow_duplicate_symbols(&self.rules.allow_duplicate_symbols)?;
         Ok(())
     }
 
@@ -88,6 +89,7 @@ impl ArchSpec {
                 unmapped_file_mode: self.rules.unmapped_file_mode,
                 forbid_tag_deps: normalize_forbid_tag_rules(&self.rules.forbid_tag_deps),
                 rejected_paths: normalize_paths(&self.rules.rejected_paths),
+                allow_duplicate_symbols: normalize_trimmed_list(&self.rules.allow_duplicate_symbols),
             },
             zones: normalize_zones(&self.zones),
             blocks: normalize_blocks(&self.blocks),
@@ -138,6 +140,7 @@ impl ArchIncludeSpec {
         schema_validate::validate_includes(&self.includes)?;
         schema_validate::validate_forbid_tag_rules(&self.forbid_tag_deps)?;
         schema_validate::validate_rejected_paths(&self.rejected_paths)?;
+        schema_validate::validate_allow_duplicate_symbols(&self.allow_duplicate_symbols)?;
         Ok(())
     }
 
@@ -147,6 +150,7 @@ impl ArchIncludeSpec {
             includes: normalize_paths(&self.includes),
             forbid_tag_deps: normalize_forbid_tag_rules(&self.forbid_tag_deps),
             rejected_paths: normalize_paths(&self.rejected_paths),
+            allow_duplicate_symbols: normalize_trimmed_list(&self.allow_duplicate_symbols),
             zones: normalize_zones(&self.zones),
             blocks: normalize_blocks(&self.blocks),
             flows: normalize_flows(&self.flows),
@@ -178,6 +182,9 @@ pub fn merge_arch_includes(
         root.rules
             .rejected_paths
             .extend(frag.rejected_paths.iter().cloned());
+        root.rules
+            .allow_duplicate_symbols
+            .extend(frag.allow_duplicate_symbols.iter().cloned());
         root.zones.extend(frag.zones.iter().cloned());
         root.blocks.extend(frag.blocks.iter().cloned());
         root.flows.extend(frag.flows.iter().cloned());
@@ -217,6 +224,16 @@ fn sort_dedup(items: &mut Vec<String>) {
 
 fn normalize_paths(items: &[String]) -> Vec<String> {
     let mut out: Vec<String> = items.iter().map(|p| normalize_rel_path(p)).collect();
+    sort_dedup(&mut out);
+    out
+}
+
+fn normalize_trimmed_list(items: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = items
+        .iter()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect();
     sort_dedup(&mut out);
     out
 }

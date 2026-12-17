@@ -27,6 +27,8 @@ mod analyzer_patch;
 mod analyzer_path;
 #[path = "analyzer_query.rs"]
 mod analyzer_query;
+#[path = "analyzer_refs.rs"]
+mod analyzer_refs;
 #[path = "analyzer_resolve.rs"]
 mod analyzer_resolve;
 #[path = "analyzer_resolve_cs.rs"]
@@ -58,6 +60,10 @@ pub use analyzer_lenses::{
 pub use analyzer_patch::{
     apply_block_add, apply_block_update, apply_drift_approve_file, apply_drift_reject_file,
     apply_matrix_set, apply_proposal, BlockAddInput, BlockUpdateInput, MatrixSetInput, PatchResult,
+};
+pub use analyzer_refs::{
+    compute_refs_report, ContractUsage, ContractUsageStatus, RefKind, RefsReport, SymbolDefinition,
+    SymbolReference,
 };
 pub use analyzer_types::{
     AnalyzerError, ArchitectureAnalysis, BlockEdge, DocFindMatch, EdgeKind, FileEdge, FindMatch,
@@ -171,6 +177,8 @@ pub fn evaluate_architecture_with_docs(
         f.modules.dedup();
         f.symbols.sort();
         f.symbols.dedup();
+        f.refs.sort();
+        f.refs.dedup();
         files_by_path.insert(f.path.clone(), f);
     }
     let files: Vec<ObservedFile> = files_by_path.into_values().collect();
@@ -195,6 +203,7 @@ pub fn evaluate_architecture_with_docs(
     check_files(&norm_spec, &files, strict, &mut findings);
     analyzer_rules::check_missing_symbols(&norm_spec, &files, strict, &mut findings);
     analyzer_docs::check_missing_docs(&norm_spec, raw_docs, strict, &mut findings);
+    analyzer_refs::check_possible_duplicates(&norm_spec, &files, &mut findings);
     if !norm_spec.rules.allow_cycles {
         for cycle in &cycles {
             let first_path = cycle.first().cloned();
@@ -211,7 +220,7 @@ pub fn evaluate_architecture_with_docs(
             });
         }
     }
-    check_edge_rules(
+    analyzer_rules::check_edge_rules(
         &norm_spec,
         &file_edges,
         &file_map,
@@ -432,101 +441,6 @@ fn check_files(
                     });
                 }
             }
-        }
-    }
-}
-
-fn check_edge_rules(
-    spec: &ArchSpec,
-    file_edges: &[FileEdge],
-    file_map: &BTreeMap<&str, &ObservedFile>,
-    zone_map: &BTreeMap<&str, &ZoneSpec>,
-    block_map: &BTreeMap<&str, &BlockSpec>,
-    findings: &mut BTreeSet<CheckFinding>,
-) {
-    for edge in file_edges {
-        let Some(to_file) = file_map.get(edge.to.as_str()) else {
-            continue;
-        };
-        let Some(to_bid) = to_file.block_id.as_deref() else {
-            continue;
-        };
-        let Some(to_block) = block_map.get(to_bid) else {
-            continue;
-        };
-        let from_bid = file_map
-            .get(edge.from.as_str())
-            .and_then(|f| f.block_id.as_deref());
-        let via_suffix = if edge.via_reexport.is_empty() {
-            String::new()
-        } else {
-            format!(" (via {})", edge.via_reexport.join(" -> "))
-        };
-
-        if let Some(fb_id) = from_bid {
-            if fb_id == to_bid {
-                continue;
-            }
-            if let Some(from_block) = block_map.get(fb_id) {
-                if let Some(v) = analyzer_rules::check_zone_dep(zone_map, from_block, to_block) {
-                    findings.insert(CheckFinding {
-                        severity: Severity::Red,
-                        rule: v.rule.to_string(),
-                        message: format!(
-                            "{}[{}] -> {}[{}] ej tillåten ({} -> {}){}",
-                            from_block.id,
-                            from_block.zone,
-                            to_block.id,
-                            to_block.zone,
-                            edge.from,
-                            edge.to,
-                            via_suffix
-                        ),
-                        path: Some(edge.from.clone()),
-                        block_id: Some(from_block.id.clone()),
-                    });
-                }
-
-                for v in analyzer_rules::check_forbid_tag_deps(spec, from_block, to_block) {
-                    findings.insert(CheckFinding {
-                        severity: Severity::Red,
-                        rule: v.rule.to_string(),
-                        message: format!(
-                            "{} -> {} förbjuden: {} ({} -> {}){}",
-                            from_block.id,
-                            to_block.id,
-                            v.detail,
-                            edge.from,
-                            edge.to,
-                            via_suffix
-                        ),
-                        path: Some(edge.from.clone()),
-                        block_id: Some(from_block.id.clone()),
-                    });
-                }
-            }
-        }
-
-        // Fasadkontroll: första hoppet som går in i `to_block` måste vara klossens deklarerade `facade`.
-        let entry_in_to_block = analyzer_rules::entry_file_in_block(
-            &edge.via_reexport,
-            &edge.to,
-            file_map,
-            to_bid,
-        );
-
-        if let Some(v) = analyzer_rules::check_facade_bypass(from_bid, to_block, entry_in_to_block)
-        {
-            findings.insert(CheckFinding {
-                severity: Severity::Red,
-                rule: v.rule.to_string(),
-                message: format!(
-                    "{} kringgår fasaden i '{}': {}{}",
-                    edge.from, to_block.id, v.detail, via_suffix
-                ),
-                path: Some(edge.from.clone()),
-                block_id: from_bid.map(str::to_string),
-            });
         }
     }
 }

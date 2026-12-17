@@ -313,6 +313,7 @@ export function createMapCanvas(canvas, handlers) {
         selectedBlockIds: [...state.selectedBlockIds],
         selectedZoneId: state.selectedZoneId,
         spotlightPrimary: state.spotlightPrimary,
+        camera: { ...state.camera },
         ghostActive: Boolean(state.ghostDiff),
         scale: state.camera.scale,
         lastFrameMs: state.lastFrameMs,
@@ -356,7 +357,7 @@ export function createMapCanvas(canvas, handlers) {
         const rect = canvas.getBoundingClientRect();
         const p1 = worldToLocal(bounds.x, bounds.y);
         const p2 = worldToLocal(bounds.x + bounds.w, bounds.y + bounds.h);
-        if (rect.width > 0 && rect.height > 0 && (p1.x < 8 || p1.y < 8 || p2.x > rect.width - 8 || p2.y > rect.height - 8)) {
+        if (rect.width > 0 && rect.height > 0 && (p2.x < 20 || p1.x > rect.width - 20 || p2.y < 20 || p1.y > rect.height - 20)) {
           fitToRect(bounds, 44, true);
         } else {
           requestDraw();

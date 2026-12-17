@@ -17,6 +17,7 @@
   <link rel="modulepreload" href="/prompt.js" />
   <link rel="modulepreload" href="/spotlight.js" />
   <link rel="modulepreload" href="/actions.js" />
+  <link rel="modulepreload" href="/live.js" />
 </head>
 <body>
   <div class="app-shell">
@@ -96,6 +97,9 @@
         </div>
 
         <div class="topbar-group">
+          <button id="btn-live" type="button" class="toggle-btn active" aria-pressed="true" data-i18n-title="btn.live.title" title="Automatisk live-uppdatering vid filändringar">
+            <span class="live-dot">●</span> <span data-i18n="btn.live">Live</span>
+          </button>
           <button id="btn-fit" type="button" class="ghost-btn" data-i18n="btn.fit" data-i18n-title="btn.fit.title" title="Passa in hela kartan i fönstret">Passa in</button>
           <button id="btn-reset-layout" type="button" class="ghost-btn" data-i18n="btn.reset" data-i18n-title="btn.reset.title" title="Återställ kvarterens sparade positioner">Återställ</button>
         </div>

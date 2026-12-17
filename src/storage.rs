@@ -6,6 +6,8 @@ use crate::schema::{
 };
 #[path = "storage_docs.rs"]
 mod storage_docs;
+#[path = "storage_fingerprint.rs"]
+mod storage_fingerprint;
 #[path = "storage_git.rs"]
 mod storage_git;
 #[path = "storage_includes.rs"]
@@ -16,6 +18,7 @@ mod storage_scan;
 mod storage_write;
 
 pub use storage_docs::{discover_init_inputs, observe_spec_docs, write_arch_atomic};
+pub use storage_fingerprint::{compute_workspace_fingerprint, WorkspaceFingerprint};
 pub use storage_git::{load_git_baseline, resolve_default_base_ref, validate_git_ref};
 pub use storage_includes::{
     infer_project_root, load_arch_spec_in_root, mutate_arch_atomic, mutate_arch_atomic_in_root,

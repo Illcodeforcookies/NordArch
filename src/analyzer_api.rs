@@ -1,4 +1,7 @@
 use super::analyzer_query::resolve_target;
+use super::analyzer_refs::{
+    compute_contract_usage_for_file, ContractUsage, ContractUsageStatus,
+};
 use super::analyzer_types::{AnalyzerError, ArchitectureAnalysis};
 use crate::schema::{ContractItem, ObservedFile};
 use serde::{Deserialize, Serialize};
@@ -13,6 +16,8 @@ pub struct ApiFileContracts {
     pub lines: usize,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub contracts: Vec<ContractItem>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub usages: Vec<ContractUsage>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -28,6 +33,8 @@ pub struct ApiReport {
     pub facade: Option<String>,
     pub contract_count: usize,
     pub member_count: usize,
+    #[serde(default)]
+    pub possibly_unused_count: usize,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub files: Vec<ApiFileContracts>,
 }
@@ -77,16 +84,27 @@ pub fn compute_api_report(
 
     let mut contract_count = 0usize;
     let mut member_count = 0usize;
+    let mut possibly_unused_count = 0usize;
     let mut files = Vec::with_capacity(matched_files.len());
     for f in matched_files {
         contract_count += f.contracts.len();
         member_count += f.contracts.iter().map(|c| c.members.len()).sum::<usize>();
+        let f_block = f
+            .block_id
+            .as_deref()
+            .and_then(|bid| analysis.spec.blocks.iter().find(|b| b.id == bid));
+        let usages = compute_contract_usage_for_file(analysis, f, f_block);
+        possibly_unused_count += usages
+            .iter()
+            .filter(|u| u.status == ContractUsageStatus::PossiblyUnused)
+            .count();
         files.push(ApiFileContracts {
             path: f.path.clone(),
             language: f.language.clone(),
             is_facade: facade.as_deref() == Some(f.path.as_str()),
             lines: f.lines,
             contracts: f.contracts.clone(),
+            usages,
         });
     }
 
@@ -98,6 +116,7 @@ pub fn compute_api_report(
         facade,
         contract_count,
         member_count,
+        possibly_unused_count,
         files,
     })
 }

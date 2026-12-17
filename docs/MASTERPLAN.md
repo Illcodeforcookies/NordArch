@@ -1,6 +1,6 @@
 # NordArch — Masterplan
 
-> **Status:** Etapp 10 klar (`1 / 3`) · Klar för **Fas 3 · Etapp 11**  
+> **Status:** Fas 3 · Etapp 12 klar (`3 / 3`) · Dags för **3:1-städrunda & projekt-audit**  
 > **Röd tråd:** Två gränssnitt mot en enda deterministisk sanning (`docs/arch.json`) — en 10-sekunders Fast Stadsplan för människan utan hårboll, och ett blixtsnabbt Agent-CLI (`< 50 ms`, 0 fasta tokens) som både bygger och vaktar ren arkitektur från minut 1.
 
 ---
@@ -89,3 +89,21 @@
     - Symbol-nivå referenskoll (*"Vem använder klassen/funktionen X?"*).
     - Mjuka gula tips (aldrig falska röda fel): möjlig dubblett mellan klossar (med undantagslista i `arch.json`) samt troligen oanvänd publik symbol i `api`/Klosskort (med hänsyn till fasader, startpunkter och Avalonia `.axaml`).
     - Automatisk live-uppdatering i UI:t (pausbar polling med lättvikts-fingeravtryck) och 1-klicks kopiera `fil:rad` / öppna i editor. *(Följs av 3:1-städrunda när räknaren når `3 / 3`.)*
+
+### Fas 4 — Vardag, AI-minne & Morgonfack
+*(Körs i 3:1-rytm från `0 / 3` efter Fas 3-städrundan -> städrunda efter Etapp 15, följt av Etapp 16 sist i ordningen. Bevarar alla hårda nej-regler: ingen fri spindelvävsgraf, ingen inbyggd textredigerare och inga molnberoenden — alla lärdomar och dokument förblir vanliga lokala `.md`-filer som även kan öppnas i t.ex. Obsidian.)*
+
+13. **Etapp 13 (Fas 4.1) — Vardagsstart (`PATH` & `nordarch setup`), Projektväxlare & C#-lösningar (`.sln`)**
+    - 1-klicks installation av `nordarch.exe` på Windows `PATH` + `nordarch setup` (dry-run som standard, `--write` atomiskt) som på sekunder kopplar in `docs/arch.json`, NordArch-regeln i `AGENTS.md` och stopp-hook i valfritt projekt.
+    - Projektväxlare i UI:t (snabbväxling mellan senaste/registrerade projekt som `NordCivil`, `NorthImprove`, `NordPillar` och `NordArch`) samt `.sln`/multi-projekt-stöd så gränser och beroenden mellan delprojekt i samma C#-lösning syns tydligt.
+14. **Etapp 14 (Fas 4.2) — 1-anrops AI-brief (`nordarch brief`), Testkoppling & *"Var klipper jag cirkeln billigast?"***
+    - Riktat kommando `nordarch brief <kloss>` (`--max-tokens`, `--json`, `SV/EN`, `< 50 ms`) som fungerar som en deterministisk uppdrags-router och i ett enda anrop samlar klossens ansvar, grannkontrakt, kopplade dokument, kloss-lärdomar, öppna kantfall och relevanta tester.
+    - Deterministisk testkoppling per byggkloss (visar vilka testfiler som täcker klossen på Klosskortet och i `brief`/`focus` så både människa och AI direkt vet vilka tester som hör till en ändring).
+    - Smart cirkelhjälp (*"Klipp cirkeln billigast"*): rankar automatiskt den svagaste/enklaste pilen att bryta i varje röd cirkel (minst antal fil-/symbolreferenser) i både CLI och Klosskort.
+15. **Etapp 15 (Fas 4.3) — Morgonfacket (Förslagskö i UI), Kloss-lärdomar & Dokumenthälsa**
+    - Komplett **Inkorg / Morgonfack** i UI:t (`Inkorg (N)` i verktygsraden) över `.nordarch/proposals/` där AI-agenter lämnar förslag (nya filer, nya klossar, symbolundantag, kantfall och kloss-lärdomar) och människan godkänner eller avslår med 1 klick (inaktiverat i skrivskyddat `--root`-läge).
+    - Kloss-lärdomar (korta, länkade minnesregler/beslut per byggkloss i vanliga lokala `.md`-filer) som byggs upp löpande via förslagskön ("Trädgårdsmästar"-flöde) utan att AI:n någonsin muterar `docs/arch.json` direkt.
+    - Dokumenthälsa i `check` (mjuka gula tips, aldrig falska röda fel): varnar för föräldralösa dokument i `docs/` samt dokument som refererar till omdöpta eller borttagna klossar/symboler. *(Följs av 3:1-städrunda när räknaren når `3 / 3`.)*
+16. **Etapp 16 (Fas 4.4 — sist i ordningen) — Hälsotrend över tid & 1-klicks kartexport (`PNG / SVG`)**
+    - Lättviktig, deterministisk hälsotrend (utveckling över tid/Git-historik för cirklar, röda/gula fynd, långa filer och kopplingsgrad) i CLI och enkel tidslinje-vy för både människan och `NorthImprove`-loopen.
+    - 1-klicks export av Stadsplanen till ren **PNG / SVG** (UI + CLI) för handover, dokumentation och snabb visning.

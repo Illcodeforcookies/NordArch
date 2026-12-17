@@ -389,6 +389,11 @@ export function localizeFindingMsg(rule, msg, lang) {
       .replace("(ta bort filen eller godkänn till en kloss)", "(delete file or approve to a block)");
   }
   if (rule === "parse_error") return msg.replace(/^Kunde inte parsa AST:/, "Failed to parse AST:");
+  if (rule === "possible_duplicate") {
+    return msg
+      .replace(/^Möjlig dubblettsymbol /, "Possible duplicate symbol ")
+      .replace(" i flera klossar: ", " across blocks: ");
+  }
   return msg;
 }
 

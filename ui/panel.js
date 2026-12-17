@@ -1,4 +1,4 @@
-import { renderContractsTabHtml } from "./contracts.js";
+import { bindPanelLocationAndRefEvents, renderContractsTabHtml } from "./contracts.js";
 import { esc, findingIcon, localizeFindingMsg, statusGlyph, t } from "./i18n.js";
 import { buildAiMissionPrompt, defaultIntentForBlock, estimateTokens } from "./prompt.js";
 
@@ -299,13 +299,18 @@ function bindContractsFilter(panelEl, primary, contractsBundle, state, lang, han
       val,
       state.contractsLoading,
       state.contractsError,
-      lang
+      lang,
+      { expandedRefKey: state.expandedRefKey, refsCache: state.refsCache, refsLoading: state.refsLoading }
     );
     const nextInput = panelEl.querySelector("#contracts-filter-input");
     if (nextInput) {
       nextInput.focus();
       nextInput.setSelectionRange(caret, caret);
       bindContractsFilter(panelEl, primary, contractsBundle, state, lang, handlers);
+      bindPanelLocationAndRefEvents(bodyEl, handlers);
+      bodyEl.querySelectorAll("[data-jump]").forEach((btn) => {
+        btn.addEventListener("click", () => handlers.onSelectBlock(btn.getAttribute("data-jump")));
+      });
     }
   });
 }
@@ -341,7 +346,11 @@ function renderBlockPanel(panelEl, state, handlers) {
           const lock = f.is_facade ? "🔒 " : "";
           return `<div class="file-row">
             <span class="file-path" title="${esc(f.path)}">${lock}${esc(f.path)}</span>
-            <span class="file-lines ${cls}">${f.lines}/${f.max_lines}</span>
+            <span class="file-actions">
+              <span class="file-lines ${cls}">${f.lines}/${f.max_lines}</span>
+              <button type="button" class="loc-open-btn btn-copy-loc" data-copy-path="${esc(f.path)}" data-copy-line="1" title="${esc(t(lang, "loc.copy_title"))}">📋</button>
+              <button type="button" class="loc-open-btn btn-open-loc" data-open-path="${esc(f.path)}" data-open-line="1" title="${esc(t(lang, "loc.open_title"))}">↗</button>
+            </span>
           </div>`;
         })
         .join("")
@@ -400,7 +409,7 @@ function renderBlockPanel(panelEl, state, handlers) {
   </div>`;
 
   const bodyHtml = blockTab === "contracts"
-    ? `<div id="contracts-tab-body">${renderContractsTabHtml(primary, contractsBundle, state.contractsFilter, state.contractsLoading, state.contractsError, lang)}</div>`
+    ? `<div id="contracts-tab-body">${renderContractsTabHtml(primary, contractsBundle, state.contractsFilter, state.contractsLoading, state.contractsError, lang, { expandedRefKey: state.expandedRefKey, refsCache: state.refsCache, refsLoading: state.refsLoading })}</div>`
     : `<div class="section-block">
       <h3 class="section-title">${esc(t(lang, "block.files", { n: primary.file_count }))}${esc(facadeTxt)}</h3>
       <div class="file-list">${filesHtml}</div>
@@ -453,6 +462,7 @@ function renderBlockPanel(panelEl, state, handlers) {
   panelEl.querySelector("#tab-block-overview")?.addEventListener("click", () => handlers.onBlockTabChange("overview"));
   panelEl.querySelector("#tab-block-contracts")?.addEventListener("click", () => handlers.onBlockTabChange("contracts"));
   bindContractsFilter(panelEl, primary, contractsBundle, state, lang, handlers);
+  bindPanelLocationAndRefEvents(panelEl, handlers);
 
   bindQuickActions(panelEl, model, handlers);
   panelEl.querySelectorAll("[data-jump]").forEach((btn) => {

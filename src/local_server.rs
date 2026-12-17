@@ -17,6 +17,8 @@ use tiny_http::{Method, Request, Server};
 mod local_server_http;
 #[path = "local_server_api.rs"]
 mod local_server_api;
+#[path = "local_server_open.rs"]
+mod local_server_open;
 
 pub use local_server_http::{LocalServerError, UiServerConfig};
 use local_server_http::{
@@ -40,6 +42,7 @@ const UI_I18N_LENSES_JS: &str = include_str!("../ui/i18n_lenses.js");
 const UI_LENSES_JS: &str = include_str!("../ui/lenses.js");
 const UI_SPOTLIGHT_JS: &str = include_str!("../ui/spotlight.js");
 const UI_ACTIONS_JS: &str = include_str!("../ui/actions.js");
+const UI_LIVE_JS: &str = include_str!("../ui/live.js");
 
 pub struct UiServerHandle {
     port: u16,
@@ -185,6 +188,9 @@ fn handle_request(mut req: Request, config: &UiServerConfig) {
         (Method::Get, "/actions.js") => {
             respond_text(req, 200, "application/javascript; charset=utf-8", UI_ACTIONS_JS);
         }
+        (Method::Get, "/live.js") => {
+            respond_text(req, 200, "application/javascript; charset=utf-8", UI_LIVE_JS);
+        }
         (Method::Get, "/api/health") => {
             let body = serde_json::json!({
                 "ok": true,
@@ -203,6 +209,15 @@ fn handle_request(mut req: Request, config: &UiServerConfig) {
         }
         (Method::Get, "/api/contracts") => {
             local_server_api::handle_contracts_get(req, &raw_url, config);
+        }
+        (Method::Get, "/api/fingerprint") => {
+            local_server_api::handle_fingerprint_get(req, config);
+        }
+        (Method::Get, "/api/refs") => {
+            local_server_api::handle_refs_get(req, &raw_url, config);
+        }
+        (Method::Post, "/api/open") => {
+            local_server_open::handle_open_post(req, config);
         }
         (Method::Post, "/api/layout") => {
             if !is_allowed_origin(&req) {

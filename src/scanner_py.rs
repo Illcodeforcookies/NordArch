@@ -1,5 +1,7 @@
 #[path = "scanner_py_contracts.rs"]
 mod scanner_py_contracts;
+#[path = "scanner_py_refs.rs"]
+mod scanner_py_refs;
 
 use crate::schema::{normalize_rel_path, strip_utf8_bom, ReexportRef, ScanError, ScanResult};
 use rustpython_parser::{ast, Parse};
@@ -25,6 +27,7 @@ pub fn scan_python_source(rel_path: &str, source: &str) -> Result<ScanResult, Sc
 
     let reexports = ctx.finish_reexports();
     let contracts = scanner_py_contracts::extract_py_contracts(clean, &suite, ctx.dunder_all.as_ref());
+    let refs = scanner_py_refs::extract_py_refs(&suite, &ctx.imports);
     Ok(ScanResult {
         path: norm_path,
         language: "python".to_string(),
@@ -33,6 +36,7 @@ pub fn scan_python_source(rel_path: &str, source: &str) -> Result<ScanResult, Sc
         modules: Vec::new(),
         symbols: ctx.symbols.into_iter().collect(),
         contracts,
+        refs,
         ignored_test_items: 0,
     })
 }

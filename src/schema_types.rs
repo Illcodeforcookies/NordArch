@@ -56,6 +56,8 @@ pub struct ArchIncludeSpec {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rejected_paths: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub allow_duplicate_symbols: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub zones: Vec<ZoneSpec>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub blocks: Vec<BlockSpec>,
@@ -97,6 +99,8 @@ pub struct RulesSpec {
     pub forbid_tag_deps: Vec<ForbidTagRule>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rejected_paths: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub allow_duplicate_symbols: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -244,7 +248,7 @@ pub struct ZonePos {
     pub y: f64,
 }
 
-pub const OBSERVED_SCANNER_VERSION: u32 = 6;
+pub const OBSERVED_SCANNER_VERSION: u32 = 7;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ObservedCsProject {
@@ -318,6 +322,8 @@ pub struct ObservedFile {
     pub symbols: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub contracts: Vec<ContractItem>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub refs: Vec<String>,
     #[serde(default, skip_serializing_if = "is_zero_usize")]
     pub ignored_test_items: usize,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -355,6 +361,8 @@ pub struct ScanResult {
     pub symbols: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub contracts: Vec<ContractItem>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub refs: Vec<String>,
     #[serde(default)]
     pub ignored_test_items: usize,
 }

@@ -1,58 +1,33 @@
 import { createActionController } from "./actions.js";
 import { createMapCanvas } from "./canvas.js";
-import { fetchBlockContracts } from "./contracts.js";
+import { ensureBlockContractsState, refreshOpenContractViews, toggleSymbolRefsState } from "./contracts.js";
 import { applyStaticTranslations, applyTheme, normalizeLang, normalizeTheme, t } from "./i18n.js";
 import { createLensHandlers, loadGhostDiffIntoState, renderLensStage, updateTopbarView } from "./lenses.js";
+import { copyLocation, createLiveController, openInEditor } from "./live.js";
 import { renderSidePanel } from "./panel.js";
 import { copyTextToClipboard } from "./prompt.js";
 import { createSpotlight } from "./spotlight.js";
 
+const byId = (id) => document.getElementById(id);
 const els = {
-  projectName: document.getElementById("project-name"),
-  readonlyBadge: document.getElementById("readonly-badge"),
-  healthPill: document.getElementById("health-pill"),
-  btnZoomSystem: document.getElementById("btn-zoom-system"),
-  btnZoomCity: document.getElementById("btn-zoom-city"),
-  countZones: document.getElementById("count-zones"),
-  countBlocks: document.getElementById("count-blocks"),
-  btnProblems: document.getElementById("btn-problems"),
-  countProblems: document.getElementById("count-problems"),
-  btnDetours: document.getElementById("btn-detours"),
-  countRedundant: document.getElementById("count-redundant"),
-  btnDrift: document.getElementById("btn-drift"),
-  countDrift: document.getElementById("count-drift"),
-  btnDocs: document.getElementById("btn-docs"),
-  countDocs: document.getElementById("count-docs"),
-  btnSearch: document.getElementById("btn-search"),
-  btnFit: document.getElementById("btn-fit"),
-  btnResetLayout: document.getElementById("btn-reset-layout"),
-  btnTheme: document.getElementById("btn-theme"),
-  selectTheme: document.getElementById("select-theme"),
-  btnGhost: document.getElementById("btn-ghost"),
-  ghostRefGroup: document.getElementById("ghost-ref-group"),
-  ghostBaseInput: document.getElementById("ghost-base-input"),
-  btnGhostRefresh: document.getElementById("btn-ghost-refresh"),
-  ghostBanner: document.getElementById("ghost-banner"),
-  ghostBannerText: document.getElementById("ghost-banner-text"),
-  canvasStage: document.getElementById("canvas-stage"),
-  lensStage: document.getElementById("lens-stage"),
-  lensBtns: [...document.querySelectorAll("[data-lens]")],
-  btnLangSv: document.getElementById("btn-lang-sv"),
-  btnLangEn: document.getElementById("btn-lang-en"),
-  btnZoomIn: document.getElementById("btn-zoom-in"),
-  btnZoomOut: document.getElementById("btn-zoom-out"),
-  btnZoom100: document.getElementById("btn-zoom-100"),
-  stageBanner: document.getElementById("stage-banner"),
-  stageBannerText: document.getElementById("stage-banner-text"),
-  stageBannerClear: document.getElementById("stage-banner-clear"),
-  sidePanel: document.getElementById("side-panel"),
-  spotlightBackdrop: document.getElementById("spotlight-backdrop"),
-  spotlightInput: document.getElementById("spotlight-input"),
-  spotlightMeta: document.getElementById("spotlight-meta"),
-  spotlightResults: document.getElementById("spotlight-results"),
-  actionBackdrop: document.getElementById("action-modal-backdrop"),
-  actionModal: document.getElementById("action-modal"),
-  toast: document.getElementById("toast"),
+  projectName: byId("project-name"), readonlyBadge: byId("readonly-badge"), healthPill: byId("health-pill"),
+  btnZoomSystem: byId("btn-zoom-system"), btnZoomCity: byId("btn-zoom-city"),
+  countZones: byId("count-zones"), countBlocks: byId("count-blocks"),
+  btnProblems: byId("btn-problems"), countProblems: byId("count-problems"),
+  btnDetours: byId("btn-detours"), countRedundant: byId("count-redundant"),
+  btnDrift: byId("btn-drift"), countDrift: byId("count-drift"),
+  btnDocs: byId("btn-docs"), countDocs: byId("count-docs"),
+  btnSearch: byId("btn-search"), btnFit: byId("btn-fit"), btnLive: byId("btn-live"),
+  btnResetLayout: byId("btn-reset-layout"), btnTheme: byId("btn-theme"), selectTheme: byId("select-theme"),
+  btnGhost: byId("btn-ghost"), ghostRefGroup: byId("ghost-ref-group"), ghostBaseInput: byId("ghost-base-input"),
+  btnGhostRefresh: byId("btn-ghost-refresh"), ghostBanner: byId("ghost-banner"), ghostBannerText: byId("ghost-banner-text"),
+  canvasStage: byId("canvas-stage"), lensStage: byId("lens-stage"), lensBtns: [...document.querySelectorAll("[data-lens]")],
+  btnLangSv: byId("btn-lang-sv"), btnLangEn: byId("btn-lang-en"),
+  btnZoomIn: byId("btn-zoom-in"), btnZoomOut: byId("btn-zoom-out"), btnZoom100: byId("btn-zoom-100"),
+  stageBanner: byId("stage-banner"), stageBannerText: byId("stage-banner-text"), stageBannerClear: byId("stage-banner-clear"),
+  sidePanel: byId("side-panel"), spotlightBackdrop: byId("spotlight-backdrop"), spotlightInput: byId("spotlight-input"),
+  spotlightMeta: byId("spotlight-meta"), spotlightResults: byId("spotlight-results"),
+  actionBackdrop: byId("action-modal-backdrop"), actionModal: byId("action-modal"), toast: byId("toast"),
 };
 
 const appState = {
@@ -84,25 +59,15 @@ const appState = {
   contractsCache: {},
   contractsLoading: false,
   contractsError: null,
+  expandedRefKey: null,
+  refsCache: {},
+  refsLoading: false,
   toastTimer: null,
   lastCopiedPrompt: "",
 };
 
-async function ensureBlockContracts(blockId) {
-  if (!blockId) return;
-  const cached = appState.contractsCache[blockId];
-  if (cached?.hasNeighbors) return;
-  appState.contractsLoading = true;
-  appState.contractsError = null;
-  syncView();
-  try {
-    await fetchBlockContracts(blockId, true, appState.contractsCache);
-  } catch (err) {
-    appState.contractsError = err.message;
-  } finally {
-    appState.contractsLoading = false;
-    syncView();
-  }
+function ensureBlockContracts(blockId) {
+  return ensureBlockContractsState(appState, blockId, syncView);
 }
 
 function safeLocalGet(key, fallback) {
@@ -150,6 +115,7 @@ function selectBlockAndSync(blockId, { additive = false, forceCity = false } = {
   appState.blockTab = "overview";
   appState.contractsFilter = "";
   appState.contractsError = null;
+  appState.expandedRefKey = null;
   appState.customIntent = null;
   syncView();
   if (appState.includeNeighborContracts) ensureBlockContracts(appState.selectedBlockIds[0]);
@@ -243,6 +209,15 @@ const panelHandlers = {
     if (appState.includeNeighborContracts && appState.selectedBlockIds.length > 0) {
       ensureBlockContracts(appState.selectedBlockIds[0]);
     }
+  },
+  onToggleRefs(blockId, symbolName) {
+    return toggleSymbolRefsState(appState, blockId, symbolName, syncView, showToast);
+  },
+  onCopyLoc(path, line) {
+    copyLocation(path, line, appState.lang, showToast);
+  },
+  onOpenLoc(path, line) {
+    openInEditor(path, line, appState.lang, showToast);
   },
   async onCopyMission(promptText) {
     appState.lastCopiedPrompt = promptText;
@@ -375,6 +350,7 @@ const actions = createActionController({
       appState.customIntent = null;
     }
     await loadModel(true);
+    await liveCtrl.syncFromServer();
   },
 });
 
@@ -414,15 +390,16 @@ async function loadModel(preserveCamera = false) {
   appState.model = model;
   appState.contractsCache = {};
   appState.contractsError = null;
-  if (model.lang) {
-    appState.lang = normalizeLang(model.lang);
-    safeLocalSet("nordarch.lang", appState.lang);
-  }
-  if (model.theme) {
-    appState.theme = normalizeTheme(model.theme);
-    safeLocalSet("nordarch.theme", appState.theme);
-  }
+  appState.refsCache = {};
   if (!preserveCamera) {
+    if (model.lang) {
+      appState.lang = normalizeLang(model.lang);
+      safeLocalSet("nordarch.lang", appState.lang);
+    }
+    if (model.theme) {
+      appState.theme = normalizeTheme(model.theme);
+      safeLocalSet("nordarch.theme", appState.theme);
+    }
     appState.zoomLevel = model.default_zoom === "system" ? "system" : "city";
     if (model.git_base_ref) {
       appState.showGhost = true;
@@ -436,7 +413,32 @@ async function loadModel(preserveCamera = false) {
     fetchGhostDiff();
   }
   syncView();
+  if (preserveCamera) {
+    refreshOpenContractViews(appState, syncView, showToast);
+  }
 }
+
+const liveCtrl = createLiveController({
+  intervalMs: 2500,
+  shouldDefer: () =>
+    actions.isOpen() ||
+    spotlight.isOpen() ||
+    Boolean(document.activeElement?.closest("#side-panel input, #side-panel textarea")),
+  async onChange() {
+    await loadModel(true);
+    showToast(t(appState.lang, "live.updated"));
+  },
+  onStatusChange(active) {
+    els.btnLive?.classList.toggle("active", active);
+    els.btnLive?.setAttribute("aria-pressed", String(active));
+  },
+});
+if (window.__NORDARCH_DEBUG__) window.__NORDARCH_DEBUG__.live = liveCtrl;
+els.btnLive?.addEventListener("click", () => {
+  const active = liveCtrl.toggle();
+  showToast(t(appState.lang, active ? "live.resumed" : "live.paused"));
+});
+document.addEventListener("focusout", () => setTimeout(() => liveCtrl.flushPending(), 50));
 
 els.btnZoomSystem.addEventListener("click", () => {
   appState.zoomLevel = "system";
@@ -522,7 +524,9 @@ window.addEventListener("keydown", (ev) => {
   }
 });
 
-loadModel(false).catch((err) => {
-  console.error("Kunde inte ladda NordArch UI:", err);
-  els.sidePanel.textContent = `Load error: ${err.message}`;
-});
+loadModel(false)
+  .then(() => liveCtrl.start())
+  .catch((err) => {
+    console.error("Kunde inte ladda NordArch UI:", err);
+    els.sidePanel.textContent = `Load error: ${err.message}`;
+  });

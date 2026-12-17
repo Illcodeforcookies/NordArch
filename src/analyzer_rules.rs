@@ -1,3 +1,4 @@
+use super::analyzer_types::FileEdge;
 use crate::schema::{ArchSpec, BlockSpec, BlockStatus, CheckFinding, ObservedFile, Severity, ZoneSpec};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -129,6 +130,100 @@ pub(super) fn check_missing_symbols(
                     block_id: Some(block.id.clone()),
                 });
             }
+        }
+    }
+}
+
+pub(super) fn check_edge_rules(
+    spec: &ArchSpec,
+    file_edges: &[FileEdge],
+    file_map: &BTreeMap<&str, &ObservedFile>,
+    zone_map: &BTreeMap<&str, &ZoneSpec>,
+    block_map: &BTreeMap<&str, &BlockSpec>,
+    findings: &mut BTreeSet<CheckFinding>,
+) {
+    for edge in file_edges {
+        let Some(to_file) = file_map.get(edge.to.as_str()) else {
+            continue;
+        };
+        let Some(to_bid) = to_file.block_id.as_deref() else {
+            continue;
+        };
+        let Some(to_block) = block_map.get(to_bid) else {
+            continue;
+        };
+        let from_bid = file_map
+            .get(edge.from.as_str())
+            .and_then(|f| f.block_id.as_deref());
+        let via_suffix = if edge.via_reexport.is_empty() {
+            String::new()
+        } else {
+            format!(" (via {})", edge.via_reexport.join(" -> "))
+        };
+
+        if let Some(fb_id) = from_bid {
+            if fb_id == to_bid {
+                continue;
+            }
+            if let Some(from_block) = block_map.get(fb_id) {
+                if let Some(v) = check_zone_dep(zone_map, from_block, to_block) {
+                    findings.insert(CheckFinding {
+                        severity: Severity::Red,
+                        rule: v.rule.to_string(),
+                        message: format!(
+                            "{}[{}] -> {}[{}] ej tillåten ({} -> {}){}",
+                            from_block.id,
+                            from_block.zone,
+                            to_block.id,
+                            to_block.zone,
+                            edge.from,
+                            edge.to,
+                            via_suffix
+                        ),
+                        path: Some(edge.from.clone()),
+                        block_id: Some(from_block.id.clone()),
+                    });
+                }
+
+                for v in check_forbid_tag_deps(spec, from_block, to_block) {
+                    findings.insert(CheckFinding {
+                        severity: Severity::Red,
+                        rule: v.rule.to_string(),
+                        message: format!(
+                            "{} -> {} förbjuden: {} ({} -> {}){}",
+                            from_block.id,
+                            to_block.id,
+                            v.detail,
+                            edge.from,
+                            edge.to,
+                            via_suffix
+                        ),
+                        path: Some(edge.from.clone()),
+                        block_id: Some(from_block.id.clone()),
+                    });
+                }
+            }
+        }
+
+        // Fasadkontroll: första hoppet som går in i `to_block` måste vara klossens deklarerade `facade`.
+        let entry_in_to_block = entry_file_in_block(
+            &edge.via_reexport,
+            &edge.to,
+            file_map,
+            to_bid,
+        );
+
+        if let Some(v) = check_facade_bypass(from_bid, to_block, entry_in_to_block) {
+            findings.insert(CheckFinding {
+                severity: Severity::Red,
+                rule: v.rule.to_string(),
+                message: format!(
+                    "{} kringgår fasaden i '{}': {}{}",
+                    edge.from, to_block.id, v.detail, via_suffix
+                ),
+                path: Some(edge.from.clone()),
+                block_id: from_bid.map(str::to_string),
+            });
         }
     }
 }

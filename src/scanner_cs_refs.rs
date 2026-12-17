@@ -1,5 +1,23 @@
 use super::scanner_cs_lexer::{CsTokKind, CsToken};
+use crate::schema::normalize_ref_idents;
 use std::collections::BTreeSet;
+
+pub(super) fn extract_cs_refs_from_imports(imports: &BTreeSet<String>) -> Vec<String> {
+    let mut raw = Vec::new();
+    for imp in imports {
+        if let Some(name) = imp
+            .strip_prefix("type::")
+            .or_else(|| imp.strip_prefix("call::"))
+        {
+            raw.push(name.to_string());
+        } else if let Some(q) = imp.strip_prefix("ref::") {
+            if let Some(last) = q.rsplit('.').next() {
+                raw.push(last.to_string());
+            }
+        }
+    }
+    normalize_ref_idents(raw)
+}
 
 pub(super) const TEST_ATTRS: &[&str] = &[
     "Fact",

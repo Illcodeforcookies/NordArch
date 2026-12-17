@@ -17,9 +17,9 @@ pub use scanner_cs_proj::{parse_csproj_usings, CsProjInfo};
 
 use scanner_cs_lexer::{lex_csharp, CsTokKind, CsToken};
 use scanner_cs_refs::{
-    detect_extension_method_name, extract_static_member_name, find_matching, find_stmt_end,
-    ident_text_at, is_kw, kw_at, read_qualified_name, scan_tokens_for_refs, skip_balanced_angles,
-    skip_declaration_after_attrs, TEST_ATTRS,
+    detect_extension_method_name, extract_cs_refs_from_imports, extract_static_member_name,
+    find_matching, find_stmt_end, ident_text_at, is_kw, kw_at, read_qualified_name,
+    scan_tokens_for_refs, skip_balanced_angles, skip_declaration_after_attrs, TEST_ATTRS,
 };
 
 pub fn scan_csharp_source(rel_path: &str, source: &str) -> Result<ScanResult, ScanError> {
@@ -40,6 +40,7 @@ pub fn scan_csharp_source(rel_path: &str, source: &str) -> Result<ScanResult, Sc
     };
     parser.parse_scope(tokens.len(), true);
 
+    let refs = extract_cs_refs_from_imports(&parser.imports);
     let imports = parser
         .imports
         .into_iter()
@@ -61,6 +62,7 @@ pub fn scan_csharp_source(rel_path: &str, source: &str) -> Result<ScanResult, Sc
         modules: parser.modules.into_iter().collect(),
         symbols: parser.symbols.into_iter().collect(),
         contracts,
+        refs,
         ignored_test_items: parser.ignored_test_items,
     })
 }

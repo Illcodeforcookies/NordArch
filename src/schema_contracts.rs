@@ -259,6 +259,17 @@ pub fn extract_preceding_comment(
     }
 }
 
+pub fn normalize_ref_idents<I: IntoIterator<Item = String>>(items: I) -> Vec<String> {
+    let mut out: Vec<String> = items
+        .into_iter()
+        .map(|s| s.trim().to_string())
+        .filter(|s| s.chars().count() >= 2)
+        .collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
 pub fn sort_contracts(contracts: &mut Vec<ContractItem>) {
     for item in contracts.iter_mut() {
         item.members.sort_by(|a, b| {

@@ -32,7 +32,52 @@ function matchesFilter(needle, item, members) {
   );
 }
 
-export function renderContractsTabHtml(block, bundle, filterQuery, loading, error, lang) {
+export async function fetchSymbolRefs(blockId, symbolName, cache) {
+  if (!blockId || !symbolName) return null;
+  const key = `${blockId}::${symbolName}`;
+  if (cache?.[key]) return cache[key];
+  const url = `/api/refs?symbol=${encodeURIComponent(symbolName)}&block=${encodeURIComponent(blockId)}`;
+  const res = await fetch(url, { cache: "no-store" });
+  if (!res.ok) {
+    const txt = await res.text();
+    throw new Error(txt || `HTTP ${res.status}`);
+  }
+  const data = await res.json();
+  if (cache) cache[key] = data;
+  return data;
+}
+
+function renderInlineRefsBox(refsReport, loading, lang) {
+  if (loading && !refsReport) {
+    return `<div class="contract-refs-box"><span class="panel-summary">${esc(t(lang, "contracts.refs_loading"))}</span></div>`;
+  }
+  const refs = refsReport?.references || [];
+  if (refs.length === 0) {
+    return `<div class="contract-refs-box"><span class="panel-summary">${esc(t(lang, "contracts.used_by_none"))}</span></div>`;
+  }
+  const rows = refs
+    .map((r) => {
+      const chip = r.block_id
+        ? `<button type="button" class="link-chip" data-jump="${esc(r.block_id)}">${esc(r.block_id)}</button>`
+        : "";
+      return `<div class="contract-ref-row">
+        <div class="contract-ref-top">
+          ${chip}
+          <span class="tag">${esc(r.ref_kind)}</span>
+          <button type="button" class="loc-open-btn btn-open-loc" data-open-path="${esc(r.path)}" data-open-line="1" title="${esc(t(lang, "loc.open_title"))}">↗</button>
+        </div>
+        <button type="button" class="loc-btn btn-copy-loc contract-ref-path" data-copy-path="${esc(r.path)}" data-copy-line="1" title="${esc(t(lang, "loc.copy_title"))}">${esc(r.path)}</button>
+      </div>`;
+    })
+    .join("");
+  return `<div class="contract-refs-box">
+    <div class="contract-refs-title">${esc(t(lang, "contracts.used_by", { n: refs.length }))}</div>
+    ${rows}
+  </div>`;
+}
+
+export function renderContractsTabHtml(block, bundle, filterQuery, loading, error, lang, refsState = {}) {
+  const { expandedRefKey = null, refsCache = {}, refsLoading = false } = refsState;
   const filterVal = filterQuery || "";
   const needle = filterVal.trim().toLowerCase();
   const searchBox = `<div class="section-block">
@@ -73,22 +118,36 @@ export function renderContractsTabHtml(block, bundle, filterQuery, loading, erro
             ? `<div class="contract-members">${visibleMembers
                 .map(
                   (m) => `<div class="contract-member-row">
-                    <span class="contract-line">L${m.line}</span>
+                    <button type="button" class="contract-line loc-btn btn-copy-loc" data-copy-path="${esc(f.path)}" data-copy-line="${m.line}" title="${esc(t(lang, "loc.copy_title"))}">L${m.line}</button>
+                    <button type="button" class="loc-open-btn btn-open-loc" data-open-path="${esc(f.path)}" data-open-line="${m.line}" title="${esc(t(lang, "loc.open_title"))}">↗</button>
                     <span class="tag">${esc(m.kind)}</span>
                     <code class="contract-sig">${esc(m.signature)}</code>
                   </div>`
                 )
                 .join("")}</div>`
             : "";
+          const usage = (f.usages || []).find((u) => u.name === c.name && u.line === c.line);
+          const refCount = usage ? usage.ref_count : 0;
+          const unusedBadge =
+            usage?.status === "possibly_unused"
+              ? `<span class="unused-tip-badge">▲ ${esc(t(lang, "contracts.unused_tip"))}</span>`
+              : "";
+          const refKey = `${block.id}::${c.name}`;
+          const isExpanded = expandedRefKey === refKey;
+          const refsBoxHtml = isExpanded ? renderInlineRefsBox(refsCache[refKey], refsLoading, lang) : "";
           return `<div class="contract-card">
             <div class="contract-card-head">
-              <span class="contract-line">L${c.line}</span>
+              <button type="button" class="contract-line loc-btn btn-copy-loc" data-copy-path="${esc(f.path)}" data-copy-line="${c.line}" title="${esc(t(lang, "loc.copy_title"))}">L${c.line}</button>
+              <button type="button" class="loc-open-btn btn-open-loc" data-open-path="${esc(f.path)}" data-open-line="${c.line}" title="${esc(t(lang, "loc.open_title"))}">↗</button>
               <span class="tag">${esc(c.kind)}</span>
               <strong class="contract-name">${esc(c.name)}</strong>
+              ${unusedBadge}
+              <button type="button" class="ref-count-btn btn-show-refs" data-ref-symbol="${esc(c.name)}" data-ref-block="${esc(block.id)}" aria-expanded="${isExpanded ? "true" : "false"}">↳ ${refCount}</button>
             </div>
             <code class="contract-sig">${esc(c.signature)}</code>
             ${c.doc ? `<div class="contract-doc">${esc(c.doc)}</div>` : ""}
             ${membersHtml}
+            ${refsBoxHtml}
           </div>`;
         })
         .filter(Boolean)
@@ -150,4 +209,80 @@ export function formatNeighborContractsForPrompt(bundle, lang = "sv") {
     lines.push(isEn ? `- (+${omittedBlocks} more neighbors; run nordarch api <block>)` : `- (+${omittedBlocks} fler grannar; kör nordarch api <kloss>)`);
   }
   return lines;
+}
+
+export async function toggleSymbolRefsState(appState, blockId, symbolName, syncView, showToast) {
+  const key = `${blockId}::${symbolName}`;
+  if (appState.expandedRefKey === key) {
+    appState.expandedRefKey = null;
+    syncView();
+    return;
+  }
+  appState.expandedRefKey = key;
+  if (!appState.refsCache[key]) {
+    appState.refsLoading = true;
+    syncView();
+    try {
+      await fetchSymbolRefs(blockId, symbolName, appState.refsCache);
+    } catch (err) {
+      showToast?.(err.message);
+    } finally {
+      appState.refsLoading = false;
+    }
+  }
+  syncView();
+}
+
+export async function ensureBlockContractsState(appState, blockId, syncView) {
+  if (!blockId) return;
+  const cached = appState.contractsCache[blockId];
+  if (cached?.hasNeighbors) return;
+  appState.contractsLoading = true;
+  appState.contractsError = null;
+  syncView();
+  try {
+    await fetchBlockContracts(blockId, true, appState.contractsCache);
+  } catch (err) {
+    appState.contractsError = err.message;
+  } finally {
+    appState.contractsLoading = false;
+    syncView();
+  }
+}
+
+export async function refreshOpenContractViews(appState, syncView, showToast) {
+  if (appState.blockTab !== "contracts" || appState.selectedBlockIds.length === 0) return;
+  const bid = appState.selectedBlockIds[0];
+  await ensureBlockContractsState(appState, bid, syncView);
+  if (appState.expandedRefKey && appState.expandedRefKey.startsWith(`${bid}::`)) {
+    const sym = appState.expandedRefKey.slice(bid.length + 2);
+    appState.refsLoading = true;
+    syncView();
+    try {
+      await fetchSymbolRefs(bid, sym, appState.refsCache);
+    } catch (err) {
+      showToast?.(err.message);
+    } finally {
+      appState.refsLoading = false;
+      syncView();
+    }
+  }
+}
+
+export function bindPanelLocationAndRefEvents(panelEl, handlers) {
+  panelEl.querySelectorAll(".btn-copy-loc").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      handlers.onCopyLoc?.(btn.getAttribute("data-copy-path"), Number(btn.getAttribute("data-copy-line") || 0));
+    });
+  });
+  panelEl.querySelectorAll(".btn-open-loc").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      handlers.onOpenLoc?.(btn.getAttribute("data-open-path"), Number(btn.getAttribute("data-open-line") || 1));
+    });
+  });
+  panelEl.querySelectorAll(".btn-show-refs").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      handlers.onToggleRefs?.(btn.getAttribute("data-ref-block"), btn.getAttribute("data-ref-symbol"));
+    });
+  });
 }

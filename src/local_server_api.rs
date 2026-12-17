@@ -1,12 +1,12 @@
 use crate::analyzer::{
     apply_block_add, apply_block_update, apply_drift_approve_file, apply_drift_reject_file,
     apply_matrix_set, apply_proposal, compute_arch_diff, compute_block_contracts_bundle,
-    evaluate_architecture_with_docs, ArchitectureAnalysis, BlockAddInput, BlockUpdateInput,
-    MatrixSetInput, PatchResult,
+    compute_refs_report, evaluate_architecture_with_docs, ArchitectureAnalysis, BlockAddInput,
+    BlockUpdateInput, MatrixSetInput, PatchResult,
 };
 use crate::storage::{
-    delete_proposal, load_arch_spec_in_root, load_git_baseline, load_or_scan_project,
-    load_proposal, mutate_arch_atomic_in_root, resolve_default_base_ref,
+    compute_workspace_fingerprint, delete_proposal, load_arch_spec_in_root, load_git_baseline,
+    load_or_scan_project, load_proposal, mutate_arch_atomic_in_root, resolve_default_base_ref,
 };
 use serde::Deserialize;
 use tiny_http::Request;
@@ -66,6 +66,56 @@ pub(super) fn handle_contracts_get(req: Request, raw_url: &str, config: &UiServe
     };
     match compute_block_contracts_bundle(&analysis, &target, include_neighbors) {
         Ok(bundle) => match serde_json::to_string(&bundle) {
+            Ok(json) => respond_json(req, 200, &json),
+            Err(e) => respond_error(req, 500, &format!("Serialiseringsfel: {e}")),
+        },
+        Err(err) => respond_error(req, 404, &err.message),
+    }
+}
+
+pub(super) fn handle_fingerprint_get(req: Request, config: &UiServerConfig) {
+    match compute_workspace_fingerprint(
+        &config.project_root,
+        &config.arch_path,
+        config.layout_read_path.as_deref(),
+        config.proposals_dir.as_deref(),
+    ) {
+        Ok(fp) => {
+            let body = serde_json::json!({
+                "fingerprint": fp.fingerprint,
+                "file_count": fp.file_count,
+            })
+            .to_string();
+            respond_json(req, 200, &body);
+        }
+        Err(err) => respond_error(req, 500, &err.to_string()),
+    }
+}
+
+pub(super) fn handle_refs_get(req: Request, raw_url: &str, config: &UiServerConfig) {
+    let symbol = query_param(raw_url, "symbol")
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    let Some(symbol) = symbol else {
+        respond_error(req, 400, "Saknar query-parameter 'symbol'.");
+        return;
+    };
+    let block = query_param(raw_url, "block")
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    let query = match block {
+        Some(bid) if !symbol.contains("::") => format!("{bid}::{symbol}"),
+        _ => symbol,
+    };
+    let analysis = match load_current_analysis(config) {
+        Ok(a) => a,
+        Err(err) => {
+            respond_error(req, 500, &err);
+            return;
+        }
+    };
+    match compute_refs_report(&analysis, &query, None) {
+        Ok(report) => match serde_json::to_string(&report) {
             Ok(json) => respond_json(req, 200, &json),
             Err(e) => respond_error(req, 500, &format!("Serialiseringsfel: {e}")),
         },

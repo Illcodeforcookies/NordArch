@@ -267,6 +267,17 @@ pub(super) fn validate_rejected_paths(paths: &[String]) -> Result<(), SchemaErro
     Ok(())
 }
 
+pub(super) fn validate_allow_duplicate_symbols(items: &[String]) -> Result<(), SchemaError> {
+    for s in items {
+        if s.trim().is_empty() {
+            return Err(SchemaError::new(
+                "rules.allow_duplicate_symbols får inte innehålla tomma poster.",
+            ));
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn validate_includes(paths: &[String]) -> Result<(), SchemaError> {
     for p in paths {
         if !is_safe_rel_path(p) {

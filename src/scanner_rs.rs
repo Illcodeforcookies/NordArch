@@ -9,6 +9,8 @@ use syn::{Item, Path, QSelf, UseTree, Visibility};
 mod scanner_rs_attrs;
 #[path = "scanner_rs_contracts.rs"]
 mod scanner_rs_contracts;
+#[path = "scanner_rs_refs.rs"]
+mod scanner_rs_refs;
 
 use scanner_rs_attrs::{
     expr_attrs, extract_path_attr, impl_item_attrs, is_test_only_attrs, item_attrs, stmt_attrs,
@@ -31,6 +33,7 @@ pub fn scan_rust_source(rel_path: &str, source: &str) -> Result<ScanResult, Scan
     collector.resolve_inline_paths();
 
     let contracts = scanner_rs_contracts::extract_rs_contracts(clean, &file);
+    let refs = scanner_rs_refs::extract_rust_refs(&file);
     Ok(ScanResult {
         path: norm_path,
         language: "rust".to_string(),
@@ -39,6 +42,7 @@ pub fn scan_rust_source(rel_path: &str, source: &str) -> Result<ScanResult, Scan
         modules: collector.modules.into_iter().collect(),
         symbols: collector.symbols.into_iter().collect(),
         contracts,
+        refs,
         ignored_test_items: collector.ignored_test_items,
     })
 }

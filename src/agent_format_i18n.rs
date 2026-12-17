@@ -241,6 +241,12 @@ pub(super) fn localize_finding_message(rule: &str, msg: &str, lang: OutputLang) 
             .replacen("Avslagen drift-fil finns kvar på disk: ", "Rejected drift file still on disk: ", 1)
             .replace("(ta bort filen eller godkänn till en kloss)", "(delete file or approve to a block)"),
         "parse_error" => msg.replacen("Kunde inte parsa AST:", "Failed to parse AST:", 1),
+        "possible_duplicate" => msg.replacen(
+            "Möjlig dubblettsymbol ",
+            "Possible duplicate symbol ",
+            1,
+        )
+        .replace(" i flera klossar: ", " across blocks: "),
         _ => msg.to_string(),
     }
 }

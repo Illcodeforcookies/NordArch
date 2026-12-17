@@ -1,6 +1,9 @@
 use super::agent_format_i18n::{labels_for, localize_finding_message, OutputLang};
 use super::{apply_token_budget, join_capped, severity_label, to_pretty_json, FormatOptions};
-use crate::analyzer::{ApiReport, ArchDiffReport, FlowReport, MatrixCellStatus, MatrixReport};
+use crate::analyzer::{
+    ApiReport, ArchDiffReport, ContractUsageStatus, FlowReport, MatrixCellStatus, MatrixReport,
+    RefKind, RefsReport,
+};
 use crate::schema::ContractKind;
 
 pub fn format_flow(report: &FlowReport, opts: &FormatOptions) -> String {
@@ -217,6 +220,13 @@ pub fn format_api(report: &ApiReport, opts: &FormatOptions) -> String {
         report.member_count,
         if sv { "medlemmar" } else { "members" }
     ));
+    if report.possibly_unused_count > 0 {
+        meta.push(format!(
+            "{} {}",
+            report.possibly_unused_count,
+            if sv { "troligen oanvända" } else { "possibly unused" }
+        ));
+    }
     let mut lines = vec![format!("API {} ({})", report.target, meta.join(" · "))];
 
     for f in &report.files {
@@ -237,7 +247,28 @@ pub fn format_api(report: &ApiReport, opts: &FormatOptions) -> String {
                 .as_deref()
                 .map(|d| format!(" — {d}"))
                 .unwrap_or_default();
-            lines.push(format!("  L{} [{kind}] {}{doc_part}", c.line, c.signature));
+            let usage_tag = f
+                .usages
+                .iter()
+                .find(|u| u.name == c.name && u.line == c.line)
+                .map(|u| {
+                    if u.ref_count > 0 {
+                        format!(" (refs: {})", u.ref_count)
+                    } else if u.status == ContractUsageStatus::PossiblyUnused {
+                        if sv {
+                            " [tips: troligen oanvänd]".to_string()
+                        } else {
+                            " [hint: possibly unused]".to_string()
+                        }
+                    } else {
+                        String::new()
+                    }
+                })
+                .unwrap_or_default();
+            lines.push(format!(
+                "  L{} [{kind}] {}{doc_part}{usage_tag}",
+                c.line, c.signature
+            ));
             for m in &c.members {
                 let mkind = contract_kind_label(m.kind);
                 lines.push(format!("    L{} [{mkind}] {}", m.line, m.signature));
@@ -249,6 +280,59 @@ pub fn format_api(report: &ApiReport, opts: &FormatOptions) -> String {
             "Inga publika kontrakt hittades.".to_string()
         } else {
             "No public contracts found.".to_string()
+        });
+    }
+    apply_token_budget(&lines, opts.max_tokens, l.use_json_hint, l.more_word)
+}
+
+pub fn format_refs(report: &RefsReport, opts: &FormatOptions) -> String {
+    if opts.json {
+        return to_pretty_json(report);
+    }
+    let l = labels_for(opts.lang);
+    let sv = opts.lang == OutputLang::Sv;
+    let mut lines = vec![format!(
+        "REFS {} ({} {} · {} {})",
+        report.query,
+        report.definitions.len(),
+        if sv { "def" } else { "defs" },
+        report.total_references,
+        if sv { "ref" } else { "refs" }
+    )];
+    if !report.caller_blocks.is_empty() {
+        lines.push(format!(
+            "{}: {}",
+            if sv { "ANROPANDE KLOSSAR" } else { "CALLER BLOCKS" },
+            join_capped(&report.caller_blocks, 8, ", ")
+        ));
+    }
+    for d in &report.definitions {
+        let blk = d.block_id.as_deref().unwrap_or("-");
+        lines.push(format!(
+            "DEF [{blk}] {}:{} [{}] {}",
+            d.path, d.line, d.kind, d.signature
+        ));
+    }
+    for r in &report.references {
+        let blk = r.block_id.as_deref().unwrap_or("-");
+        let kind = match r.ref_kind {
+            RefKind::Import => "import",
+            RefKind::Reexport => "reexport",
+            RefKind::Usage => "usage",
+            RefKind::Axaml => "axaml",
+        };
+        let via = if r.via_reexport.is_empty() {
+            String::new()
+        } else {
+            format!(" (via {})", r.via_reexport.join(" -> "))
+        };
+        lines.push(format!("REF [{blk}] {} [{kind}]{via}", r.path));
+    }
+    if report.definitions.is_empty() && report.references.is_empty() {
+        lines.push(if sv {
+            "Inga definitioner eller referenser hittades.".to_string()
+        } else {
+            "No definitions or references found.".to_string()
         });
     }
     apply_token_budget(&lines, opts.max_tokens, l.use_json_hint, l.more_word)

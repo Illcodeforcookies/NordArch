@@ -1,7 +1,9 @@
 #[path = "scanner_ts_contracts.rs"]
 mod scanner_ts_contracts;
 
-use crate::schema::{normalize_rel_path, strip_utf8_bom, ReexportRef, ScanError, ScanResult};
+use crate::schema::{
+    normalize_ref_idents, normalize_rel_path, strip_utf8_bom, ReexportRef, ScanError, ScanResult,
+};
 use oxc_allocator::Allocator;
 use oxc_ast::ast::{
     AssignmentTarget, BindingPattern, Declaration, ExportDefaultDeclarationKind, Expression,
@@ -44,6 +46,7 @@ pub fn scan_ts_source(rel_path: &str, source: &str) -> Result<ScanResult, ScanEr
     collector.visit_program(&parsed.program);
 
     let contracts = scanner_ts_contracts::extract_ts_contracts(clean, &parsed.program);
+    let refs = normalize_ref_idents(collector.refs);
     Ok(ScanResult {
         path: norm_path,
         language: lang.to_string(),
@@ -52,6 +55,7 @@ pub fn scan_ts_source(rel_path: &str, source: &str) -> Result<ScanResult, ScanEr
         modules: Vec::new(),
         symbols: collector.symbols.into_iter().collect(),
         contracts,
+        refs,
         ignored_test_items: 0,
     })
 }
@@ -61,6 +65,7 @@ struct TsCollector {
     imports: BTreeSet<String>,
     reexports: BTreeSet<ReexportRef>,
     symbols: BTreeSet<String>,
+    refs: BTreeSet<String>,
     // Sparar `local -> (source, imported_sym)` för 2-stegs `import { a }; export { a };`
     import_bindings: BTreeMap<String, (String, Option<String>)>,
 }
@@ -90,6 +95,8 @@ impl TsCollector {
                                     ImportDeclarationSpecifier::ImportSpecifier(s) => {
                                         let imported = module_export_name(&s.imported);
                                         let local = s.local.name.as_str().to_string();
+                                        self.refs.insert(imported.clone());
+                                        self.refs.insert(local.clone());
                                         self.imports.insert(format!("{source}::{imported}"));
                                         self.import_bindings
                                             .insert(local, (source.clone(), Some(imported)));
@@ -127,6 +134,8 @@ impl TsCollector {
                     for spec in &exp.specifiers {
                         let local = module_export_name(&spec.local);
                         let exported = module_export_name(&spec.exported);
+                        self.refs.insert(local.clone());
+                        self.refs.insert(exported.clone());
                         if let Some((source, orig_sym)) = self.import_bindings.get(&local) {
                             let alias = match orig_sym.as_deref() {
                                 Some(orig) if orig == exported => None,
@@ -148,6 +157,8 @@ impl TsCollector {
                     for spec in &exp.specifiers {
                         let local = module_export_name(&spec.local);
                         let exported = module_export_name(&spec.exported);
+                        self.refs.insert(local.clone());
+                        self.refs.insert(exported.clone());
                         let alias = (exported != local).then_some(exported);
                         self.reexports.insert(ReexportRef {
                             source: source.clone(),
@@ -329,6 +340,39 @@ impl<'a> Visit<'a> for TsCollector {
     fn visit_assignment_expression(&mut self, it: &oxc_ast::ast::AssignmentExpression<'a>) {
         self.collect_cjs_export(it);
         walk::walk_assignment_expression(self, it);
+    }
+
+    fn visit_identifier_reference(&mut self, it: &oxc_ast::ast::IdentifierReference<'a>) {
+        let name = it.name.as_str();
+        if name.len() >= 2 && !matches!(name, "undefined" | "console" | "window" | "document" | "Promise" | "Array" | "Object" | "String" | "Number" | "Boolean" | "Math" | "JSON" | "Error") {
+            self.refs.insert(name.to_string());
+        }
+    }
+
+    fn visit_static_member_expression(&mut self, it: &oxc_ast::ast::StaticMemberExpression<'a>) {
+        let prop = it.property.name.as_str();
+        if prop.len() >= 2 {
+            self.refs.insert(prop.to_string());
+        }
+        walk::walk_static_member_expression(self, it);
+    }
+
+    fn visit_ts_type_reference(&mut self, it: &oxc_ast::ast::TSTypeReference<'a>) {
+        collect_ts_type_name(&it.type_name, &mut self.refs);
+        walk::walk_ts_type_reference(self, it);
+    }
+}
+
+fn collect_ts_type_name(name: &oxc_ast::ast::TSTypeName<'_>, out: &mut BTreeSet<String>) {
+    match name {
+        oxc_ast::ast::TSTypeName::IdentifierReference(id) => {
+            out.insert(id.name.as_str().to_string());
+        }
+        oxc_ast::ast::TSTypeName::QualifiedName(q) => {
+            collect_ts_type_name(&q.left, out);
+            out.insert(q.right.name.as_str().to_string());
+        }
+        oxc_ast::ast::TSTypeName::ThisExpression(_) => {}
     }
 }
 

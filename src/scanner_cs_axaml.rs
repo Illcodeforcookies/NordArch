@@ -1,5 +1,7 @@
 use super::scanner_cs_proj::parse_xml_start_tags;
-use crate::schema::{normalize_rel_path, strip_utf8_bom, ModuleDecl, ScanError, ScanResult};
+use crate::schema::{
+    normalize_ref_idents, normalize_rel_path, strip_utf8_bom, ModuleDecl, ScanError, ScanResult,
+};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub fn scan_axaml_source(rel_path: &str, source: &str) -> Result<ScanResult, ScanError> {
@@ -24,6 +26,7 @@ pub fn scan_axaml_source(rel_path: &str, source: &str) -> Result<ScanResult, Sca
 
     let mut imports = BTreeSet::new();
     let mut modules = BTreeSet::new();
+    let mut refs = BTreeSet::new();
 
     for tag in &tags {
         resolve_tag_name(&tag.name, &ns_map, &mut imports);
@@ -53,7 +56,18 @@ pub fn scan_axaml_source(rel_path: &str, source: &str) -> Result<ScanResult, Sca
                     }
                 }
             }
-            scan_markup_extensions(v, &ns_map, &mut imports);
+            scan_markup_extensions(v, &ns_map, &mut imports, &mut refs);
+            scan_binding_refs(v, &mut refs);
+        }
+    }
+
+    for imp in &imports {
+        if let Some(q) = imp.strip_prefix("ref::") {
+            if let Some(last) = q.rsplit('.').next() {
+                refs.insert(last.to_string());
+            }
+        } else if let Some(ty) = imp.strip_prefix("type::") {
+            refs.insert(ty.to_string());
         }
     }
 
@@ -65,6 +79,7 @@ pub fn scan_axaml_source(rel_path: &str, source: &str) -> Result<ScanResult, Sca
         modules: modules.into_iter().collect(),
         symbols: Vec::new(),
         contracts: Vec::new(),
+        refs: normalize_ref_idents(refs),
         ignored_test_items: 0,
     })
 }
@@ -115,7 +130,12 @@ fn resolve_type_ref(expr: &str, ns_map: &BTreeMap<String, String>, imports: &mut
     }
 }
 
-fn scan_markup_extensions(val: &str, ns_map: &BTreeMap<String, String>, imports: &mut BTreeSet<String>) {
+fn scan_markup_extensions(
+    val: &str,
+    ns_map: &BTreeMap<String, String>,
+    imports: &mut BTreeSet<String>,
+    refs: &mut BTreeSet<String>,
+) {
     for (marker, is_static) in [("{x:Type", false), ("{x:Static", true)] {
         let mut search_from = 0usize;
         while let Some(rel) = val[search_from..].find(marker) {
@@ -141,14 +161,62 @@ fn scan_markup_extensions(val: &str, ns_map: &BTreeMap<String, String>, imports:
                             imports.insert(format!("ref::{ns}.{owner}"));
                         }
                     }
+                    if let Some((_, member)) = rest.split_once('.') {
+                        let mem_clean = clean_type_token(member);
+                        if !mem_clean.is_empty() {
+                            refs.insert(mem_clean);
+                        }
+                    }
                 } else {
                     let owner = clean_type_token(expr.split('.').next().unwrap_or(expr));
                     if !owner.is_empty() {
                         imports.insert(format!("type::{owner}"));
                     }
+                    if let Some((_, member)) = expr.split_once('.') {
+                        let mem_clean = clean_type_token(member);
+                        if !mem_clean.is_empty() {
+                            refs.insert(mem_clean);
+                        }
+                    }
                 }
             } else {
                 resolve_type_ref(expr, ns_map, imports);
+            }
+            search_from = start;
+        }
+    }
+}
+
+fn scan_binding_refs(val: &str, refs: &mut BTreeSet<String>) {
+    for marker in ["{Binding", "{CompiledBinding", "{ReflectionBinding"] {
+        let mut search_from = 0usize;
+        while let Some(rel) = val[search_from..].find(marker) {
+            let start = search_from + rel + marker.len();
+            let after = &val[start..];
+            if !after.starts_with(char::is_whitespace) && !after.starts_with('}') {
+                search_from = start;
+                continue;
+            }
+            let inner = after.trim_start().split('}').next().unwrap_or("");
+            let first_clause = inner.split(',').next().unwrap_or("").trim();
+            let raw_path = if let Some(rhs) = first_clause.strip_prefix("Path=") {
+                rhs.trim()
+            } else if first_clause.contains('=') {
+                ""
+            } else {
+                first_clause
+            };
+            let prop = raw_path
+                .trim_start_matches('^')
+                .split(['.', '[', ' ', '\t'])
+                .next()
+                .unwrap_or("")
+                .trim();
+            if !prop.is_empty()
+                && !matches!(prop, "Path" | "Mode" | "Source" | "RelativeSource" | "ElementName")
+                && prop.chars().all(|c| c.is_alphanumeric() || c == '_')
+            {
+                refs.insert(prop.to_string());
             }
             search_from = start;
         }
