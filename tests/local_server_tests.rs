@@ -125,6 +125,7 @@ fn local_server_serves_assets_model_and_saves_layout_atomically() {
         ("/panel.js", "javascript"),
         ("/prompt.js", "javascript"),
         ("/i18n.js", "javascript"),
+        ("/spotlight.js", "javascript"),
     ] {
         let resp = http_request(port, "GET", path, &[], "");
         assert_eq!(resp.status, 200, "GET {path} gav {}", resp.status);

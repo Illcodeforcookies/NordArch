@@ -1,4 +1,4 @@
-use nordarch::schema::{normalize_rel_path, ArchSpec};
+use nordarch::schema::{is_safe_rel_path, normalize_rel_path, ArchSpec};
 use std::path::PathBuf;
 
 fn repo_arch_json() -> String {
@@ -247,4 +247,11 @@ fn normalizes_relative_paths_deterministically() {
     assert_eq!(normalize_rel_path("./ui/app.js"), "ui/app.js");
     assert_eq!(normalize_rel_path("/src//sub/"), "src/sub");
     assert_eq!(normalize_rel_path("."), ".");
+
+    assert!(is_safe_rel_path("docs/GUIDE.md"));
+    assert!(!is_safe_rel_path(""));
+    assert!(!is_safe_rel_path("/etc/passwd"));
+    assert!(!is_safe_rel_path(r"\secret.md"));
+    assert!(!is_safe_rel_path("../outside.md"));
+    assert!(!is_safe_rel_path(r"C:\secret.md"));
 }

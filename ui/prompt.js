@@ -1,3 +1,5 @@
+import { localizeFindingMsg } from "./i18n.js";
+
 export function defaultIntentForBlock(block, lang = "sv") {
   const isEn = lang === "en";
   if (!block) {
@@ -7,15 +9,13 @@ export function defaultIntentForBlock(block, lang = "sv") {
   }
   const firstRed = (block.findings || []).find((f) => f.severity === "red");
   if (firstRed) {
-    return isEn
-      ? `Fix ${firstRed.rule}: ${firstRed.message}`
-      : `Åtgärda ${firstRed.rule}: ${firstRed.message}`;
+    const msg = localizeFindingMsg(firstRed.rule, firstRed.message, lang);
+    return isEn ? `Fix ${firstRed.rule}: ${msg}` : `Åtgärda ${firstRed.rule}: ${msg}`;
   }
   const firstWarn = (block.findings || []).find((f) => f.severity === "yellow");
   if (firstWarn) {
-    return isEn
-      ? `Prevent limit or drift: ${firstWarn.message}`
-      : `Förebygg tak eller drift: ${firstWarn.message}`;
+    const msg = localizeFindingMsg(firstWarn.rule, firstWarn.message, lang);
+    return isEn ? `Prevent limit or drift: ${msg}` : `Förebygg tak eller drift: ${msg}`;
   }
   return isEn
     ? `Extend or refactor ${block.id} while keeping clean architecture.`

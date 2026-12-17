@@ -4,10 +4,10 @@ mod schema_types;
 mod schema_validate;
 
 pub use schema_types::{
-    normalize_rel_path, strip_utf8_bom, ArchSpec, BlockSpec, BlockStatus, CheckFinding,
-    CheckReport, DocSpec, FlowSpec, FlowStep, ForbidTagRule, LayoutSpec, MatrixCell, MatrixSpec,
-    MetaSpec, ModuleDecl, ObservedDoc, ObservedFile, ObservedSnapshot, ReexportRef, RulesSpec,
-    ScanError, ScanResult, SchemaError, Severity, UnmappedFileMode, ZonePos, ZoneSpec,
+    is_safe_rel_path, normalize_rel_path, strip_utf8_bom, ArchSpec, BlockSpec, BlockStatus,
+    CheckFinding, CheckReport, DocSpec, FlowSpec, FlowStep, ForbidTagRule, LayoutSpec, MatrixCell,
+    MatrixSpec, MetaSpec, ModuleDecl, ObservedDoc, ObservedFile, ObservedSnapshot, ReexportRef,
+    RulesSpec, ScanError, ScanResult, SchemaError, Severity, UnmappedFileMode, ZonePos, ZoneSpec,
     OBSERVED_SCANNER_VERSION,
 };
 

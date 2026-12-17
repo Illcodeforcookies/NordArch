@@ -2,6 +2,7 @@ import { createMapCanvas } from "./canvas.js";
 import { applyStaticTranslations, applyTheme, normalizeLang, normalizeTheme, statusGlyph, t } from "./i18n.js";
 import { renderSidePanel } from "./panel.js";
 import { copyTextToClipboard } from "./prompt.js";
+import { createSpotlight } from "./spotlight.js";
 
 const els = {
   projectName: document.getElementById("project-name"),
@@ -41,8 +42,8 @@ const els = {
 
 const appState = {
   model: null,
-  lang: normalizeLang(safeLocalGet("nordarch.lang")),
-  theme: normalizeTheme(safeLocalGet("nordarch.theme")),
+  lang: normalizeLang(safeLocalGet("nordarch.lang", "sv")),
+  theme: normalizeTheme(safeLocalGet("nordarch.theme", "default")),
   zoomLevel: "city",
   onlyProblems: false,
   hideDetours: true,
@@ -53,18 +54,16 @@ const appState = {
   selectedZoneId: null,
   spotlightPrimary: null,
   customIntent: null,
-  spotlightMatches: [],
-  spotlightIndex: 0,
   toastTimer: null,
   lastCopiedPrompt: "",
 };
 
-function safeLocalGet(key) {
+function safeLocalGet(key, fallback) {
   try {
-    return window.localStorage?.getItem(key) || "sv";
+    return window.localStorage?.getItem(key) || fallback;
   } catch (err) {
     console.warn("localStorage read failed:", err);
-    return "sv";
+    return fallback;
   }
 }
 
@@ -294,120 +293,31 @@ async function resetLayout() {
   showToast(t(appState.lang, "layout.reset_ok"));
 }
 
-function searchModel(query) {
-  const q = query.trim().toLowerCase();
-  const m = appState.model;
-  const lang = appState.lang;
-  if (!m) return [];
-  const results = [];
-  for (const b of m.blocks) {
-    let score = 0;
-    let hint = b.zone;
-    if (!q) {
-      score = b.health === "red" ? 90 : b.health === "yellow" ? 70 : 50;
-    } else {
-      const idLow = b.id.toLowerCase();
-      if (idLow === q) score = 100;
-      else if (idLow.startsWith(q)) score = 90;
-      else if (idLow.includes(q)) score = 75;
-      else if (b.summary.toLowerCase().includes(q)) score = 60;
-      else if ((b.symbols || []).some((s) => s.toLowerCase().includes(q))) {
-        score = 80;
-        hint = t(lang, "spotlight.hint.sym", { zone: b.zone });
-      } else if ((b.files || []).some((f) => f.path.toLowerCase().includes(q))) {
-        score = 72;
-        hint = t(lang, "spotlight.hint.file", { zone: b.zone });
-      } else if ((b.tags || []).some((tg) => tg.toLowerCase().includes(q))) {
-        score = 65;
-        hint = t(lang, "spotlight.hint.tag", { zone: b.zone });
-      }
+const spotlight = createSpotlight({
+  backdrop: els.spotlightBackdrop,
+  input: els.spotlightInput,
+  meta: els.spotlightMeta,
+  results: els.spotlightResults,
+  getModel: () => appState.model,
+  getLang: () => appState.lang,
+  onChoose(item) {
+    if (item.kind === "doc") {
+      appState.showDrift = false;
+      appState.showDocs = true;
+      appState.selectedDocId = item.id;
+      syncView();
+      return;
     }
-    if (score > 0) {
-      results.push({ kind: "block", id: b.id, title: b.id, hint, health: b.health, score });
-    }
-  }
-  for (const d of m.docs || []) {
-    let score = 0;
-    if (!q) {
-      score = 40;
-    } else {
-      const idLow = d.id.toLowerCase();
-      const titleLow = d.title.toLowerCase();
-      if (idLow === q || titleLow === q) score = 96;
-      else if (titleLow.startsWith(q) || idLow.startsWith(q)) score = 88;
-      else if (titleLow.includes(q) || idLow.includes(q) || d.path.toLowerCase().includes(q)) score = 76;
-      else if ((d.headings || []).some((h) => h.toLowerCase().includes(q))) score = 74;
-      else if (d.summary.toLowerCase().includes(q)) score = 62;
-      else if ((d.tags || []).some((tg) => tg.toLowerCase().includes(q))) score = 58;
-    }
-    if (score > 0) {
-      results.push({
-        kind: "doc",
-        id: d.id,
-        title: d.title,
-        hint: t(lang, "spotlight.hint.doc", { path: d.path }),
-        score,
-      });
-    }
-  }
-  results.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
-  return results.slice(0, 12);
-}
-
-function renderSpotlightList() {
-  const t0 = performance.now();
-  const matches = searchModel(els.spotlightInput.value);
-  const ms = (performance.now() - t0).toFixed(2);
-  appState.spotlightMatches = matches;
-  if (appState.spotlightIndex >= matches.length) appState.spotlightIndex = 0;
-  els.spotlightMeta.textContent = t(appState.lang, "spotlight.meta", { count: matches.length, ms });
-  els.spotlightResults.innerHTML = "";
-  matches.forEach((item, idx) => {
-    const li = document.createElement("li");
-    li.className = `spotlight-item${idx === appState.spotlightIndex ? " active" : ""}`;
-    li.setAttribute("role", "option");
-    const left = document.createElement("strong");
-    left.textContent = item.title;
-    const right = document.createElement("span");
-    right.className = "panel-summary";
-    right.textContent = item.hint;
-    li.append(left, right);
-    li.addEventListener("click", () => chooseSpotlightItem(item));
-    els.spotlightResults.appendChild(li);
-  });
-}
-
-function chooseSpotlightItem(item) {
-  if (!item) return;
-  closeSpotlight();
-  if (item.kind === "doc") {
+    appState.zoomLevel = "city";
     appState.showDrift = false;
-    appState.showDocs = true;
-    appState.selectedDocId = item.id;
+    appState.showDocs = false;
+    appState.selectedZoneId = null;
+    appState.selectedBlockIds = [item.id];
+    appState.spotlightPrimary = item.id;
+    appState.customIntent = null;
     syncView();
-    return;
-  }
-  appState.zoomLevel = "city";
-  appState.showDrift = false;
-  appState.showDocs = false;
-  appState.selectedZoneId = null;
-  appState.selectedBlockIds = [item.id];
-  appState.spotlightPrimary = item.id;
-  appState.customIntent = null;
-  syncView();
-}
-
-function openSpotlight() {
-  els.spotlightBackdrop.classList.remove("hidden");
-  els.spotlightInput.value = "";
-  appState.spotlightIndex = 0;
-  renderSpotlightList();
-  els.spotlightInput.focus();
-}
-
-function closeSpotlight() {
-  els.spotlightBackdrop.classList.add("hidden");
-}
+  },
+});
 
 async function loadModel(preserveCamera = false) {
   let model = null;
@@ -471,7 +381,7 @@ els.btnDocs.addEventListener("click", () => {
 els.btnTheme.addEventListener("click", toggleTheme);
 els.btnLangSv.addEventListener("click", () => setLanguage("sv"));
 els.btnLangEn.addEventListener("click", () => setLanguage("en"));
-els.btnSearch.addEventListener("click", openSpotlight);
+els.btnSearch.addEventListener("click", spotlight.open);
 els.btnFit.addEventListener("click", () => mapCanvas.fitAll());
 els.btnResetLayout.addEventListener("click", resetLayout);
 els.btnZoomIn.addEventListener("click", () => mapCanvas.zoomBy(1.2));
@@ -483,43 +393,14 @@ els.stageBannerClear.addEventListener("click", () => {
   appState.spotlightPrimary = null;
   syncView();
 });
-els.spotlightBackdrop.addEventListener("click", (ev) => {
-  if (ev.target === els.spotlightBackdrop) closeSpotlight();
-});
-els.spotlightInput.addEventListener("input", () => {
-  appState.spotlightIndex = 0;
-  renderSpotlightList();
-});
-els.spotlightInput.addEventListener("keydown", (ev) => {
-  if (ev.key === "ArrowDown") {
-    ev.preventDefault();
-    if (appState.spotlightMatches.length > 0) {
-      appState.spotlightIndex = (appState.spotlightIndex + 1) % appState.spotlightMatches.length;
-      renderSpotlightList();
-    }
-  } else if (ev.key === "ArrowUp") {
-    ev.preventDefault();
-    if (appState.spotlightMatches.length > 0) {
-      appState.spotlightIndex =
-        (appState.spotlightIndex - 1 + appState.spotlightMatches.length) % appState.spotlightMatches.length;
-      renderSpotlightList();
-    }
-  } else if (ev.key === "Enter") {
-    ev.preventDefault();
-    chooseSpotlightItem(appState.spotlightMatches[appState.spotlightIndex]);
-  } else if (ev.key === "Escape") {
-    ev.preventDefault();
-    closeSpotlight();
-  }
-});
 
 window.addEventListener("keydown", (ev) => {
   if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "k") {
     ev.preventDefault();
-    openSpotlight();
+    spotlight.open();
   } else if (ev.key === "Escape") {
-    if (!els.spotlightBackdrop.classList.contains("hidden")) {
-      closeSpotlight();
+    if (spotlight.isOpen()) {
+      spotlight.close();
     } else if (appState.spotlightPrimary || appState.selectedZoneId || appState.selectedBlockIds.length) {
       appState.selectedBlockIds = [];
       appState.selectedZoneId = null;

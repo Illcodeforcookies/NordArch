@@ -397,3 +397,16 @@ pub struct UiModel {
     pub docs: Vec<UiDoc>,
     pub findings: Vec<CheckFinding>,
 }
+
+pub(super) fn score_text(haystack: &str, needle: &str, exact: u8, prefix: u8, contains: u8) -> u8 {
+    let lower = haystack.to_lowercase();
+    if lower == needle {
+        exact
+    } else if lower.starts_with(needle) {
+        prefix
+    } else if lower.contains(needle) {
+        contains
+    } else {
+        0
+    }
+}

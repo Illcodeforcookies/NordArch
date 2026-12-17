@@ -1,4 +1,6 @@
-use super::schema_types::{BlockSpec, DocSpec, FlowSpec, MatrixSpec, SchemaError, ZoneSpec};
+use super::schema_types::{
+    is_safe_rel_path, BlockSpec, DocSpec, FlowSpec, MatrixSpec, SchemaError, ZoneSpec,
+};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) fn validate_zones(zones: &[ZoneSpec]) -> Result<BTreeSet<String>, SchemaError> {
@@ -223,11 +225,7 @@ pub(super) fn validate_docs(
         if !doc_ids.insert(id.to_string()) {
             return Err(SchemaError::new(format!("Duplicerat dokument-id: '{id}'.")));
         }
-        if path.starts_with('/')
-            || path.starts_with('\\')
-            || path.split(['/', '\\']).any(|seg| seg == "..")
-            || path.as_bytes().get(1) == Some(&b':')
-        {
+        if !is_safe_rel_path(path) {
             return Err(SchemaError::new(format!(
                 "Dokument '{id}' har ogiltig relativ sökväg '{}'.",
                 d.path

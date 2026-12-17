@@ -1,4 +1,4 @@
-use super::analyzer_types::{ArchitectureAnalysis, DocFindMatch, FocusDoc, UiDoc};
+use super::analyzer_types::{score_text, ArchitectureAnalysis, DocFindMatch, FocusDoc, UiDoc};
 use crate::schema::{normalize_rel_path, ArchSpec, CheckFinding, ObservedDoc, Severity};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -63,21 +63,21 @@ pub(super) fn find_doc_matches(
 
         let obs = obs_map.get(doc.path.as_str()).copied();
         let mut best_score = 0u8;
-        best_score = best_score.max(score_doc_text(&doc.id, needle, 100, 88, 72));
-        best_score = best_score.max(score_doc_text(&doc.title, needle, 95, 84, 70));
-        best_score = best_score.max(score_doc_text(&doc.path, needle, 90, 78, 65));
-        best_score = best_score.max(score_doc_text(&doc.summary, needle, 68, 62, 54));
+        best_score = best_score.max(score_text(&doc.id, needle, 100, 88, 72));
+        best_score = best_score.max(score_text(&doc.title, needle, 95, 84, 70));
+        best_score = best_score.max(score_text(&doc.path, needle, 90, 78, 65));
+        best_score = best_score.max(score_text(&doc.summary, needle, 68, 62, 54));
         for tag in &doc.tags {
-            best_score = best_score.max(score_doc_text(tag, needle, 76, 66, 56));
+            best_score = best_score.max(score_text(tag, needle, 76, 66, 56));
         }
         for bid in &doc.blocks {
-            best_score = best_score.max(score_doc_text(bid, needle, 80, 70, 58));
+            best_score = best_score.max(score_text(bid, needle, 80, 70, 58));
         }
 
         let mut hit_headings = Vec::new();
         if let Some(od) = obs {
             for h in &od.headings {
-                let sc = score_doc_text(h, needle, 88, 76, 64);
+                let sc = score_text(h, needle, 88, 76, 64);
                 if sc > 0 {
                     best_score = best_score.max(sc);
                     hit_headings.push(h.clone());
@@ -163,17 +163,4 @@ pub(super) fn build_ui_docs(analysis: &ArchitectureAnalysis) -> Vec<UiDoc> {
         .collect();
     out.sort_by(|a, b| a.id.cmp(&b.id));
     out
-}
-
-fn score_doc_text(haystack: &str, needle: &str, exact: u8, prefix: u8, contains: u8) -> u8 {
-    let lower = haystack.to_lowercase();
-    if lower == needle {
-        exact
-    } else if lower.starts_with(needle) {
-        prefix
-    } else if lower.contains(needle) {
-        contains
-    } else {
-        0
-    }
 }

@@ -393,6 +393,12 @@ def main() -> int:
         srv_a, url_a = start_nordarch_ui(["--root", str(ROOT), "--cache", str(na_cache)], ROOT)
         try:
             load_ms = navigate_and_wait(cdp, url_a)
+            if cdp.eval("document.documentElement.lang !== 'sv'"):
+                cdp.click_selector("#btn-lang-sv")
+                wait_until(lambda: cdp.eval("document.documentElement.lang === 'sv'"))
+            if cdp.eval("document.documentElement.dataset.theme === 'colorblind'"):
+                cdp.click_selector("#btn-theme")
+                wait_until(lambda: cdp.eval("document.documentElement.dataset.theme === 'default'"))
             snap = cdp.eval("window.__NORDARCH_DEBUG__.getSnapshot()")
             assert snap["zoneOverlaps"] == 0 and snap["blockOverlaps"] == 0, snap
             assert cdp.eval("document.getElementById('readonly-badge').classList.contains('hidden')") is False

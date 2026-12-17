@@ -53,7 +53,7 @@
       "summary": "Datamodell för arch.json, layout, observationer och deterministisk sortering (0 interna beroenden).",
       "paths": ["src/schema*.rs"],
       "facade": "src/schema.rs",
-      "symbols": ["ArchSpec", "BlockSpec", "CheckFinding", "CheckReport", "DocSpec", "LayoutSpec", "ModuleDecl", "ObservedDoc", "ObservedFile", "ObservedSnapshot", "ReexportRef", "RulesSpec", "ScanError", "ScanResult", "SchemaError", "ZoneSpec", "normalize_rel_path"]
+      "symbols": ["ArchSpec", "BlockSpec", "CheckFinding", "CheckReport", "DocSpec", "LayoutSpec", "ModuleDecl", "ObservedDoc", "ObservedFile", "ObservedSnapshot", "ReexportRef", "RulesSpec", "ScanError", "ScanResult", "SchemaError", "ZoneSpec", "is_safe_rel_path", "normalize_rel_path"]
     },
     {
       "id": "scanner_py",

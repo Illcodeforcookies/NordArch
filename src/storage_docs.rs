@@ -1,6 +1,6 @@
 use crate::analyzer::{InitDiscovery, InitDocCandidate};
 use crate::schema::{
-    normalize_rel_path, strip_utf8_bom, ArchSpec, ObservedDoc, ObservedFile,
+    is_safe_rel_path, normalize_rel_path, strip_utf8_bom, ArchSpec, ObservedDoc, ObservedFile,
 };
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -23,7 +23,7 @@ pub fn observe_spec_docs(project_root: &Path, spec: &ArchSpec) -> Vec<ObservedDo
         .iter()
         .map(|doc| {
             let norm = normalize_rel_path(&doc.path);
-            if is_unsafe_rel_path(&doc.path) {
+            if !is_safe_rel_path(&doc.path) {
                 return ObservedDoc {
                     path: norm,
                     exists: false,
@@ -170,15 +170,6 @@ fn derive_project_name(project_root: &Path, override_name: Option<&str>) -> Stri
         .filter(|s| !s.is_empty())
         .unwrap_or("Project")
         .to_string()
-}
-
-fn is_unsafe_rel_path(raw: &str) -> bool {
-    let trimmed = raw.trim();
-    trimmed.is_empty()
-        || trimmed.starts_with('/')
-        || trimmed.starts_with('\\')
-        || trimmed.split(['/', '\\']).any(|seg| seg == "..")
-        || trimmed.as_bytes().get(1) == Some(&b':')
 }
 
 fn is_init_doc_candidate(norm_rel: &str) -> bool {

@@ -349,3 +349,12 @@ pub fn normalize_rel_path(path: &str) -> String {
 pub fn strip_utf8_bom(raw: &str) -> &str {
     raw.strip_prefix('\u{FEFF}').unwrap_or(raw)
 }
+
+pub fn is_safe_rel_path(raw: &str) -> bool {
+    let trimmed = raw.trim();
+    !trimmed.is_empty()
+        && !trimmed.starts_with('/')
+        && !trimmed.starts_with('\\')
+        && !trimmed.split(['/', '\\']).any(|seg| seg == "..")
+        && trimmed.as_bytes().get(1) != Some(&b':')
+}

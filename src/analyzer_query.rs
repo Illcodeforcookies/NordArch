@@ -1,7 +1,7 @@
 use super::analyzer_graph::build_adjacency;
 use super::analyzer_resolve::reexport_exported_name;
 use super::analyzer_types::{
-    AnalyzerError, ArchitectureAnalysis, FindMatch, FindReport, FocusFile, FocusReport,
+    score_text, AnalyzerError, ArchitectureAnalysis, FindMatch, FindReport, FocusFile, FocusReport,
     OverviewBlock, OverviewReport, OverviewZone,
 };
 use crate::schema::{normalize_rel_path, Severity};
@@ -485,17 +485,4 @@ pub(super) fn bfs_multi_within(
         }
     }
     visited
-}
-
-fn score_text(haystack: &str, needle: &str, exact: u8, prefix: u8, contains: u8) -> u8 {
-    let lower = haystack.to_lowercase();
-    if lower == needle {
-        exact
-    } else if lower.starts_with(needle) {
-        prefix
-    } else if lower.contains(needle) {
-        contains
-    } else {
-        0
-    }
 }

@@ -24,6 +24,7 @@ const UI_CANVAS_DRAW_JS: &str = include_str!("../ui/canvas_draw.js");
 const UI_PANEL_JS: &str = include_str!("../ui/panel.js");
 const UI_PROMPT_JS: &str = include_str!("../ui/prompt.js");
 const UI_I18N_JS: &str = include_str!("../ui/i18n.js");
+const UI_SPOTLIGHT_JS: &str = include_str!("../ui/spotlight.js");
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LocalServerError {
@@ -181,6 +182,9 @@ fn handle_request(mut req: Request, config: &UiServerConfig) {
         }
         (Method::Get, "/i18n.js") => {
             respond_text(req, 200, "application/javascript; charset=utf-8", UI_I18N_JS);
+        }
+        (Method::Get, "/spotlight.js") => {
+            respond_text(req, 200, "application/javascript; charset=utf-8", UI_SPOTLIGHT_JS);
         }
         (Method::Get, "/api/health") => {
             let body = serde_json::json!({
