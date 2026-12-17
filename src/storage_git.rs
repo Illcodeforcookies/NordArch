@@ -327,6 +327,7 @@ pub fn load_git_baseline(
             project: spec.meta.project,
             files,
             docs: Vec::new(),
+            unindexed_docs: Vec::new(),
             cs_projects,
             solutions: Vec::new(),
             test_files: Vec::new(),

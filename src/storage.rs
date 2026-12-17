@@ -12,10 +12,14 @@ mod storage_fingerprint;
 mod storage_git;
 #[path = "storage_includes.rs"]
 mod storage_includes;
+#[path = "storage_learnings.rs"]
+mod storage_learnings;
 #[path = "storage_scan.rs"]
 mod storage_scan;
 #[path = "storage_setup.rs"]
 mod storage_setup;
+#[path = "storage_trend.rs"]
+mod storage_trend;
 #[path = "storage_write.rs"]
 mod storage_write;
 
@@ -24,6 +28,9 @@ pub use storage_fingerprint::{compute_workspace_fingerprint, WorkspaceFingerprin
 pub use storage_git::{load_git_baseline, resolve_default_base_ref, validate_git_ref};
 pub use storage_includes::{
     infer_project_root, load_arch_spec_in_root, mutate_arch_atomic, mutate_arch_atomic_in_root,
+};
+pub use storage_learnings::{
+    append_block_learning_md, discover_unindexed_docs, load_block_learnings,
 };
 use storage_scan::{
     apply_cs_projects_to_files, count_bytes_lines, detect_enabled_language, detect_language_by_ext,
@@ -35,6 +42,7 @@ pub use storage_setup::{
     load_user_prefs, normalize_root_key, record_recent_project, save_user_prefs_atomic,
     RecentProject, UserPrefsSpec,
 };
+pub use storage_trend::collect_git_trend_points;
 pub use storage_write::{
     delete_proposal, load_proposal, load_proposals, write_proposal_atomic,
 };
@@ -223,12 +231,14 @@ pub fn load_or_scan_project(
     }
 
     let docs = observe_spec_docs(project_root, spec);
+    let unindexed_docs = discover_unindexed_docs(project_root, spec);
     let snapshot = ObservedSnapshot {
         schema_version: 1,
         scanner_version: OBSERVED_SCANNER_VERSION,
         project: spec.meta.project.clone(),
         files: out_files,
         docs,
+        unindexed_docs,
         cs_projects,
         solutions,
         test_files,

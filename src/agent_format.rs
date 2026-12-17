@@ -6,6 +6,8 @@ mod agent_format_i18n;
 mod agent_format_lenses;
 #[path = "agent_format_setup.rs"]
 mod agent_format_setup;
+#[path = "agent_format_trend.rs"]
+mod agent_format_trend;
 #[path = "agent_format_write.rs"]
 mod agent_format_write;
 
@@ -13,6 +15,7 @@ pub use agent_format_brief::{format_brief, DEFAULT_BRIEF_MAX_TOKENS};
 pub use agent_format_i18n::OutputLang;
 pub use agent_format_lenses::{format_api, format_diff, format_flow, format_matrix, format_refs};
 pub use agent_format_setup::format_setup;
+pub use agent_format_trend::format_trend;
 pub use agent_format_write::{format_patch_result, format_proposal_written};
 
 use crate::analyzer::{

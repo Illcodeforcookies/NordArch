@@ -5,12 +5,12 @@ use nordarch::analyzer::{
     apply_block_add, apply_block_update, apply_drift_approve_file, apply_drift_reject_file,
     apply_matrix_set, apply_proposal, BlockAddInput, BlockUpdateInput, MatrixSetInput, PatchResult,
 };
-use nordarch::schema::{BlockSpec, BlockStatus, ProposalPayload, ProposalSpec};
+use nordarch::schema::{is_valid_id, BlockSpec, BlockStatus, ProposalPayload, ProposalSpec};
 use nordarch::storage::{
-    delete_proposal, load_arch_spec_in_root, load_proposal, mutate_arch_atomic_in_root,
-    write_proposal_atomic,
+    append_block_learning_md, delete_proposal, load_arch_spec_in_root, load_proposal,
+    mutate_arch_atomic_in_root, write_proposal_atomic,
 };
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 #[derive(Default)]
 struct WriteFlags {
@@ -45,6 +45,9 @@ struct WriteFlags {
     path: Option<String>,
     reason: Option<String>,
     author: Option<String>,
+    rule: Option<String>,
+    doc: Option<String>,
+    allow_dup: Option<String>,
 }
 
 pub(crate) fn run_write_command(args: &[String]) -> Result<i32, String> {
@@ -122,14 +125,20 @@ pub(crate) fn run_write_command(args: &[String]) -> Result<i32, String> {
                 if !positional.is_empty() {
                     return Err("Kombinera inte --proposal med filargument.".to_string());
                 }
-                let proposal = load_proposal(&proposals_dir, prop_id).map_err(|e| e.to_string())?;
-                let res = mutate_arch_atomic_in_root(&project_root, &arch_path, |spec| {
-                    apply_proposal(spec, &proposal).map_err(|e| e.to_string())
-                })
-                .map_err(|e| e.to_string())?;
-                delete_proposal(&proposals_dir, prop_id).map_err(|e| e.to_string())?;
-                println!("{}", format_patch_result(&res, &opts));
-                return Ok(0);
+                return approve_proposal(&project_root, &arch_path, &proposals_dir, prop_id, &opts);
+            }
+            if f.block.is_none()
+                && f.path.is_none()
+                && positional.len() == 1
+                && is_proposal_arg(&proposals_dir, &positional[0])
+            {
+                return approve_proposal(
+                    &project_root,
+                    &arch_path,
+                    &proposals_dir,
+                    &positional[0],
+                    &opts,
+                );
             }
             let file_path = positional
                 .first()
@@ -202,8 +211,7 @@ pub(crate) fn run_write_command(args: &[String]) -> Result<i32, String> {
             Ok(0)
         }
         ("proposal", "add") => {
-            let id = take_id(&f.id, positional.first(), "proposal add")?;
-            let payload = build_proposal_payload(&f)?;
+            let (id, payload) = resolve_proposal_add(&positional, &f, &proposals_dir)?;
             let proposal = ProposalSpec {
                 schema_version: 1,
                 id,
@@ -226,6 +234,107 @@ pub(crate) fn run_write_command(args: &[String]) -> Result<i32, String> {
             "Okänt skrivkommando: `{domain} {sub}`. Kör `nordarch --help`."
         )),
     }
+}
+
+fn approve_proposal(
+    project_root: &Path,
+    arch_path: &Path,
+    proposals_dir: &Path,
+    prop_id: &str,
+    opts: &FormatOptions,
+) -> Result<i32, String> {
+    let proposal = load_proposal(proposals_dir, prop_id).map_err(|e| e.to_string())?;
+    let res = mutate_arch_atomic_in_root(project_root, arch_path, |spec| {
+        apply_proposal(spec, &proposal).map_err(|e| e.to_string())
+    })
+    .map_err(|e| e.to_string())?;
+    if let ProposalPayload::LearningAdd { block, rule, doc_path } = &proposal.payload {
+        append_block_learning_md(project_root, block, rule, doc_path.as_deref())
+            .map_err(|e| e.to_string())?;
+    }
+    delete_proposal(proposals_dir, prop_id).map_err(|e| e.to_string())?;
+    println!("{}", format_patch_result(&res, opts));
+    Ok(0)
+}
+
+fn is_proposal_arg(proposals_dir: &Path, arg: &str) -> bool {
+    let trimmed = arg.trim();
+    if !is_valid_id(trimmed) || trimmed != arg {
+        return false;
+    }
+    proposals_dir.join(format!("{trimmed}.json")).is_file()
+        || (!trimmed.contains('.') && !trimmed.contains('/') && !trimmed.contains('\\'))
+}
+
+fn resolve_proposal_add(
+    positional: &[String],
+    f: &WriteFlags,
+    proposals_dir: &Path,
+) -> Result<(String, ProposalPayload), String> {
+    match positional.first().map(String::as_str) {
+        Some("allow-dup") => {
+            let symbol = positional
+                .get(1)
+                .cloned()
+                .or_else(|| f.allow_dup.clone())
+                .ok_or_else(|| "Ange <symbol> för `proposal add allow-dup <symbol>`.".to_string())?;
+            let id = pick_proposal_id(f.id.clone(), proposals_dir, "allow_dup", &symbol);
+            return Ok((id, ProposalPayload::AllowDuplicate { symbol }));
+        }
+        Some("learning") => {
+            let block = positional
+                .get(1)
+                .cloned()
+                .or_else(|| f.block.clone())
+                .ok_or_else(|| "Ange <block> för `proposal add learning <block> --rule \"...\"`.".to_string())?;
+            let rule = req_flag(f.rule.clone(), "--rule")?;
+            let id = pick_proposal_id(f.id.clone(), proposals_dir, "learning", &block);
+            return Ok((id, ProposalPayload::LearningAdd { block, rule, doc_path: f.doc.clone() }));
+        }
+        _ => {}
+    }
+    if let Some(symbol) = &f.allow_dup {
+        let id = pick_proposal_id(f.id.clone().or_else(|| positional.first().cloned()), proposals_dir, "allow_dup", symbol);
+        return Ok((id, ProposalPayload::AllowDuplicate { symbol: symbol.clone() }));
+    }
+    if let (Some(block), Some(rule)) = (&f.block, &f.rule) {
+        let id = pick_proposal_id(f.id.clone().or_else(|| positional.first().cloned()), proposals_dir, "learning", block);
+        return Ok((id, ProposalPayload::LearningAdd { block: block.clone(), rule: rule.clone(), doc_path: f.doc.clone() }));
+    }
+    Ok((take_id(&f.id, positional.first(), "proposal add")?, build_proposal_payload(f)?))
+}
+
+fn pick_proposal_id(explicit: Option<String>, proposals_dir: &Path, prefix: &str, raw: &str) -> String {
+    if let Some(id) = explicit {
+        return id;
+    }
+    let mut part = String::new();
+    for ch in raw.trim().chars() {
+        if ch.is_ascii_alphanumeric() || ch == '-' || ch == '_' {
+            part.push(ch);
+        } else if !part.ends_with('_') && !part.is_empty() {
+            part.push('_');
+        }
+        if part.len() >= 56 {
+            break;
+        }
+    }
+    let part = part.trim_matches('_');
+    let base = format!("{prefix}_{}", if part.is_empty() { "item" } else { part });
+    let mut clean: String = base.chars().take(70).collect();
+    if clean.is_empty() || !is_valid_id(&clean) {
+        clean = "proposal".to_string();
+    }
+    if !proposals_dir.join(format!("{clean}.json")).exists() {
+        return clean;
+    }
+    for n in 2..=9999 {
+        let cand = format!("{clean}_{n}");
+        if !proposals_dir.join(format!("{cand}.json")).exists() {
+            return cand;
+        }
+    }
+    format!("{clean}_next")
 }
 
 fn build_proposal_payload(f: &WriteFlags) -> Result<ProposalPayload, String> {
@@ -261,7 +370,7 @@ fn build_proposal_payload(f: &WriteFlags) -> Result<ProposalPayload, String> {
             },
         });
     }
-    Err("Ange förslagstyp via --path + --block, --block-id + --zone + --summary, eller --matrix + --cell + --expect + --owner.".to_string())
+    Err("Ange förslagstyp via `allow-dup <symbol>`, `learning <block> --rule`, --path + --block, --block-id + --zone + --summary, eller --matrix + --cell + --expect + --owner.".to_string())
 }
 
 fn parse_write_flags(args: &[String]) -> Result<(Vec<String>, WriteFlags), String> {
@@ -311,6 +420,9 @@ fn parse_write_flags(args: &[String]) -> Result<(Vec<String>, WriteFlags), Strin
             "--path" => f.path = Some(next_val(args, &mut i, arg)?),
             "--reason" => f.reason = Some(next_val(args, &mut i, arg)?),
             "--author" => f.author = Some(next_val(args, &mut i, arg)?),
+            "--rule" => f.rule = Some(next_val(args, &mut i, arg)?),
+            "--doc" => f.doc = Some(next_val(args, &mut i, arg)?),
+            "--allow-dup" => f.allow_dup = Some(next_val(args, &mut i, arg)?),
             other if other.starts_with('-') => {
                 return Err(format!("Okänd flagga: '{other}'. Kör `nordarch --help`."));
             }

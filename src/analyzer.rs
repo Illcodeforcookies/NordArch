@@ -2,7 +2,6 @@ use crate::schema::{
     normalize_rel_path, ArchSpec, BlockSpec, CheckFinding, CheckReport, ObservedDoc, ObservedFile,
     Severity, UnmappedFileMode, ZoneSpec,
 };
-use globset::{GlobBuilder, GlobSet, GlobSetBuilder};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[path = "analyzer_api.rs"]
@@ -13,6 +12,8 @@ mod analyzer_brief;
 mod analyzer_cycle_cut;
 #[path = "analyzer_diff.rs"]
 mod analyzer_diff;
+#[path = "analyzer_doc_health.rs"]
+mod analyzer_doc_health;
 #[path = "analyzer_docs.rs"]
 mod analyzer_docs;
 #[path = "analyzer_graph.rs"]
@@ -27,6 +28,8 @@ mod analyzer_layout;
 mod analyzer_layout_edges;
 #[path = "analyzer_lenses.rs"]
 mod analyzer_lenses;
+#[path = "analyzer_matcher.rs"]
+mod analyzer_matcher;
 #[path = "analyzer_patch.rs"]
 mod analyzer_patch;
 #[path = "analyzer_path.rs"]
@@ -49,10 +52,14 @@ mod analyzer_resolve_ts;
 mod analyzer_rules;
 #[path = "analyzer_setup.rs"]
 mod analyzer_setup;
+#[path = "analyzer_svg.rs"]
+mod analyzer_svg;
 #[path = "analyzer_tests_map.rs"]
 mod analyzer_tests_map;
 #[path = "analyzer_tips.rs"]
 mod analyzer_tips;
+#[path = "analyzer_trend.rs"]
+mod analyzer_trend;
 #[path = "analyzer_types.rs"]
 mod analyzer_types;
 
@@ -61,26 +68,37 @@ pub use analyzer_api::{
     ContractsBundle,
 };
 pub use analyzer_brief::{
-    compute_brief_report, BriefMatrixItem, BriefNeighborContracts, BriefReport,
+    attach_brief_learnings, compute_brief_report, BriefMatrixItem, BriefNeighborContracts,
+    BriefReport,
 };
 pub use analyzer_cycle_cut::{compute_cycle_cuts, cycle_cuts_for_block};
+pub use analyzer_doc_health::{
+    check_doc_health, default_learning_doc_path, parse_learning_bullets,
+};
 pub use analyzer_tests_map::compute_block_tests;
 pub use analyzer_diff::{
     compute_arch_diff, ArchDiffReport, BlockDiffEntry, EdgeDiffEntry, GhostBlock,
 };
 pub use analyzer_init::generate_initial_arch;
-pub use analyzer_layout::{attach_block_tests, attach_solutions, compute_ui_model};
+pub use analyzer_layout::compute_ui_model;
+pub use analyzer_layout_edges::{attach_block_learnings, attach_block_tests, attach_solutions};
+pub use analyzer_matcher::BlockMatcher;
 pub use analyzer_query::attach_focus_tests;
 pub use analyzer_setup::{
     plan_project_setup, SetupExistingState, SetupFileAction, SetupPlan, SetupStepStatus,
+};
+pub use analyzer_svg::render_ui_model_svg;
+pub use analyzer_trend::{
+    build_trend_report, trend_point_from_analysis, TrendPoint, TrendReport,
 };
 pub use analyzer_lenses::{
     compute_flow_report, compute_matrix_report, FlowItem, FlowReport, FlowStepReport,
     MatrixCellReport, MatrixCellStatus, MatrixEntry, MatrixReport,
 };
 pub use analyzer_patch::{
-    apply_block_add, apply_block_update, apply_drift_approve_file, apply_drift_reject_file,
-    apply_matrix_set, apply_proposal, BlockAddInput, BlockUpdateInput, MatrixSetInput, PatchResult,
+    apply_allow_duplicate, apply_block_add, apply_block_update, apply_drift_approve_file,
+    apply_drift_reject_file, apply_matrix_set, apply_proposal, BlockAddInput, BlockUpdateInput,
+    MatrixSetInput, PatchResult,
 };
 pub use analyzer_refs::{
     compute_refs_report, ContractUsage, ContractUsageStatus, RefKind, RefsReport, SymbolDefinition,
@@ -95,78 +113,6 @@ pub use analyzer_types::{
     UiSolution, UiSolutionProject, UiUnmappedFile, UiZone, UiZoneEdge,
 };
 
-struct CompiledRule {
-    block_id: String,
-    is_exact: bool,
-    literal_len: usize,
-    glob: globset::Glob,
-}
-
-pub struct BlockMatcher {
-    rule_blocks: Vec<String>,
-    glob_set: GlobSet,
-}
-
-impl BlockMatcher {
-    pub fn new(spec: &ArchSpec) -> Result<Self, AnalyzerError> {
-        let mut rules = Vec::new();
-        for block in &spec.blocks {
-            for pat in &block.paths {
-                let norm = normalize_rel_path(pat);
-                let is_exact = !norm.contains('*') && !norm.contains('?') && !norm.contains('[');
-                let literal_len = norm
-                    .chars()
-                    .filter(|c| !matches!(c, '*' | '?' | '[' | ']'))
-                    .count();
-                let glob = GlobBuilder::new(&norm)
-                    .literal_separator(true)
-                    .build()
-                    .map_err(|e| {
-                        AnalyzerError::new(format!(
-                            "Ogiltigt globmönster '{norm}' i kloss '{}': {e}",
-                            block.id
-                        ))
-                    })?;
-                rules.push(CompiledRule {
-                    block_id: block.id.clone(),
-                    is_exact,
-                    literal_len,
-                    glob,
-                });
-            }
-        }
-        // Deterministisk specificitetsordning: exakt sökväg > fler bokstavliga tecken > alfabetiskt block_id.
-        rules.sort_by(|a, b| {
-            b.is_exact
-                .cmp(&a.is_exact)
-                .then_with(|| b.literal_len.cmp(&a.literal_len))
-                .then_with(|| a.block_id.cmp(&b.block_id))
-        });
-        let mut builder = GlobSetBuilder::new();
-        let mut rule_blocks = Vec::with_capacity(rules.len());
-        for rule in rules {
-            builder.add(rule.glob);
-            rule_blocks.push(rule.block_id);
-        }
-        let glob_set = builder
-            .build()
-            .map_err(|e| AnalyzerError::new(format!("Kunde inte kompilera GlobSet: {e}")))?;
-        Ok(Self {
-            rule_blocks,
-            glob_set,
-        })
-    }
-
-    pub fn match_path(&self, rel_path: &str) -> Option<String> {
-        let norm = normalize_rel_path(rel_path);
-        self.glob_set
-            .matches(&norm)
-            .into_iter()
-            .min()
-            .map(|idx| self.rule_blocks[idx].clone())
-    }
-}
-
 pub fn evaluate_architecture(
     spec: &ArchSpec,
     raw_files: &[ObservedFile],
@@ -179,6 +125,16 @@ pub fn evaluate_architecture_with_docs(
     spec: &ArchSpec,
     raw_files: &[ObservedFile],
     raw_docs: &[ObservedDoc],
+    strict: bool,
+) -> Result<ArchitectureAnalysis, AnalyzerError> {
+    evaluate_architecture_full(spec, raw_files, raw_docs, &[], strict)
+}
+
+pub fn evaluate_architecture_full(
+    spec: &ArchSpec,
+    raw_files: &[ObservedFile],
+    raw_docs: &[ObservedDoc],
+    unindexed_docs: &[String],
     strict: bool,
 ) -> Result<ArchitectureAnalysis, AnalyzerError> {
     spec.validate()
@@ -225,6 +181,7 @@ pub fn evaluate_architecture_with_docs(
     check_files(&norm_spec, &files, strict, &mut findings);
     analyzer_rules::check_missing_symbols(&norm_spec, &files, strict, &mut findings);
     analyzer_docs::check_missing_docs(&norm_spec, raw_docs, strict, &mut findings);
+    analyzer_doc_health::check_doc_health(&norm_spec, &files, raw_docs, unindexed_docs, &mut findings);
     analyzer_tips::check_possible_duplicates(&norm_spec, &files, &mut findings);
     if !norm_spec.rules.allow_cycles {
         for cycle in &cycles {

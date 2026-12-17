@@ -1,6 +1,6 @@
 use super::analyzer_types::AnalyzerError;
 use crate::schema::{
-    is_safe_rel_path, is_valid_id, normalize_rel_path, ArchSpec, BlockSpec, BlockStatus,
+    is_safe_rel_path, is_valid_id, normalize_rel_path, ArchSpec, BlockSpec, BlockStatus, DocSpec,
     MatrixCell, MatrixSpec, ProposalPayload, ProposalSpec,
 };
 use globset::GlobBuilder;
@@ -119,13 +119,7 @@ pub fn apply_block_add(
         symbols: clean_list(&input.symbols),
     });
 
-    finalize_patch(
-        next,
-        "block_add",
-        id,
-        format!("zone={zone} status={}", status_name(status)),
-        true,
-    )
+    finalize_patch(next, "block_add", id, format!("zone={zone} status={}", status_name(status)), true)
 }
 
 pub fn apply_block_update(
@@ -190,13 +184,8 @@ pub fn apply_block_update(
     }
 
     let changed = next.normalized() != spec.normalized();
-    finalize_patch(
-        next,
-        "block_update",
-        id,
-        if changed { "updated" } else { "unchanged" }.to_string(),
-        changed,
-    )
+    let detail = if changed { "updated" } else { "unchanged" };
+    finalize_patch(next, "block_update", id, detail.to_string(), changed)
 }
 
 pub fn apply_drift_approve_file(
@@ -237,22 +226,12 @@ pub fn apply_drift_reject_file(
     }
 
     let mut next = spec.clone();
-    let already = next
-        .rules
-        .rejected_paths
-        .iter()
-        .any(|p| normalize_rel_path(p) == norm_path);
+    let already = next.rules.rejected_paths.iter().any(|p| normalize_rel_path(p) == norm_path);
     if !already {
         next.rules.rejected_paths.push(norm_path.clone());
     }
-
-    finalize_patch(
-        next,
-        "drift_reject",
-        &norm_path,
-        if already { "already_rejected" } else { "rejected" }.to_string(),
-        !already,
-    )
+    let detail = if already { "already_rejected" } else { "rejected" };
+    finalize_patch(next, "drift_reject", &norm_path, detail.to_string(), !already)
 }
 
 pub fn apply_matrix_set(
@@ -281,12 +260,7 @@ pub fn apply_matrix_set(
     let matrix = match pos {
         Some(idx) => &mut next.matrices[idx],
         None => {
-            let m_name = input
-                .name
-                .as_deref()
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .unwrap_or(matrix_id);
+            let m_name = input.name.as_deref().map(str::trim).filter(|s| !s.is_empty()).unwrap_or(matrix_id);
             next.matrices.push(MatrixSpec {
                 id: matrix_id.to_string(),
                 name: m_name.to_string(),
@@ -302,33 +276,82 @@ pub fn apply_matrix_set(
     let r_idx = resolve_axis_index(r_tok, &mut matrix.rows, input.row.as_deref(), "rad")?;
     let c_idx = resolve_axis_index(c_tok, &mut matrix.cols, input.col.as_deref(), "kolumn")?;
     let cell_key = format!("{r_idx}:{c_idx}");
-
-    matrix.cells.insert(
-        cell_key.clone(),
-        MatrixCell {
-            expect: expect.to_string(),
-            owner: owner.to_string(),
-            test,
-        },
-    );
+    matrix.cells.insert(cell_key.clone(), MatrixCell { expect: expect.to_string(), owner: owner.to_string(), test });
 
     let changed = next.normalized() != spec.normalized();
-    finalize_patch(
-        next,
-        "matrix_set",
-        &format!("{matrix_id}[{cell_key}]"),
-        format!("owner={owner}"),
-        changed,
-    )
+    finalize_patch(next, "matrix_set", &format!("{matrix_id}[{cell_key}]"), format!("owner={owner}"), changed)
+}
+
+pub fn apply_allow_duplicate(spec: &ArchSpec, symbol: &str) -> Result<(ArchSpec, PatchResult), AnalyzerError> {
+    let sym = symbol.trim();
+    if sym.is_empty() || sym.contains(char::is_whitespace) {
+        return Err(AnalyzerError::new("allow_duplicate kräver ett icke-tomt symbolnamn utan mellanslag."));
+    }
+    let mut next = spec.clone();
+    let already = next.rules.allow_duplicate_symbols.iter().any(|s| s.trim() == sym);
+    if !already {
+        next.rules.allow_duplicate_symbols.push(sym.to_string());
+    }
+    let detail = if already { "already_allowed" } else { "allowed" };
+    finalize_patch(next, "allow_duplicate", sym, detail.to_string(), !already)
+}
+
+fn apply_learning_add(
+    spec: &ArchSpec,
+    block: &str,
+    rule: &str,
+    doc_path: Option<&str>,
+) -> Result<(ArchSpec, PatchResult), AnalyzerError> {
+    let bid = block.trim();
+    if !spec.blocks.iter().any(|b| b.id == bid) {
+        return Err(AnalyzerError::new(format!("Okänd byggkloss '{bid}'.")));
+    }
+    if rule.trim().is_empty() {
+        return Err(AnalyzerError::new("Regeltext för lärdom får inte vara tom."));
+    }
+    let rel = match doc_path.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(raw) => {
+            if !raw.to_ascii_lowercase().ends_with(".md") {
+                return Err(AnalyzerError::new(format!("Lärdomsdokument måste sluta på .md: '{raw}'.")));
+            }
+            require_safe_norm_path(raw, "dokument-sökväg")?
+        }
+        None => super::analyzer_doc_health::default_learning_doc_path(bid),
+    };
+
+    let mut next = spec.clone();
+    if let Some(existing) = next.docs.iter_mut().find(|d| normalize_rel_path(&d.path) == rel) {
+        if !existing.blocks.iter().any(|b| b.trim() == bid) {
+            existing.blocks.push(bid.to_string());
+        }
+        if !existing.tags.iter().any(|t| t.trim().eq_ignore_ascii_case("learning")) {
+            existing.tags.push("learning".to_string());
+        }
+    } else {
+        let base_id = format!("learning_{bid}");
+        let mut doc_id = base_id.clone();
+        let mut suffix = 2usize;
+        while next.docs.iter().any(|d| d.id == doc_id) {
+            doc_id = format!("{base_id}_{suffix}");
+            suffix += 1;
+        }
+        next.docs.push(DocSpec {
+            id: doc_id,
+            path: rel.clone(),
+            title: format!("Lärdomar: {bid}"),
+            summary: format!("Kloss-lärdomar och minnesregler för {bid}"),
+            blocks: vec![bid.to_string()],
+            tags: vec!["learning".to_string()],
+        });
+    }
+    finalize_patch(next, "learning_add", bid, rel, true)
 }
 
 pub fn apply_proposal(
     spec: &ArchSpec,
     proposal: &ProposalSpec,
 ) -> Result<(ArchSpec, PatchResult), AnalyzerError> {
-    proposal
-        .validate()
-        .map_err(|e| AnalyzerError::new(e.to_string()))?;
+    proposal.validate().map_err(|e| AnalyzerError::new(e.to_string()))?;
     match &proposal.payload {
         ProposalPayload::BlockAdd { block } => apply_block_add(
             spec,
@@ -345,14 +368,7 @@ pub fn apply_proposal(
         ),
         ProposalPayload::DriftMap { path, block } => apply_drift_approve_file(spec, path, block),
         ProposalPayload::MatrixSet {
-            matrix,
-            name,
-            cell,
-            row,
-            col,
-            expect,
-            owner,
-            test,
+            matrix, name, cell, row, col, expect, owner, test,
         } => apply_matrix_set(
             spec,
             &MatrixSetInput {
@@ -366,6 +382,10 @@ pub fn apply_proposal(
                 test: test.clone(),
             },
         ),
+        ProposalPayload::AllowDuplicate { symbol } => apply_allow_duplicate(spec, symbol),
+        ProposalPayload::LearningAdd { block, rule, doc_path } => {
+            apply_learning_add(spec, block, rule, doc_path.as_deref())
+        }
     }
 }
 
@@ -410,12 +430,7 @@ fn find_matching_block_id(spec: &ArchSpec, norm_path: &str) -> Result<Option<Str
             let matcher = GlobBuilder::new(&norm_pat)
                 .literal_separator(true)
                 .build()
-                .map_err(|e| {
-                    AnalyzerError::new(format!(
-                        "Ogiltigt globmönster '{norm_pat}' i kloss '{}': {e}",
-                        block.id
-                    ))
-                })?
+                .map_err(|e| AnalyzerError::new(format!("Ogiltigt globmönster '{norm_pat}' i kloss '{}': {e}", block.id)))?
                 .compile_matcher();
             if matcher.is_match(norm_path) {
                 return Ok(Some(block.id.clone()));
@@ -445,16 +460,12 @@ fn resolve_axis_index(
     axis_name: &str,
 ) -> Result<usize, AnalyzerError> {
     let tok = token.trim();
+    let flag = if axis_name == "rad" { "row" } else { "col" };
+    let clean_label = label_opt.map(str::trim).filter(|s| !s.is_empty());
     if tok.eq_ignore_ascii_case("new") || tok.eq_ignore_ascii_case("append") {
-        let label = label_opt
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .ok_or_else(|| {
-                AnalyzerError::new(format!(
-                    "Ny {axis_name} ('{tok}') kräver namn via --{}.",
-                    if axis_name == "rad" { "row" } else { "col" }
-                ))
-            })?;
+        let label = clean_label.ok_or_else(|| {
+            AnalyzerError::new(format!("Ny {axis_name} ('{tok}') kräver namn via --{flag}."))
+        })?;
         axis.push(label.to_string());
         return Ok(axis.len() - 1);
     }
@@ -462,21 +473,15 @@ fn resolve_axis_index(
         AnalyzerError::new(format!("Ogiltigt {axis_name}index '{tok}' (ange siffra eller 'new')."))
     })?;
     if idx < axis.len() {
-        if let Some(label) = label_opt.map(str::trim).filter(|s| !s.is_empty()) {
+        if let Some(label) = clean_label {
             axis[idx] = label.to_string();
         }
         return Ok(idx);
     }
     if idx == axis.len() {
-        let label = label_opt
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .ok_or_else(|| {
-                AnalyzerError::new(format!(
-                    "Index {idx} skapar en ny {axis_name} och kräver namn via --{}.",
-                    if axis_name == "rad" { "row" } else { "col" }
-                ))
-            })?;
+        let label = clean_label.ok_or_else(|| {
+            AnalyzerError::new(format!("Index {idx} skapar en ny {axis_name} och kräver namn via --{flag}."))
+        })?;
         axis.push(label.to_string());
         return Ok(idx);
     }

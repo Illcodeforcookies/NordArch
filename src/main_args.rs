@@ -22,6 +22,11 @@ pub(crate) struct CliFlags {
     pub(crate) gaps: bool,
     pub(crate) project: Option<String>,
     pub(crate) base: Option<String>,
+    pub(crate) limit: Option<usize>,
+    pub(crate) format: Option<String>,
+    pub(crate) out: Option<PathBuf>,
+    pub(crate) theme: Option<String>,
+    pub(crate) show_detours: bool,
 }
 
 impl Default for CliFlags {
@@ -46,6 +51,11 @@ impl Default for CliFlags {
             gaps: false,
             project: None,
             base: None,
+            limit: None,
+            format: None,
+            out: None,
+            theme: None,
+            show_detours: false,
         }
     }
 }
@@ -65,6 +75,26 @@ pub(crate) fn parse_args(args: &[String]) -> Result<(String, Vec<String>, CliFla
             "--write" => flags.write = true,
             "--force" => flags.force = true,
             "--gaps" => flags.gaps = true,
+            "--show-detours" => flags.show_detours = true,
+            "--limit" => {
+                let raw = next_value(args, &mut i, "--limit")?;
+                let parsed: usize = raw
+                    .parse()
+                    .map_err(|_| format!("Ogiltigt heltal för --limit: '{raw}'"))?;
+                if parsed == 0 {
+                    return Err("--limit måste vara större än 0.".to_string());
+                }
+                flags.limit = Some(parsed);
+            }
+            "--format" => {
+                flags.format = Some(next_value(args, &mut i, "--format")?);
+            }
+            "--out" => {
+                flags.out = Some(PathBuf::from(next_value(args, &mut i, "--out")?));
+            }
+            "--theme" => {
+                flags.theme = Some(next_value(args, &mut i, "--theme")?);
+            }
             "--base" => {
                 flags.base = Some(next_value(args, &mut i, "--base")?);
             }

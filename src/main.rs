@@ -1,20 +1,21 @@
 use nordarch::agent_format::{
     format_api, format_brief, format_check_with_cuts, format_diff, format_find, format_flow,
     format_focus, format_impact, format_init, format_matrix, format_overview, format_path,
-    format_refs, format_setup, FormatOptions, OutputLang, DEFAULT_BRIEF_MAX_TOKENS,
+    format_refs, format_setup, format_trend, FormatOptions, OutputLang, DEFAULT_BRIEF_MAX_TOKENS,
 };
 use nordarch::analyzer::{
-    attach_focus_tests, check_path, compute_api_report, compute_arch_diff, compute_brief_report,
-    compute_cycle_cuts, compute_flow_report, compute_focus, compute_impact, compute_matrix_report,
-    compute_overview, compute_refs_report, evaluate_architecture_with_docs, find_matches,
-    generate_initial_arch, plan_project_setup,
+    attach_brief_learnings, attach_focus_tests, build_trend_report, check_path, compute_api_report,
+    compute_arch_diff, compute_brief_report, compute_cycle_cuts, compute_flow_report,
+    compute_focus, compute_impact, compute_matrix_report, compute_overview, compute_refs_report,
+    compute_ui_model, evaluate_architecture_full, evaluate_architecture_with_docs, find_matches,
+    generate_initial_arch, plan_project_setup, render_ui_model_svg,
 };
 use nordarch::local_server::{serve_ui, UiServerConfig};
-use nordarch::schema::Severity;
+use nordarch::schema::{is_valid_theme_name, Severity};
 use nordarch::storage::{
-    apply_setup_plan, default_user_prefs_path, discover_init_inputs, inspect_setup_state,
-    load_arch_spec_in_root, load_git_baseline, load_or_scan_project, resolve_default_base_ref,
-    write_arch_atomic,
+    apply_setup_plan, collect_git_trend_points, default_user_prefs_path, discover_init_inputs,
+    inspect_setup_state, load_arch_spec_in_root, load_block_learnings, load_git_baseline,
+    load_layout_spec, load_or_scan_project, resolve_default_base_ref, write_arch_atomic,
 };
 use std::env;
 use std::path::{Path, PathBuf};
@@ -105,6 +106,8 @@ enum CommandKind {
     Flow(Option<String>),
     Matrix(Option<String>),
     Diff,
+    Trend,
+    Export,
     Ui,
 }
 
@@ -169,6 +172,14 @@ fn parse_command(cmd: &str, rest: &[String]) -> Result<CommandKind, String> {
         "diff" => {
             ensure_arg_count(rest, 0, "diff")?;
             Ok(CommandKind::Diff)
+        }
+        "trend" => {
+            ensure_arg_count(rest, 0, "trend")?;
+            Ok(CommandKind::Trend)
+        }
+        "export" => {
+            ensure_arg_count(rest, 0, "export")?;
+            Ok(CommandKind::Export)
         }
         "ui" => {
             ensure_arg_count(rest, 0, "ui")?;
@@ -295,16 +306,30 @@ fn run_cli(args: &[String]) -> Result<i32, String> {
         return Ok(if has_new_red { 1 } else { 0 });
     }
 
+    if matches!(cmd, CommandKind::Trend) {
+        let spec = load_arch_spec_in_root(&project_root, &arch_path).map_err(|e| e.to_string())?;
+        let points = collect_git_trend_points(&project_root, &arch_path, flags.limit.unwrap_or(6))
+            .map_err(|e| e.to_string())?;
+        let report = build_trend_report(&spec.meta.project, points);
+        println!("{}", format_trend(&report, &fmt_opts));
+        return Ok(0);
+    }
+
     let spec = load_arch_spec_in_root(&project_root, &arch_path).map_err(|e| e.to_string())?;
     let snapshot =
         load_or_scan_project(&project_root, &spec, cache_path.as_deref())
             .map_err(|e| e.to_string())?;
-    let analysis =
-        evaluate_architecture_with_docs(&spec, &snapshot.files, &snapshot.docs, flags.strict)
-            .map_err(|e| e.to_string())?;
+    let analysis = evaluate_architecture_full(
+        &spec,
+        &snapshot.files,
+        &snapshot.docs,
+        &snapshot.unindexed_docs,
+        flags.strict,
+    )
+    .map_err(|e| e.to_string())?;
 
     match cmd {
-        CommandKind::Init | CommandKind::Setup | CommandKind::Ui | CommandKind::Diff => {
+        CommandKind::Init | CommandKind::Setup | CommandKind::Ui | CommandKind::Diff | CommandKind::Trend => {
             unreachable!()
         }
         CommandKind::Check => {
@@ -332,8 +357,10 @@ fn run_cli(args: &[String]) -> Result<i32, String> {
             Ok(0)
         }
         CommandKind::Brief(target) => {
-            let report = compute_brief_report(&analysis, &snapshot.test_files, &target)
+            let mut report = compute_brief_report(&analysis, &snapshot.test_files, &target)
                 .map_err(|e| e.to_string())?;
+            let learnings = load_block_learnings(&project_root, &spec);
+            attach_brief_learnings(&mut report, &learnings);
             let brief_opts = FormatOptions {
                 max_tokens: if flags.max_tokens_explicit {
                     flags.max_tokens
@@ -343,6 +370,33 @@ fn run_cli(args: &[String]) -> Result<i32, String> {
                 ..fmt_opts
             };
             println!("{}", format_brief(&report, &brief_opts));
+            Ok(0)
+        }
+        CommandKind::Export => {
+            let fmt = flags.format.as_deref().unwrap_or("svg");
+            if !fmt.eq_ignore_ascii_case("svg") {
+                return Err(format!("Stödjer bara --format svg i CLI (fick '{fmt}')."));
+            }
+            let theme = flags.theme.as_deref().unwrap_or("dark");
+            if !is_valid_theme_name(theme) {
+                return Err(format!("Ogiltigt tema för --theme: '{theme}'."));
+            }
+            let layout_path = flags
+                .layout
+                .clone()
+                .unwrap_or_else(|| project_root.join("docs").join("arch.layout.json"));
+            let saved_layout = load_layout_spec(&layout_path).map_err(|e| e.to_string())?;
+            let model = compute_ui_model(&analysis, saved_layout.as_ref());
+            let svg = render_ui_model_svg(&model, theme, !flags.show_detours);
+            if let Some(out_path) = &flags.out {
+                if let Some(parent) = out_path.parent().filter(|p| !p.as_os_str().is_empty()) {
+                    std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+                }
+                std::fs::write(out_path, svg.as_bytes()).map_err(|e| e.to_string())?;
+                println!("OK EXPORT SVG -> {}", out_path.display());
+            } else {
+                print!("{svg}");
+            }
             Ok(0)
         }
         CommandKind::Api(target) => {

@@ -20,6 +20,10 @@ pub fn format_patch_result(res: &PatchResult, opts: &FormatOptions) -> String {
         ("matrix_set", OutputLang::En) => "MATRIX UPDATED",
         ("proposal_reject", OutputLang::Sv) => "FÖRSLAG AVSLAGET",
         ("proposal_reject", OutputLang::En) => "PROPOSAL REJECTED",
+        ("allow_duplicate", OutputLang::Sv) => "DUBBLETTUNDANTAG TILLAGT",
+        ("allow_duplicate", OutputLang::En) => "DUPLICATE ALLOWED",
+        ("learning_add", OutputLang::Sv) => "LÄRDOM TILLAGD",
+        ("learning_add", OutputLang::En) => "LEARNING ADDED",
         _ => res.action.as_str(),
     };
     let status = if res.changed { l.ok } else { "NOOP" };
@@ -45,6 +49,10 @@ pub fn format_proposal_written(
             owner,
             ..
         } => format!("matrix_set {matrix}[{cell}] owner={owner}"),
+        ProposalPayload::AllowDuplicate { symbol } => format!("allow_duplicate {symbol}"),
+        ProposalPayload::LearningAdd { block, rule, .. } => {
+            format!("learning_add {block}: {rule}")
+        }
     };
     let verb = match opts.lang {
         OutputLang::Sv => "FÖRSLAG SPARAT",

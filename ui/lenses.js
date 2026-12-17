@@ -398,7 +398,8 @@ export function updateTopbarView(els, appState) {
   els.countBlocks.textContent = String(m.block_count);
   els.countProblems.textContent = String(problemCount);
   els.countRedundant.textContent = String(m.redundant_edge_count);
-  els.countDrift.textContent = String((m.unmapped_files || []).length + (m.proposals || []).length);
+  const inboxCount = (m.unmapped_files || []).length + (m.proposals || []).length;
+  els.countDrift.textContent = String(inboxCount);
   els.countDocs.textContent = String((m.docs || []).length);
 
   els.btnZoomSystem.classList.toggle("active", appState.zoomLevel === "system");
@@ -409,9 +410,12 @@ export function updateTopbarView(els, appState) {
   els.btnDetours.classList.toggle("active", appState.hideDetours);
   els.btnDetours.setAttribute("aria-pressed", String(appState.hideDetours));
   els.btnDrift.classList.toggle("active", appState.showDrift);
+  els.btnDrift.classList.toggle("has-alert", inboxCount > 0);
   els.btnDrift.setAttribute("aria-pressed", String(appState.showDrift));
   els.btnDocs.classList.toggle("active", appState.showDocs);
   els.btnDocs.setAttribute("aria-pressed", String(appState.showDocs));
+  els.btnTrend?.classList.toggle("active", appState.showTrend);
+  els.btnTrend?.setAttribute("aria-pressed", String(appState.showTrend));
   els.btnTheme.classList.toggle("active", appState.theme === "colorblind");
   els.btnTheme.setAttribute("aria-pressed", String(appState.theme === "colorblind"));
   if (els.selectTheme) els.selectTheme.value = appState.theme;

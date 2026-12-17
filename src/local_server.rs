@@ -1,10 +1,11 @@
 use crate::analyzer::{
-    attach_block_tests, attach_solutions, compute_ui_model, evaluate_architecture_with_docs,
+    attach_block_learnings, attach_block_tests, attach_solutions, compute_ui_model,
+    evaluate_architecture_full,
 };
 use crate::schema::{is_valid_theme_name, LayoutSpec};
 use crate::storage::{
-    load_arch_spec_in_root, load_layout_spec, load_or_scan_project, load_proposals,
-    load_user_prefs, record_recent_project, write_layout_atomic,
+    load_arch_spec_in_root, load_block_learnings, load_layout_spec, load_or_scan_project,
+    load_proposals, load_user_prefs, record_recent_project, write_layout_atomic,
 };
 use std::io::Write;
 use std::path::Path;
@@ -25,10 +26,7 @@ mod local_server_open;
 mod local_server_projects;
 
 pub use local_server_http::{LocalServerError, UiServerConfig};
-use local_server_http::{
-    is_allowed_origin, read_limited_body, respond_error, respond_json, respond_text,
-    MAX_LAYOUT_BODY_BYTES,
-};
+use local_server_http::{is_allowed_origin, read_json_body, respond_error, respond_json, respond_text};
 
 const WORKER_THREADS: usize = 4;
 
@@ -48,6 +46,7 @@ const UI_I18N_LENSES_JS: &str = include_str!("../ui/i18n_lenses.js");
 const UI_LENSES_JS: &str = include_str!("../ui/lenses.js");
 const UI_SPOTLIGHT_JS: &str = include_str!("../ui/spotlight.js");
 const UI_ACTIONS_JS: &str = include_str!("../ui/actions.js");
+const UI_EXPORT_JS: &str = include_str!("../ui/export.js");
 const UI_LIVE_JS: &str = include_str!("../ui/live.js");
 
 pub struct UiServerHandle {
@@ -152,7 +151,7 @@ pub fn serve_ui(config: UiServerConfig, open_browser: bool) -> Result<(), LocalS
     }
 }
 
-fn handle_request(mut req: Request, shared_cfg: &RwLock<UiServerConfig>) {
+fn handle_request(req: Request, shared_cfg: &RwLock<UiServerConfig>) {
     let raw_url = req.url().to_string();
     let path = raw_url.split('?').next().unwrap_or("/");
     let method = req.method().clone();
@@ -213,6 +212,9 @@ fn handle_request(mut req: Request, shared_cfg: &RwLock<UiServerConfig>) {
         (Method::Get, "/actions.js") => {
             respond_text(req, 200, "application/javascript; charset=utf-8", UI_ACTIONS_JS);
         }
+        (Method::Get, "/export.js") => {
+            respond_text(req, 200, "application/javascript; charset=utf-8", UI_EXPORT_JS);
+        }
         (Method::Get, "/live.js") => {
             respond_text(req, 200, "application/javascript; charset=utf-8", UI_LIVE_JS);
         }
@@ -250,6 +252,12 @@ fn handle_request(mut req: Request, shared_cfg: &RwLock<UiServerConfig>) {
         (Method::Get, "/api/projects") => {
             local_server_projects::handle_projects_get(req, config);
         }
+        (Method::Get, "/api/trend") => {
+            local_server_api::handle_trend_get(req, &raw_url, config);
+        }
+        (Method::Get, "/api/export.svg") => {
+            local_server_api::handle_export_svg_get(req, &raw_url, config);
+        }
         (Method::Post, "/api/prefs") => {
             local_server_projects::handle_prefs_post(req, config);
         }
@@ -261,26 +269,8 @@ fn handle_request(mut req: Request, shared_cfg: &RwLock<UiServerConfig>) {
                 respond_error(req, 403, "Otillåten Origin-header för lokal layoutsparning.");
                 return;
             }
-            if let Some(len) = req.body_length() {
-                if len > MAX_LAYOUT_BODY_BYTES {
-                    respond_error(req, 413, "Layout-JSON överstiger maxgränsen (256 KB).");
-                    return;
-                }
-            }
-            let body = match read_limited_body(&mut req, MAX_LAYOUT_BODY_BYTES) {
-                Ok(b) => b,
-                Err(code) => {
-                    respond_error(
-                        req,
-                        code,
-                        if code == 413 {
-                            "Layout-JSON överstiger maxgränsen (256 KB)."
-                        } else {
-                            "Kunde inte läsa request-body."
-                        },
-                    );
-                    return;
-                }
+            let Some((req, body)) = read_json_body(req) else {
+                return;
             };
             let layout: LayoutSpec = match parse_and_validate_layout(&body) {
                 Ok(l) => l,
@@ -345,9 +335,14 @@ fn build_ui_model_json(config: &UiServerConfig) -> Result<String, LocalServerErr
         .map_err(|e| LocalServerError::new(e.to_string()))?;
     let snapshot = load_or_scan_project(&config.project_root, &spec, config.cache_path.as_deref())
         .map_err(|e| LocalServerError::new(e.to_string()))?;
-    let analysis =
-        evaluate_architecture_with_docs(&spec, &snapshot.files, &snapshot.docs, false)
-            .map_err(|e| LocalServerError::new(e.to_string()))?;
+    let analysis = evaluate_architecture_full(
+        &spec,
+        &snapshot.files,
+        &snapshot.docs,
+        &snapshot.unindexed_docs,
+        false,
+    )
+    .map_err(|e| LocalServerError::new(e.to_string()))?;
     let saved_layout = match &config.layout_read_path {
         Some(path) => load_layout_spec(path).map_err(|e| LocalServerError::new(e.to_string()))?,
         None => None,
@@ -355,6 +350,8 @@ fn build_ui_model_json(config: &UiServerConfig) -> Result<String, LocalServerErr
     let mut model = compute_ui_model(&analysis, saved_layout.as_ref());
     attach_block_tests(&mut model, &analysis, &snapshot.test_files);
     attach_solutions(&mut model, &snapshot.solutions, &snapshot.cs_projects);
+    let learnings = load_block_learnings(&config.project_root, &spec);
+    attach_block_learnings(&mut model, &learnings);
     if let Some(prefs) = config
         .user_prefs_path
         .as_deref()

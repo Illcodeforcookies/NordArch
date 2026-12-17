@@ -1,11 +1,12 @@
 import { createActionController } from "./actions.js";
 import { createMapCanvas } from "./canvas.js";
 import { ensureBlockContractsState, refreshOpenContractViews, toggleSymbolRefsState } from "./contracts.js";
+import { exportCanvasPng, exportModelSvg } from "./export.js";
 import { applyStaticTranslations, applyTheme, normalizeLang, normalizeTheme, t } from "./i18n.js";
 import { createLensHandlers, loadGhostDiffIntoState, renderLensStage, updateTopbarView } from "./lenses.js";
 import { copyLocation, createLiveController, openInEditor } from "./live.js";
 import { renderSidePanel } from "./panel.js";
-import { createPrefsController, safeLocalGet, safeLocalSet } from "./prefs.js";
+import { createPrefsController, createProjectSwitcher, safeLocalGet, safeLocalSet } from "./prefs.js";
 import { copyTextToClipboard } from "./prompt.js";
 import { createSpotlight } from "./spotlight.js";
 
@@ -17,7 +18,8 @@ const els = {
   btnProblems: byId("btn-problems"), countProblems: byId("count-problems"),
   btnDetours: byId("btn-detours"), countRedundant: byId("count-redundant"),
   btnDrift: byId("btn-drift"), countDrift: byId("count-drift"),
-  btnDocs: byId("btn-docs"), countDocs: byId("count-docs"),
+  btnDocs: byId("btn-docs"), countDocs: byId("count-docs"), btnTrend: byId("btn-trend"),
+  btnExportPng: byId("btn-export-png"), btnExportSvg: byId("btn-export-svg"),
   btnSearch: byId("btn-search"), btnFit: byId("btn-fit"), btnLive: byId("btn-live"),
   btnResetLayout: byId("btn-reset-layout"), btnTheme: byId("btn-theme"), selectTheme: byId("select-theme"),
   btnGhost: byId("btn-ghost"), ghostRefGroup: byId("ghost-ref-group"), ghostBaseInput: byId("ghost-base-input"),
@@ -41,6 +43,8 @@ const appState = {
   hideDetours: true,
   showDrift: false,
   showDocs: false,
+  showTrend: false,
+  trendState: { loading: false, error: null, report: null },
   showGhost: false,
   ghostBaseRef: "main",
   ghostDiff: null,
@@ -86,6 +90,7 @@ function selectBlockAndSync(blockId, { additive = false, forceCity = false } = {
   }
   appState.showDrift = false;
   appState.showDocs = false;
+  appState.showTrend = false;
   appState.selectedZoneId = null;
   appState.spotlightPrimary = blockId;
   if (additive && appState.selectedBlockIds.length > 0) {
@@ -138,7 +143,7 @@ const prefs = createPrefsController({
   syncView,
   showToast,
   reloadModel: (preserveCamera) => loadModel(preserveCamera),
-  onLayoutPersisted: () => liveCtrl.syncFromServer(),
+  onLayoutPersisted: () => (liveCtrl.isEnabled() ? liveCtrl.syncFromServer() : undefined),
 });
 
 const panelHandlers = {
@@ -151,6 +156,7 @@ const panelHandlers = {
   },
   onOpenDrift() {
     appState.showDocs = false;
+    appState.showTrend = false;
     appState.showDrift = true;
     syncView();
   },
@@ -181,6 +187,13 @@ const panelHandlers = {
   onCloseDocs() {
     appState.showDocs = false;
     syncView();
+  },
+  onCloseTrend() {
+    appState.showTrend = false;
+    syncView();
+  },
+  onRefreshTrend() {
+    fetchTrendData();
   },
   onIntentChange(text) {
     appState.customIntent = text;
@@ -246,6 +259,20 @@ function syncView() {
 
 async function fetchGhostDiff() {
   await loadGhostDiffIntoState(appState, els.ghostBaseInput);
+  syncView();
+}
+
+async function fetchTrendData() {
+  appState.trendState = { loading: true, error: null, report: appState.trendState?.report || null };
+  syncView();
+  try {
+    const res = await fetch("/api/trend?limit=8", { cache: "no-store" });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    appState.trendState = { loading: false, error: null, report: data };
+  } catch (err) {
+    appState.trendState = { loading: false, error: err.message, report: null };
+  }
   syncView();
 }
 
@@ -375,67 +402,41 @@ els.btnDetours.addEventListener("click", () => {
 });
 els.btnDrift.addEventListener("click", () => {
   appState.showDrift = !appState.showDrift;
-  if (appState.showDrift) appState.showDocs = false;
+  if (appState.showDrift) { appState.showDocs = false; appState.showTrend = false; }
   syncView();
 });
 els.btnDocs.addEventListener("click", () => {
   appState.showDocs = !appState.showDocs;
-  if (appState.showDocs) appState.showDrift = false;
+  if (appState.showDocs) { appState.showDrift = false; appState.showTrend = false; }
   syncView();
+});
+els.btnTrend?.addEventListener("click", () => {
+  appState.showTrend = !appState.showTrend;
+  if (appState.showTrend) {
+    appState.showDrift = false;
+    appState.showDocs = false;
+    fetchTrendData();
+  } else {
+    syncView();
+  }
+});
+els.btnExportPng?.addEventListener("click", () => {
+  const ok = exportCanvasPng(document.getElementById("map-canvas"), appState.model?.project || "nordarch");
+  showToast(t(appState.lang, ok ? "export.png_ok" : "export.err"));
+});
+els.btnExportSvg?.addEventListener("click", async () => {
+  const res = await exportModelSvg(appState.theme, appState.hideDetours, appState.model?.project || "nordarch");
+  showToast(t(appState.lang, res.ok ? "export.svg_ok" : "export.err"));
 });
 els.btnTheme.addEventListener("click", prefs.toggleTheme);
 els.selectTheme?.addEventListener("change", (ev) => prefs.setTheme(ev.target.value));
-async function loadProjectsList() {
-  if (!els.selectProject) return;
-  try {
-    const res = await fetch("/api/projects", { cache: "no-store" });
-    if (!res.ok) return;
-    const data = await res.json();
-    const list = data.projects || [];
-    els.selectProject.innerHTML = "";
-    for (const p of list) {
-      const opt = document.createElement("option");
-      opt.value = p.root;
-      opt.textContent = p.name;
-      if (p.root === data.current_root) opt.selected = true;
-      els.selectProject.appendChild(opt);
-    }
-    els.selectProject.classList.toggle("hidden", list.length <= 1);
-    els.projectName?.classList.toggle("hidden", list.length > 1);
-  } catch (err) {
-    console.warn("loadProjectsList failed:", err);
-  }
-}
-els.selectProject?.addEventListener("change", async (ev) => {
-  const nextRoot = ev.target.value;
-  if (!nextRoot) return;
-  try {
-    const res = await fetch("/api/projects/switch", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ root: nextRoot }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      showToast(t(appState.lang, "project.switch_err", { msg: data.error || res.status }));
-      await loadProjectsList();
-      return;
-    }
-    appState.selectedBlockIds = [];
-    appState.selectedZoneId = null;
-    appState.spotlightPrimary = null;
-    appState.showDrift = false;
-    appState.showDocs = false;
-    appState.showGhost = false;
-    appState.ghostDiff = null;
-    appState.ghostError = null;
-    await loadModel(false);
-    await loadProjectsList();
-    await liveCtrl.syncFromServer();
-    showToast(t(appState.lang, "project.switched", { name: data.project || "" }));
-  } catch (err) {
-    showToast(t(appState.lang, "project.switch_err", { msg: err.message }));
-  }
+const projectSwitcher = createProjectSwitcher({
+  selectProject: els.selectProject,
+  projectName: els.projectName,
+  appState,
+  showToast,
+  loadModel,
+  liveCtrl,
 });
 for (const btn of els.lensBtns) {
   btn.addEventListener("click", () => {
@@ -492,7 +493,7 @@ window.addEventListener("keydown", (ev) => {
 
 loadModel(false)
   .then(() => {
-    loadProjectsList();
+    projectSwitcher.loadProjectsList();
     liveCtrl.start();
   })
   .catch((err) => {

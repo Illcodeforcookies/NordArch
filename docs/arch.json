@@ -103,7 +103,7 @@
       "summary": "Filgraf, DFS-cirkelkontroll, zon-/tagg-/fasadregler, transitiv reduktion, impact, patch-motor och klosslayout.",
       "paths": ["src/analyzer*.rs"],
       "facade": "src/analyzer.rs",
-      "symbols": ["ApiFileContracts", "ApiReport", "ArchDiffReport", "BlockAddInput", "BlockDiffEntry", "BlockMatcher", "BlockTestLink", "BlockUpdateInput", "BriefMatrixItem", "BriefNeighborContracts", "BriefReport", "ContractUsage", "ContractUsageStatus", "ContractsBundle", "CycleCutAdvice", "CycleCutCandidate", "EdgeDiffEntry", "FlowItem", "FlowReport", "FlowStepReport", "GhostBlock", "MatrixCellReport", "MatrixCellStatus", "MatrixEntry", "MatrixReport", "MatrixSetInput", "PatchResult", "RefKind", "RefsReport", "SetupExistingState", "SetupFileAction", "SetupPlan", "SetupStepStatus", "SymbolDefinition", "SymbolReference", "TestMatchKind", "UiSolution", "UiSolutionProject", "apply_block_add", "apply_block_update", "apply_drift_approve_file", "apply_drift_reject_file", "apply_matrix_set", "apply_proposal", "attach_block_tests", "attach_focus_tests", "attach_solutions", "check_path", "compute_api_report", "compute_arch_diff", "compute_block_contracts_bundle", "compute_block_tests", "compute_brief_report", "compute_cycle_cuts", "compute_flow_report", "compute_focus", "compute_impact", "compute_matrix_report", "compute_overview", "compute_refs_report", "compute_ui_model", "cycle_cuts_for_block", "evaluate_architecture", "evaluate_architecture_with_docs", "find_matches", "generate_initial_arch", "plan_project_setup", "transitive_reduction"]
+      "symbols": ["ApiFileContracts", "ApiReport", "ArchDiffReport", "BlockAddInput", "BlockDiffEntry", "BlockMatcher", "BlockTestLink", "BlockUpdateInput", "BriefMatrixItem", "BriefNeighborContracts", "BriefReport", "ContractUsage", "ContractUsageStatus", "ContractsBundle", "CycleCutAdvice", "CycleCutCandidate", "EdgeDiffEntry", "FlowItem", "FlowReport", "FlowStepReport", "GhostBlock", "MatrixCellReport", "MatrixCellStatus", "MatrixEntry", "MatrixReport", "MatrixSetInput", "PatchResult", "RefKind", "RefsReport", "SetupExistingState", "SetupFileAction", "SetupPlan", "SetupStepStatus", "SymbolDefinition", "SymbolReference", "TestMatchKind", "TrendPoint", "TrendReport", "UiSolution", "UiSolutionProject", "apply_allow_duplicate", "apply_block_add", "apply_block_update", "apply_drift_approve_file", "apply_drift_reject_file", "apply_matrix_set", "apply_proposal", "attach_block_learnings", "attach_block_tests", "attach_brief_learnings", "attach_focus_tests", "attach_solutions", "build_trend_report", "check_doc_health", "check_path", "compute_api_report", "compute_arch_diff", "compute_block_contracts_bundle", "compute_block_tests", "compute_brief_report", "compute_cycle_cuts", "compute_flow_report", "compute_focus", "compute_impact", "compute_matrix_report", "compute_overview", "compute_refs_report", "compute_ui_model", "cycle_cuts_for_block", "default_learning_doc_path", "evaluate_architecture", "evaluate_architecture_full", "evaluate_architecture_with_docs", "find_matches", "generate_initial_arch", "parse_learning_bullets", "plan_project_setup", "render_ui_model_svg", "transitive_reduction", "trend_point_from_analysis"]
     },
     {
       "id": "storage",
@@ -113,7 +113,7 @@
       "summary": "Skrivskyddad projektläsning (--root/--arch), .nordarch-cache, förslag och atomisk fillås-skrivning.",
       "paths": ["src/storage*.rs"],
       "facade": "src/storage.rs",
-      "symbols": ["RecentProject", "StorageError", "UserPrefsSpec", "WorkspaceFingerprint", "apply_setup_plan", "canonical_clean_path", "collect_project_files", "compute_workspace_fingerprint", "default_user_prefs_path", "delete_proposal", "discover_init_inputs", "infer_project_root", "inspect_setup_state", "load_arch_spec", "load_arch_spec_in_root", "load_git_baseline", "load_layout_spec", "load_or_scan_project", "load_proposal", "load_proposals", "load_user_prefs", "mutate_arch_atomic", "mutate_arch_atomic_in_root", "normalize_root_key", "observe_spec_docs", "record_recent_project", "resolve_default_base_ref", "save_user_prefs_atomic", "validate_git_ref", "write_arch_atomic", "write_layout_atomic", "write_observed_cache_atomic", "write_proposal_atomic"]
+      "symbols": ["RecentProject", "StorageError", "UserPrefsSpec", "WorkspaceFingerprint", "append_block_learning_md", "apply_setup_plan", "canonical_clean_path", "collect_git_trend_points", "collect_project_files", "compute_workspace_fingerprint", "default_user_prefs_path", "delete_proposal", "discover_init_inputs", "discover_unindexed_docs", "infer_project_root", "inspect_setup_state", "load_arch_spec", "load_arch_spec_in_root", "load_block_learnings", "load_git_baseline", "load_layout_spec", "load_or_scan_project", "load_proposal", "load_proposals", "load_user_prefs", "mutate_arch_atomic", "mutate_arch_atomic_in_root", "normalize_root_key", "observe_spec_docs", "record_recent_project", "resolve_default_base_ref", "save_user_prefs_atomic", "validate_git_ref", "write_arch_atomic", "write_layout_atomic", "write_observed_cache_atomic", "write_proposal_atomic"]
     },
     {
       "id": "agent_format",
@@ -123,7 +123,7 @@
       "summary": "Kompakt radtextformatering för Agent-CLI med hårt --max-tokens-tak och --json-stöd.",
       "paths": ["src/agent_format*.rs"],
       "facade": "src/agent_format.rs",
-      "symbols": ["DEFAULT_BRIEF_MAX_TOKENS", "FormatOptions", "OutputLang", "estimate_tokens", "format_api", "format_brief", "format_check", "format_check_with_cuts", "format_diff", "format_find", "format_flow", "format_focus", "format_impact", "format_init", "format_matrix", "format_overview", "format_patch_result", "format_path", "format_proposal_written", "format_refs", "format_setup"]
+      "symbols": ["DEFAULT_BRIEF_MAX_TOKENS", "FormatOptions", "OutputLang", "estimate_tokens", "format_api", "format_brief", "format_check", "format_check_with_cuts", "format_diff", "format_find", "format_flow", "format_focus", "format_impact", "format_init", "format_matrix", "format_overview", "format_patch_result", "format_path", "format_proposal_written", "format_refs", "format_setup", "format_trend"]
     },
     {
       "id": "local_server",
@@ -140,7 +140,7 @@
       "zone": "interface",
       "status": "active",
       "tags": ["io", "shell"],
-      "summary": "Tunt CLI-skal (0 affärslogik) för nordarch init/setup/check/overview/find/focus/brief/api/refs/impact/path/flow/matrix/diff/ui samt block/drift/matrix/proposal-skrivning.",
+      "summary": "Tunt CLI-skal (0 affärslogik) för nordarch init/setup/check/overview/find/focus/brief/api/refs/impact/path/flow/matrix/diff/trend/export/ui samt block/drift/matrix/proposal-skrivning.",
       "paths": ["src/lib.rs", "src/main*.rs"],
       "facade": "src/main.rs",
       "symbols": ["main"]
@@ -211,6 +211,38 @@
       "summary": "Löskopplat fil- och CLI-kontrakt (docs/arch.json, proposals, check/diff --strict) mot NorthImprove.",
       "blocks": ["main", "storage", "ui"],
       "tags": ["suite", "northimprove", "workflow"]
+    },
+    {
+      "id": "onepage_01",
+      "path": "docs/onepage/ONEPAGE_01_KONTRAKT_OCH_ARKITEKTUR.md",
+      "title": "One-Page 01: Kontrakt & Arkitektur",
+      "summary": "Datakontraktet docs/arch.json, ägarskaps-split och regelmodell.",
+      "blocks": ["schema", "analyzer"],
+      "tags": ["onepage", "contract"]
+    },
+    {
+      "id": "onepage_02",
+      "path": "docs/onepage/ONEPAGE_02_UI_STADSPLAN_OCH_LINSER.md",
+      "title": "One-Page 02: UI Stadsplan & Linser",
+      "summary": "Fast Stadsplan, 4 One-Page-linser, Grundplatta och Klosskort.",
+      "blocks": ["ui", "local_server"],
+      "tags": ["onepage", "ui"]
+    },
+    {
+      "id": "onepage_03",
+      "path": "docs/onepage/ONEPAGE_03_AGENT_CLI_OCH_REGLER.md",
+      "title": "One-Page 03: Agent-CLI & Regler",
+      "summary": "Agent-CLI-kommandon, tokenbudgetar och deterministiska arkitekturregler.",
+      "blocks": ["agent_format", "main"],
+      "tags": ["onepage", "cli"]
+    },
+    {
+      "id": "utredning_plan",
+      "path": "docs/onepage/UTREDNING_OCH_PLAN.md",
+      "title": "Förstudie & Utredning",
+      "summary": "Bakgrundsanalys och vägval inför NordArch Fas 1.",
+      "blocks": ["schema", "analyzer"],
+      "tags": ["onepage", "research"]
     }
   ],
   "flows": [

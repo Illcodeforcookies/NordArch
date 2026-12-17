@@ -376,6 +376,31 @@ pub(super) fn validate_proposal(p: &ProposalSpec) -> Result<(), SchemaError> {
                 }
             }
         }
+        ProposalPayload::AllowDuplicate { symbol } => {
+            if symbol.trim().is_empty() || symbol.contains(char::is_whitespace) {
+                return Err(SchemaError::new(
+                    "allow_duplicate-förslag kräver ett icke-tomt symbolnamn utan mellanslag.",
+                ));
+            }
+        }
+        ProposalPayload::LearningAdd {
+            block,
+            rule,
+            doc_path,
+        } => {
+            if !is_valid_id(block) || rule.trim().is_empty() {
+                return Err(SchemaError::new(
+                    "learning_add-förslag kräver giltigt block-id och icke-tom regeltext.",
+                ));
+            }
+            if let Some(dp) = doc_path {
+                if !is_safe_rel_path(dp) || !dp.to_ascii_lowercase().ends_with(".md") {
+                    return Err(SchemaError::new(format!(
+                        "learning_add-förslag har ogiltig Markdown-sökväg '{dp}'."
+                    )));
+                }
+            }
+        }
     }
     Ok(())
 }

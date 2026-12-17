@@ -138,12 +138,12 @@ fn missing_doc_headings_search_and_focus_work_deterministically() {
             exists: true,
             lines: 25,
             headings: vec!["Licensspärr mot LGPL".to_string(), "Snabbstartsguide".to_string()],
+            ..ObservedDoc::default()
         },
         ObservedDoc {
             path: "docs/MISSING.md".to_string(),
             exists: false,
-            lines: 0,
-            headings: vec![],
+            ..ObservedDoc::default()
         },
     ];
 

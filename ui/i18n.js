@@ -12,8 +12,8 @@ const DICT = {
     "btn.problems.title": "Visa bara röda regelbrott och gula varningar",
     "btn.detours": "Dölj omvägar",
     "btn.detours.title": "Dölj transitivt redundanta omvägspilar",
-    "btn.drift": "Drift",
-    "btn.drift.title": "Visa okända filer utanför byggklossarna",
+    "btn.drift": "Inkorg",
+    "btn.drift.title": "Morgonfack: godkänn/avslå AI-förslag och okända filer",
     "btn.docs": "Dokument",
     "btn.docs.title": "Visa indexerade arkitekturdokument",
     "btn.search": "Sök…",
@@ -172,8 +172,8 @@ const DICT = {
     "btn.problems.title": "Show only red violations and yellow warnings",
     "btn.detours": "Hide detours",
     "btn.detours.title": "Hide transitively redundant shortcut edges",
-    "btn.drift": "Drift",
-    "btn.drift.title": "Show unmapped files outside building blocks",
+    "btn.drift": "Inbox",
+    "btn.drift.title": "Morning inbox: approve/reject AI proposals and unmapped files",
     "btn.docs": "Docs",
     "btn.docs.title": "Show indexed architecture documents",
     "btn.search": "Search…",
@@ -401,6 +401,17 @@ export function localizeFindingMsg(rule, msg, lang) {
     return msg
       .replace(/^Möjlig dubblettsymbol /, "Possible duplicate symbol ")
       .replace(" i flera klossar: ", " across blocks: ");
+  }
+  if (rule === "orphan_doc") {
+    return msg.replace(
+      /^Föräldralöst dokument utanför docs\[\] i arch\.json: /,
+      "Orphan document outside docs[] in arch.json: "
+    );
+  }
+  if (rule === "stale_doc_ref") {
+    return msg
+      .replace(/^Dokument '/, "Document '")
+      .replace("' refererar till saknad fil: ", "' references missing file: ");
   }
   return msg;
 }

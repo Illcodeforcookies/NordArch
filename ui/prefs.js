@@ -125,9 +125,70 @@ export function createPrefsController({ appState, syncView, showToast, reloadMod
     appState.onlyProblems = false;
     appState.showDrift = false;
     appState.showDocs = false;
+    appState.showTrend = false;
     await reloadModel(false);
     showToast(t(appState.lang, "layout.reset_ok"));
   }
 
   return { persistLayout, setTheme, toggleTheme, setLanguage, resetLayout };
+}
+
+export function createProjectSwitcher({ selectProject, projectName, appState, showToast, loadModel, liveCtrl }) {
+  async function loadProjectsList() {
+    if (!selectProject) return;
+    try {
+      const res = await fetch("/api/projects", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      const list = data.projects || [];
+      selectProject.innerHTML = "";
+      for (const p of list) {
+        const opt = document.createElement("option");
+        opt.value = p.root;
+        opt.textContent = p.name;
+        if (p.root === data.current_root) opt.selected = true;
+        selectProject.appendChild(opt);
+      }
+      selectProject.classList.toggle("hidden", list.length <= 1);
+      projectName?.classList.toggle("hidden", list.length > 1);
+    } catch (err) {
+      console.warn("loadProjectsList failed:", err);
+    }
+  }
+
+  async function switchProject(nextRoot) {
+    if (!nextRoot) return;
+    try {
+      const res = await fetch("/api/projects/switch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ root: nextRoot }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(t(appState.lang, "project.switch_err", { msg: data.error || res.status }));
+        await loadProjectsList();
+        return;
+      }
+      appState.selectedBlockIds = [];
+      appState.selectedZoneId = null;
+      appState.spotlightPrimary = null;
+      appState.showDrift = false;
+      appState.showDocs = false;
+      appState.showTrend = false;
+      appState.trendState = { loading: false, error: null, report: null };
+      appState.showGhost = false;
+      appState.ghostDiff = null;
+      appState.ghostError = null;
+      await loadModel(false);
+      await loadProjectsList();
+      await liveCtrl.syncFromServer();
+      showToast(t(appState.lang, "project.switched", { name: data.project || "" }));
+    } catch (err) {
+      showToast(t(appState.lang, "project.switch_err", { msg: err.message }));
+    }
+  }
+
+  selectProject?.addEventListener("change", (ev) => switchProject(ev.target.value));
+  return { loadProjectsList, switchProject };
 }

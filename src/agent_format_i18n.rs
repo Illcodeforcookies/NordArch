@@ -247,6 +247,14 @@ pub(super) fn localize_finding_message(rule: &str, msg: &str, lang: OutputLang) 
             1,
         )
         .replace(" i flera klossar: ", " across blocks: "),
+        "orphan_doc" => msg.replacen(
+            "Föräldralöst dokument utanför docs[] i arch.json: ",
+            "Orphan document outside docs[] in arch.json: ",
+            1,
+        ),
+        "stale_doc_ref" => msg
+            .replacen("Dokument '", "Document '", 1)
+            .replace("' refererar till saknad fil: ", "' references missing file: "),
         _ => msg.to_string(),
     }
 }

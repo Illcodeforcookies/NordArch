@@ -352,6 +352,7 @@ fn brief_report_and_formatter_cover_sv_en_json_and_strict_token_budget() {
         exists: true,
         lines: 30,
         headings: vec!["Översikt".to_string()],
+        ..ObservedDoc::default()
     }];
     let test_files = vec![obs_test(
         "tests/core_engine_tests.rs",

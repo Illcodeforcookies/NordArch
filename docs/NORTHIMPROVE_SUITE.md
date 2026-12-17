@@ -6,9 +6,9 @@
 
 ## 1. Filkontrakt (4 skrivägare, 0 krockar i worktrees)
 - **`docs/arch.json`**: Versioneras i Git. Definierar zoner (`foundation`, `analysis`, `sandbox`, `interface`), sidovärldsregler (`forbid_tag_deps`), byggklossar, `flows` och kantfallsmatriser (`matrices`).
-- **`docs/arch.layout.json`**: Valfri layout- och tema-fil (`default`, `dark`, `high_contrast`, `colorblind`) — läses aldrig av AI-agenter (0 tokens).
+- **`docs/arch.layout.json`**: Valfri layout- och tema-fil (7 inbyggda teman med `dark` / Obsidian Charcoal som standard, inkl. `nordic_pine`, `nordic_slate`, `nordic_blueprint`, `default`, `high_contrast`, `colorblind`) — läses aldrig av AI-agenter (0 tokens).
 - **`.nordarch/observed.json`**: Git-ignorerad lokal kodskanner-cache (`< 50 ms`).
-- **`.nordarch/proposals/<id>.json`**: AI-agenter i sandlåda/worktree föreslår nya klossar, driftmappning eller kantfall via `nordarch proposal add` utan att mutera `docs/arch.json` under parallella experiment.
+- **`.nordarch/proposals/<id>.json`**: AI-agenter i sandlåda/worktree föreslår nya klossar, driftmappning, dubblettundantag, kantfall eller kloss-lärdomar (`docs/learnings/<kloss>.md`) via `nordarch proposal add` utan att mutera `docs/arch.json` under parallella experiment.
 
 ---
 
@@ -23,7 +23,7 @@ nordarch check --strict --json
 ### B. Före experiment eller refaktorering (AI i worktree, < 50 ms)
 ```powershell
 nordarch overview --lang sv
-nordarch focus gates --lang sv
+nordarch brief gates --lang sv
 nordarch path gates runner
 ```
 
@@ -36,6 +36,7 @@ nordarch proposal add --id prop_eval_1 --path src/northimprove/eval_new.py --blo
 ```powershell
 nordarch check --strict --json
 nordarch diff --base main --strict --json
+nordarch trend --limit 6 --lang sv
 nordarch flow conclude_exp --lang sv
 nordarch matrix --gaps --lang sv
 ```

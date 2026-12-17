@@ -92,4 +92,10 @@
   - Uppgraderade UI:t till 7 färgteman med **Obsidian Charcoal** (`dark`) som förvalt standardtema, *Nordic Pine & Brass*, *Nordic Slate*, *Nordic Blueprint*, *Nordic Paper* (`default`), *Högkontrast* och *Färgblind* (delad `normalizeTheme` i `ui/i18n.js`) samt lugna klossramar för gröna klossar.
   - Införde 1-anrops AI-brief (`nordarch brief <kloss|fil>`), deterministisk 4-signals testkoppling (`ObservedTestFile` + `OBSERVED_SCANNER_VERSION = 8`, kopplad i `brief`, `focus` och Klosskort) och *"Billigast att klippa cirkel"* (`compute_cycle_cuts`, budgeterad i `format_check_with_cuts` inkl. `--json`, i `brief` och i Klosskort).
 
+- **D17 (2026-12-17) — Etapp 15 + Etapp 16 (Fas 4.3–4.4): Morgonfacket, Kloss-lärdomar, Dokumenthälsa, Hälsotrend & PNG/SVG-export:**
+  - Utökade `.nordarch/proposals/` och UI:ts **Morgonfack** (`Inkorg N`) med `allow_duplicate` och `learning_add` (`nordarch proposal add allow-dup|learning`, atomisk 1-klicks godkänn/avslå i UI och CLI, inaktiverat med HTTP `403` i skrivskyddat `--root`-läge).
+  - Införde kloss-lärdomar som vanliga lokala `.md`-filer (`docs/learnings/<kloss>.md`, Obsidian-vänliga, idempotent UTF-8-tillägg i `src/storage_learnings.rs`, visade på Klosskortet och inmatade i `nordarch brief`) samt mjuka gula dokumenthälsotips (`orphan_doc`, `stale_doc_ref` i `src/analyzer_doc_health.rs` — alltid `Severity::Yellow`, aldrig `Red` även under `--strict`; `OBSERVED_SCANNER_VERSION = 9`).
+  - Lade till helt skrivskyddad Git-hälsotrend (`nordarch trend [--limit N]`, `GET /api/trend`, `src/analyzer_trend.rs`, `src/storage_trend.rs`, `src/agent_format_trend.rs` samt inline SVG-sparkline och commit-kort i `ui/export.js`) samt 1-klicks kartexport (`nordarch export --format svg`, `GET /api/export.svg`, `src/analyzer_svg.rs` med alla 7 teman samt PNG/SVG-knappar i toppbaren, 0 nya crates).
+
+
 

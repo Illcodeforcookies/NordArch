@@ -351,6 +351,8 @@ pub struct UiBlock {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub docs: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub learnings: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tests: Vec<BlockTestLink>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cycle_cuts: Vec<CycleCutAdvice>,

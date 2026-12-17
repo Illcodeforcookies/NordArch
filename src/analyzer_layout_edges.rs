@@ -1,8 +1,13 @@
 use super::analyzer_rules::{
     check_facade_bypass, check_forbid_tag_deps, check_zone_dep, entry_file_in_block,
 };
-use super::analyzer_types::{FileEdge, UiBlockEdge, UiZoneEdge};
-use crate::schema::{ArchSpec, BlockSpec, ObservedFile, ZoneSpec};
+use super::analyzer_types::{
+    ArchitectureAnalysis, FileEdge, UiBlockEdge, UiModel, UiSolution, UiSolutionProject, UiZoneEdge,
+};
+use crate::schema::{
+    ArchSpec, BlockSpec, ObservedCsProject, ObservedFile, ObservedSolution, ObservedTestFile,
+    ZoneSpec,
+};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) fn assign_port_codes(
@@ -240,4 +245,71 @@ pub(super) fn build_zone_edges(
             },
         )
         .collect()
+}
+
+pub fn attach_block_tests(
+    model: &mut UiModel,
+    analysis: &ArchitectureAnalysis,
+    test_files: &[ObservedTestFile],
+) {
+    let by_block = super::analyzer_tests_map::compute_block_tests(analysis, test_files);
+    for blk in &mut model.blocks {
+        if let Some(links) = by_block.get(&blk.id) {
+            blk.tests = links.clone();
+        }
+    }
+}
+
+pub fn attach_block_learnings(
+    model: &mut UiModel,
+    learnings: &BTreeMap<String, Vec<String>>,
+) {
+    for blk in &mut model.blocks {
+        if let Some(items) = learnings.get(&blk.id) {
+            blk.learnings = items.clone();
+        }
+    }
+}
+
+pub fn attach_solutions(
+    model: &mut UiModel,
+    solutions: &[ObservedSolution],
+    cs_projects: &[ObservedCsProject],
+) {
+    let proj_refs_by_path: BTreeMap<&str, &[String]> = cs_projects
+        .iter()
+        .map(|p| (p.path.as_str(), p.project_refs.as_slice()))
+        .collect();
+    let proj_name = |path: &str| -> String {
+        let base = path.rsplit('/').next().unwrap_or(path);
+        base.strip_suffix(".csproj")
+            .or_else(|| base.strip_suffix(".CSPROJ"))
+            .unwrap_or(base)
+            .to_string()
+    };
+    model.solutions = solutions
+        .iter()
+        .map(|sln| {
+            let projects = sln
+                .projects
+                .iter()
+                .map(|p| {
+                    let refs = proj_refs_by_path
+                        .get(p.as_str())
+                        .map(|list| list.iter().map(|r| proj_name(r)).collect())
+                        .unwrap_or_default();
+                    UiSolutionProject {
+                        name: proj_name(p),
+                        path: p.clone(),
+                        refs,
+                    }
+                })
+                .collect();
+            UiSolution {
+                path: sln.path.clone(),
+                name: sln.name.clone(),
+                projects,
+            }
+        })
+        .collect();
 }

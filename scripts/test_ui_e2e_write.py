@@ -139,10 +139,10 @@ def main() -> int:
 
             cdp.click_selector('.btn-approve-prop[data-prop-id="prop_e2e"]')
             base.wait_until(
-                lambda: cdp.eval("window.__NORDARCH_DEBUG__.getSnapshot().blocks.some(b => b.id === 'audit')"),
-                msg="Godkänt förslag 'prop_e2e' skapade inte kloss 'audit'",
+                lambda: cdp.eval("window.__NORDARCH_DEBUG__.getSnapshot().blocks.some(b => b.id === 'audit')")
+                and not (fix_dir / ".nordarch" / "proposals" / "prop_e2e.json").exists(),
+                msg="Godkänt förslag 'prop_e2e' skapade inte kloss 'audit' eller tog inte bort förslagsfilen",
             )
-            assert not (fix_dir / ".nordarch" / "proposals" / "prop_e2e.json").exists()
 
             set_input_val(cdp, '.drift-block-select[data-file-idx="0"]', "cli")
             cdp.click_selector('.btn-approve-file[data-file-path="src/ny_a.py"]')

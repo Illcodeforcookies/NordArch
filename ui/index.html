@@ -19,6 +19,7 @@
   <link rel="modulepreload" href="/prompt.js" />
   <link rel="modulepreload" href="/spotlight.js" />
   <link rel="modulepreload" href="/actions.js" />
+  <link rel="modulepreload" href="/export.js" />
   <link rel="modulepreload" href="/live.js" />
 </head>
 <body>
@@ -85,12 +86,16 @@
             <span data-i18n="btn.detours">Dölj omvägar</span> <span id="count-redundant" class="pill-num">0</span>
           </button>
 
-          <button id="btn-drift" type="button" class="toggle-btn" aria-pressed="false" data-i18n-title="btn.drift.title" title="Visa okända filer utanför byggklossarna">
-            <span data-i18n="btn.drift">Drift</span> <span id="count-drift" class="pill-num">0</span>
+          <button id="btn-drift" type="button" class="toggle-btn" aria-pressed="false" data-i18n-title="btn.drift.title" title="Morgonfack: godkänn/avslå AI-förslag och okända filer">
+            <span data-i18n="btn.drift">Inkorg</span> <span id="count-drift" class="pill-num">0</span>
           </button>
 
           <button id="btn-docs" type="button" class="toggle-btn" aria-pressed="false" data-i18n-title="btn.docs.title" title="Visa indexerade arkitekturdokument">
             <span data-i18n="btn.docs">Dokument</span> <span id="count-docs" class="pill-num">0</span>
+          </button>
+
+          <button id="btn-trend" type="button" class="toggle-btn" aria-pressed="false" data-i18n-title="btn.trend.title" title="Visa arkitektur-hälsotrend över Git-historik">
+            <span data-i18n="btn.trend">Trend</span>
           </button>
 
           <button id="btn-ghost" type="button" class="toggle-btn" aria-pressed="false" data-i18n-title="btn.ghost.title" title="Jämför arbetskopian mot Git-baslinje">
@@ -103,6 +108,8 @@
         </div>
 
         <div class="topbar-group">
+          <button id="btn-export-png" type="button" class="ghost-btn" data-i18n="btn.export_png" data-i18n-title="btn.export_png.title" title="Spara Stadsplanen som PNG-bild">PNG</button>
+          <button id="btn-export-svg" type="button" class="ghost-btn" data-i18n="btn.export_svg" data-i18n-title="btn.export_svg.title" title="Spara Stadsplanen som SVG-vektorbild">SVG</button>
           <button id="btn-live" type="button" class="toggle-btn active" aria-pressed="true" data-i18n-title="btn.live.title" title="Automatisk live-uppdatering vid filändringar">
             <span class="live-dot">●</span> <span data-i18n="btn.live">Live</span>
           </button>

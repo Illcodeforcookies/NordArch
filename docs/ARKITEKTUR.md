@@ -7,8 +7,8 @@
 ## 1. Översikt & teknikval
 - **Syfte:** Lokalt, deterministiskt One-Page-arkitekturverktyg med två gränssnitt mot samma sanning: ett 10-sekunders **Människo-UI** utan hårboll och ett token-snålt **Agent-CLI** (`< 50 ms`).
 - **Teknikstack (Spår 1, låst i `D2`):**
-  - **Kärna & CLI (`nordarch.exe`):** 100 % ren Rust utan C-kompilatorkrav med MIT/Apache-2.0-crates (`serde`, `serde_json`, `walkdir`, `globset`, `syn`, `rustpython-parser`, `oxc_parser`, `tiny_http` m.fl.). Ger ~7–15 ms i vanliga Agent-CLI-frågor och exakt AST-skanning för Python, Rust, C# och TypeScript/JavaScript samt skrivskyddad Git-baslinjejämförelse (`diff`).
-  - **Människo-UI (`ui/`):** Byggfri HTML5 Canvas + CSS + rena ES-moduler (0 Node.js, 0 Electron), inbäddad i `nordarch.exe` och öppnad via `msedge.exe --app=http://127.0.0.1:<port>` med 4 One-Page-linser (**Karta · Flöden · Kantfall · Byggklossar**), 7 färgteman (*Obsidian Charcoal* som mörk standard, *Nordic Pine & Brass*, *Nordic Slate*, *Nordic Blueprint*, *Nordic Paper*, *Högkontrast*, *Färgblind*), projektväxlare och Git-spöklager.
+  - **Kärna & CLI (`nordarch.exe`):** 100 % ren Rust utan C-kompilatorkrav med MIT/Apache-2.0-crates (`serde`, `serde_json`, `walkdir`, `globset`, `syn`, `rustpython-parser`, `oxc_parser`, `tiny_http` m.fl.). Ger ~8–30 ms i vanliga Agent-CLI-frågor (`check`, `overview`, `brief`, `focus`, `api`, `refs`, `impact`, `path`, `export`) samt skrivskyddad Git-baslinjejämförelse (`diff`) och hälsotrend (`trend`).
+  - **Människo-UI (`ui/`):** Byggfri HTML5 Canvas + CSS + rena ES-moduler (0 Node.js, 0 Electron), inbäddad i `nordarch.exe` och öppnad via `msedge.exe --app=http://127.0.0.1:<port>` med 4 One-Page-linser (**Karta · Flöden · Kantfall · Byggklossar**), 7 färgteman (*Obsidian Charcoal* som mörk standard, *Nordic Pine & Brass*, *Nordic Slate*, *Nordic Blueprint*, *Nordic Paper*, *Högkontrast*, *Färgblind*), projektväxlare, Morgonfack (`Inkorg`), Git-spöklager, hälsotrend och 1-klicks PNG/SVG-export.
   - **Licensregel:** Endast MIT, BSD, Apache-2.0, Boost och ISC. GPL, LGPL och EPL (t.ex. `ELK`/`Graphviz`) är förbjudna; skikt-/kvarterslayout byggs deterministiskt i egen modul.
 
 ---
@@ -17,7 +17,7 @@
 - **`docs/arch.json`** *(versioneras i Git)* — Enda sanningen för avsikt, zoner, sidovärldsregler, byggklossar, flöden och kantfallsmatriser. Innehåller aldrig radantal, fillistor eller pixlar.
 - **`docs/arch.layout.json`** *(valfri i Git)* — Endast kvarterspositioner (`5–10` kvarter), vikta grupper och tema. **AI:n öppnar aldrig denna fil (0 tokens).** Kan raderas utan dataförlust.
 - **`.nordarch/observed.json`** *(git-ignorerad)* — Kodskannerns cache (faktiska filer, radantal, AST-importer och symboler; byggs om på `< 50 ms`).
-- **`.nordarch/proposals/*.json`** *(git-ignorerad)* — Förslag från parallella AI-agenter i worktrees (Fas 2).
+- **`.nordarch/proposals/*.json`** *(git-ignorerad)* — Förslag från parallella AI-agenter i worktrees (nya klossar, driftmappning, dubblettundantag, kantfall och kloss-lärdomar i `docs/learnings/<kloss>.md`) som godkänns med 1 klick i Morgonfacket.
 
 **Skrivskyddad skanning av andra projekt:** `nordarch` ska via `--root <mapp>`, `--arch <fil>` och separat cache-läge alltid kunna skanna t.ex. `NorthImprove` och `NordPillar` utan att någonsin skapa eller ändra en enda fil i målmappen.
 

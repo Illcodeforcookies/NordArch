@@ -1,10 +1,47 @@
-import { esc, t } from "./i18n.js";
+import { esc, normalizeLang, t } from "./i18n.js";
 
-function proposalSummaryText(prop) {
-  const p = prop.payload || {};
-  if (p.kind === "block_add" && p.block) return `block_add: ${p.block.id} (${p.block.zone})`;
-  if (p.kind === "drift_map") return `drift_map: ${p.path} -> ${p.block}`;
-  if (p.kind === "matrix_set") return `matrix_set: ${p.matrix}[${p.cell}] (${p.owner})`;
+function proposalKindTag(prop, lang) {
+  const isEn = normalizeLang(lang) === "en";
+  const kind = prop?.payload?.kind || "";
+  if (kind === "block_add") return isEn ? "New block" : "Ny kloss";
+  if (kind === "drift_map") return isEn ? "Map file" : "Mappa fil";
+  if (kind === "matrix_set") return isEn ? "Edge case" : "Kantfall";
+  if (kind === "allow_duplicate") return isEn ? "Allow duplicate" : "Dubblett-undantag";
+  if (kind === "learning_add") return isEn ? "Block learning" : "Kloss-lärdom";
+  return kind;
+}
+
+function proposalSummaryText(prop, lang = "sv") {
+  const isEn = normalizeLang(lang) === "en";
+  const p = prop?.payload || {};
+  if (p.kind === "block_add" && p.block) {
+    const tail = p.block.summary ? ` — ${p.block.summary}` : "";
+    return isEn
+      ? `New block: ${p.block.id} in ${p.block.zone}${tail}`
+      : `Ny kloss: ${p.block.id} i ${p.block.zone}${tail}`;
+  }
+  if (p.kind === "drift_map") {
+    return isEn
+      ? `Map file: ${p.path} -> ${p.block}`
+      : `Mappa fil: ${p.path} -> ${p.block}`;
+  }
+  if (p.kind === "matrix_set") {
+    const tail = p.expect ? ` — ${p.expect}` : "";
+    return isEn
+      ? `Edge case: ${p.matrix}[${p.cell}] (${p.owner})${tail}`
+      : `Kantfall: ${p.matrix}[${p.cell}] (${p.owner})${tail}`;
+  }
+  if (p.kind === "allow_duplicate") {
+    return isEn
+      ? `Allow duplicate: ${p.symbol}`
+      : `Undantag dubblett: ${p.symbol}`;
+  }
+  if (p.kind === "learning_add") {
+    const doc = p.doc_path ? ` (${p.doc_path})` : "";
+    return isEn
+      ? `Learning for ${p.block}: ${p.rule}${doc}`
+      : `Lärdom på ${p.block}: ${p.rule}${doc}`;
+  }
   return p.kind || "";
 }
 
@@ -20,20 +57,25 @@ export function renderDriftPanel(panelEl, model, lang, handlers) {
 
   const propHtml = proposals.length
     ? proposals
-        .map(
-          (p) => `<div class="drift-card">
+        .map((p) => {
+          const kind = p.payload?.kind || "";
+          const kindTag = proposalKindTag(p, lang);
+          return `<div class="drift-card" data-prop-kind="${esc(kind)}">
             <div class="panel-title-row">
               <strong>${esc(p.id)}</strong>
-              ${p.author ? `<span class="tag">${esc(p.author)}</span>` : ""}
+              <div class="tag-row">
+                ${kindTag ? `<span class="tag">${esc(kindTag)}</span>` : ""}
+                ${p.author ? `<span class="tag">${esc(p.author)}</span>` : ""}
+              </div>
             </div>
-            <div class="file-row"><span class="file-path">${esc(proposalSummaryText(p))}</span></div>
+            <div class="file-row"><span class="file-path" style="white-space:normal;word-break:break-word;" title="${esc(proposalSummaryText(p, lang))}">${esc(proposalSummaryText(p, lang))}</span></div>
             ${p.reason ? `<p class="panel-summary">${esc(p.reason)}</p>` : ""}
             <div class="drift-controls">
               <button type="button" class="btn-approve-prop" data-prop-id="${esc(p.id)}"${disabledAttr}>${esc(t(lang, "drift.approve"))}</button>
               <button type="button" class="btn-reject-prop" data-prop-id="${esc(p.id)}"${disabledAttr}>${esc(t(lang, "drift.reject"))}</button>
             </div>
-          </div>`
-        )
+          </div>`;
+        })
         .join("")
     : `<p class="panel-summary">${esc(t(lang, "drift.proposals.empty"))}</p>`;
 

@@ -227,6 +227,15 @@ pub enum ProposalPayload {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         test: Option<String>,
     },
+    AllowDuplicate {
+        symbol: String,
+    },
+    LearningAdd {
+        block: String,
+        rule: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        doc_path: Option<String>,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -248,7 +257,7 @@ pub struct ZonePos {
     pub y: f64,
 }
 
-pub const OBSERVED_SCANNER_VERSION: u32 = 8;
+pub const OBSERVED_SCANNER_VERSION: u32 = 9;
 
 pub fn is_valid_theme_name(theme: &str) -> bool {
     matches!(
@@ -306,7 +315,7 @@ pub struct ObservedTestFile {
     pub refs: Vec<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ObservedDoc {
     pub path: String,
     pub exists: bool,
@@ -314,6 +323,8 @@ pub struct ObservedDoc {
     pub lines: usize,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub headings: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mentioned_paths: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -326,6 +337,8 @@ pub struct ObservedSnapshot {
     pub files: Vec<ObservedFile>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub docs: Vec<ObservedDoc>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unindexed_docs: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cs_projects: Vec<ObservedCsProject>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

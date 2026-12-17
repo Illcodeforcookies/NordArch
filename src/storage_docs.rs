@@ -32,8 +32,7 @@ pub fn observe_spec_docs(project_root: &Path, spec: &ArchSpec) -> Vec<ObservedDo
                 return ObservedDoc {
                     path: norm,
                     exists: false,
-                    lines: 0,
-                    headings: Vec::new(),
+                    ..ObservedDoc::default()
                 };
             }
             let full = join_rel_os_path(project_root, &norm);
@@ -41,18 +40,19 @@ pub fn observe_spec_docs(project_root: &Path, spec: &ArchSpec) -> Vec<ObservedDo
                 return ObservedDoc {
                     path: norm,
                     exists: false,
-                    lines: 0,
-                    headings: Vec::new(),
+                    ..ObservedDoc::default()
                 };
             };
             let clean = strip_utf8_bom(&raw);
             let lines = clean.lines().count();
             let headings = extract_markdown_headings(clean, MAX_HEADINGS_PER_DOC);
+            let mentioned_paths = extract_backtick_code_paths(clean);
             ObservedDoc {
                 path: norm,
                 exists: true,
                 lines,
                 headings,
+                mentioned_paths,
             }
         })
         .collect()
@@ -292,4 +292,49 @@ fn truncate_chars(text: &str, max_chars: usize) -> String {
     let mut out: String = text.chars().take(max_chars.saturating_sub(1)).collect();
     out.push('…');
     out
+}
+
+fn extract_backtick_code_paths(markdown: &str) -> Vec<String> {
+    const CODE_EXTS: &[&str] = &[
+        ".rs", ".py", ".cs", ".axaml", ".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs",
+    ];
+    let mut out = BTreeSet::new();
+    let mut in_fence = false;
+    for line in markdown.lines() {
+        let trimmed = line.trim_start();
+        if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
+            in_fence = !in_fence;
+            continue;
+        }
+        if in_fence {
+            continue;
+        }
+        let mut rest = line;
+        while let Some((_, after)) = rest.split_once('`') {
+            let Some((token, tail)) = after.split_once('`') else {
+                break;
+            };
+            rest = tail;
+            let cand = token
+                .trim()
+                .split([':', '#'])
+                .next()
+                .unwrap_or("")
+                .trim();
+            if !cand.contains('/')
+                || cand.contains('*')
+                || cand.contains(' ')
+                || cand.contains('<')
+                || cand.contains('{')
+                || !is_safe_rel_path(cand)
+            {
+                continue;
+            }
+            let lower = cand.to_ascii_lowercase();
+            if CODE_EXTS.iter().any(|ext| lower.ends_with(ext)) {
+                out.insert(normalize_rel_path(cand));
+            }
+        }
+    }
+    out.into_iter().collect()
 }

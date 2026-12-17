@@ -9,7 +9,7 @@ use super::analyzer_types::{
 };
 use crate::schema::{BlockStatus, CheckFinding, ObservedTestFile};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 const MAX_NEIGHBOR_CONTRACTS: usize = 6;
 
@@ -215,4 +215,13 @@ fn collect_matrix_items(analysis: &ArchitectureAnalysis, block_id: &str) -> Vec<
         }
     }
     items
+}
+
+pub fn attach_brief_learnings(
+    report: &mut BriefReport,
+    learnings: &BTreeMap<String, Vec<String>>,
+) {
+    if let Some(items) = learnings.get(&report.block_id) {
+        report.learnings = items.clone();
+    }
 }

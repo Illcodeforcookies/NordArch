@@ -1,19 +1,22 @@
 use crate::analyzer::{
     apply_block_add, apply_block_update, apply_drift_approve_file, apply_drift_reject_file,
-    apply_matrix_set, apply_proposal, compute_arch_diff, compute_block_contracts_bundle,
-    compute_refs_report, evaluate_architecture_with_docs, ArchitectureAnalysis, BlockAddInput,
-    BlockUpdateInput, MatrixSetInput, PatchResult,
+    apply_matrix_set, apply_proposal, build_trend_report, compute_arch_diff,
+    compute_block_contracts_bundle, compute_refs_report, compute_ui_model,
+    evaluate_architecture_full, evaluate_architecture_with_docs, render_ui_model_svg,
+    ArchitectureAnalysis, BlockAddInput, BlockUpdateInput, MatrixSetInput, PatchResult,
 };
+use crate::schema::ProposalPayload;
 use crate::storage::{
-    compute_workspace_fingerprint, delete_proposal, load_arch_spec_in_root, load_git_baseline,
+    append_block_learning_md, collect_git_trend_points, compute_workspace_fingerprint,
+    delete_proposal, load_arch_spec_in_root, load_git_baseline, load_layout_spec,
     load_or_scan_project, load_proposal, mutate_arch_atomic_in_root, resolve_default_base_ref,
 };
 use serde::Deserialize;
 use tiny_http::Request;
 
 use super::local_server_http::{
-    is_allowed_origin, query_param, read_limited_body, respond_error, respond_json,
-    UiServerConfig, MAX_LAYOUT_BODY_BYTES,
+    is_allowed_origin, query_param, read_json_body, respond_error, respond_json, respond_text,
+    UiServerConfig,
 };
 
 #[derive(Deserialize)]
@@ -187,7 +190,7 @@ pub(super) fn handle_write_post(req: Request, path: &str, config: &UiServerConfi
     }
 }
 
-fn guard_and_read_body(mut req: Request, config: &UiServerConfig) -> Option<(Request, Vec<u8>)> {
+fn guard_and_read_body(req: Request, config: &UiServerConfig) -> Option<(Request, Vec<u8>)> {
     if !is_allowed_origin(&req) {
         respond_error(req, 403, "Otillåten Origin-header för lokal skrivning.");
         return None;
@@ -201,27 +204,79 @@ fn guard_and_read_body(mut req: Request, config: &UiServerConfig) -> Option<(Req
         respond_json(req, 403, &body);
         return None;
     }
-    if let Some(len) = req.body_length() {
-        if len > MAX_LAYOUT_BODY_BYTES {
-            respond_error(req, 413, "Request-body överstiger maxgränsen (256 KB).");
-            return None;
+    read_json_body(req)
+}
+
+pub(super) fn handle_trend_get(req: Request, raw_url: &str, config: &UiServerConfig) {
+    let limit = query_param(raw_url, "limit")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(6);
+    let spec = match load_arch_spec_in_root(&config.project_root, &config.arch_path) {
+        Ok(s) => s,
+        Err(err) => {
+            respond_error(req, 500, &err.to_string());
+            return;
         }
-    }
-    match read_limited_body(&mut req, MAX_LAYOUT_BODY_BYTES) {
-        Ok(bytes) => Some((req, bytes)),
-        Err(code) => {
-            respond_error(
-                req,
-                code,
-                if code == 413 {
-                    "Request-body överstiger maxgränsen (256 KB)."
-                } else {
-                    "Kunde inte läsa request-body."
-                },
-            );
-            None
+    };
+    let points = match collect_git_trend_points(&config.project_root, &config.arch_path, limit) {
+        Ok(p) => p,
+        Err(err) => {
+            respond_error(req, 400, &err.to_string());
+            return;
         }
+    };
+    let report = build_trend_report(&spec.meta.project, points);
+    match serde_json::to_string(&report) {
+        Ok(json) => respond_json(req, 200, &json),
+        Err(err) => respond_error(req, 500, &format!("Kunde inte serialisera trend: {err}")),
     }
+}
+
+pub(super) fn handle_export_svg_get(req: Request, raw_url: &str, config: &UiServerConfig) {
+    let theme = query_param(raw_url, "theme").unwrap_or_else(|| "dark".to_string());
+    let hide_detours = query_param(raw_url, "hide_detours")
+        .map(|v| v != "0" && !v.eq_ignore_ascii_case("false"))
+        .unwrap_or(true);
+    let spec = match load_arch_spec_in_root(&config.project_root, &config.arch_path) {
+        Ok(s) => s,
+        Err(err) => {
+            respond_error(req, 500, &err.to_string());
+            return;
+        }
+    };
+    let snapshot = match load_or_scan_project(&config.project_root, &spec, config.cache_path.as_deref()) {
+        Ok(s) => s,
+        Err(err) => {
+            respond_error(req, 500, &err.to_string());
+            return;
+        }
+    };
+    let analysis = match evaluate_architecture_full(
+        &spec,
+        &snapshot.files,
+        &snapshot.docs,
+        &snapshot.unindexed_docs,
+        false,
+    ) {
+        Ok(a) => a,
+        Err(err) => {
+            respond_error(req, 500, &err.to_string());
+            return;
+        }
+    };
+    let saved_layout = match config.layout_read_path.as_deref() {
+        Some(path) => match load_layout_spec(path) {
+            Ok(layout) => layout,
+            Err(err) => {
+                respond_error(req, 500, &err.to_string());
+                return;
+            }
+        },
+        None => None,
+    };
+    let model = compute_ui_model(&analysis, saved_layout.as_ref());
+    let svg = render_ui_model_svg(&model, &theme, hide_detours);
+    respond_text(req, 200, "image/svg+xml; charset=utf-8", &svg);
 }
 
 fn handle_block_add(body: &[u8], config: &UiServerConfig) -> Result<PatchResult, ApiWriteErr> {
@@ -248,6 +303,15 @@ fn handle_drift_approve(body: &[u8], config: &UiServerConfig) -> Result<PatchRes
             .ok_or_else(|| ApiWriteErr::BadRequest("Förslagsmapp är inte konfigurerad.".to_string()))?;
         let proposal = load_proposal(dir, prop_id).map_err(|e| ApiWriteErr::BadRequest(e.to_string()))?;
         let res = mutate_with_validation(config, |spec| apply_proposal(spec, &proposal))?;
+        if let ProposalPayload::LearningAdd {
+            block,
+            rule,
+            doc_path,
+        } = &proposal.payload
+        {
+            append_block_learning_md(&config.project_root, block, rule, doc_path.as_deref())
+                .map_err(|e| ApiWriteErr::Storage(e.to_string()))?;
+        }
         delete_proposal(dir, prop_id).map_err(|e| ApiWriteErr::Storage(e.to_string()))?;
         return Ok(res);
     }

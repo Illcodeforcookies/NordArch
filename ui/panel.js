@@ -1,4 +1,5 @@
 import { bindPanelLocationAndRefEvents, renderContractsTabHtml } from "./contracts.js";
+import { renderTrendPanel } from "./export.js";
 import { esc, findingIcon, localizeFindingMsg, statusGlyph, t } from "./i18n.js";
 import { renderDocsPanel, renderDriftPanel, renderGhostSummary } from "./panel_views.js";
 import { buildAiMissionPrompt, defaultIntentForBlock, estimateTokens } from "./prompt.js";
@@ -270,6 +271,14 @@ function renderBlockPanel(panelEl, state, handlers) {
       </div>`
     : "";
 
+  const blockLearnings = primary.learnings || [];
+  const learningsHtml = blockLearnings.length
+    ? `<div class="section-block">
+        <h3 class="section-title">${esc(t(lang, "block.learnings", { n: blockLearnings.length }))}</h3>
+        ${blockLearnings.map((item) => `<div class="finding-card green">📌 ${esc(item)}</div>`).join("")}
+      </div>`
+    : "";
+
   const symbols = primary.symbols || [];
   const extraSyms = symbols.length > 6 ? `<span class="tag">+${symbols.length - 6}</span>` : "";
   const symbolsHtml = symbols.slice(0, 6).map((s) => `<span class="tag">${esc(s)}</span>`).join("") + extraSyms;
@@ -310,6 +319,7 @@ function renderBlockPanel(panelEl, state, handlers) {
       <div class="chip-list">${depsHtml}</div>
     </div>
     ${blockDocsHtml}
+    ${learningsHtml}
     ${flowsHtml ? `<div class="section-block"><h3 class="section-title">${esc(t(lang, "block.flows", { n: primary.flows.length }))}</h3><div class="tag-row">${flowsHtml}</div></div>` : ""}
     ${matrixHtml ? `<div class="section-block"><h3 class="section-title">${esc(t(lang, "block.matrix", { n: primary.matrix_checks.length }))}</h3>${matrixHtml}</div>` : ""}
     ${symbolsHtml ? `<div class="section-block"><h3 class="section-title">${esc(t(lang, "block.symbols", { n: primary.symbols.length }))}</h3><div class="tag-row">${symbolsHtml}</div></div>` : ""}
@@ -389,13 +399,15 @@ export function renderSidePanel(panelEl, state, handlers) {
   const lang = state.lang || "sv";
   const viewKey = !state.model
     ? "loading"
-    : state.showDrift
-      ? "drift"
-      : state.showDocs
-        ? `docs:${state.selectedDocId || ""}`
-        : state.selectedBlockIds.length > 0
-          ? `block:${state.selectedBlockIds.join(",")}:${state.blockTab || "overview"}`
-          : `overview:${state.showGhost ? (state.ghostDiff?.base_ref || "on") : "off"}`;
+    : state.showTrend
+      ? `trend:${state.trendState?.loading ? "1" : "0"}:${state.trendState?.report?.points?.length || 0}`
+      : state.showDrift
+        ? "drift"
+        : state.showDocs
+          ? `docs:${state.selectedDocId || ""}`
+          : state.selectedBlockIds.length > 0
+            ? `block:${state.selectedBlockIds.join(",")}:${state.blockTab || "overview"}`
+            : `overview:${state.showGhost ? (state.ghostDiff?.base_ref || "on") : "off"}`;
   const viewChanged = panelEl.dataset.viewKey !== viewKey;
   panelEl.dataset.viewKey = viewKey;
 
@@ -403,7 +415,9 @@ export function renderSidePanel(panelEl, state, handlers) {
     panelEl.innerHTML = `<p class="panel-summary">${esc(t(lang, "panel.loading"))}</p>`;
     return;
   }
-  if (state.showDrift) {
+  if (state.showTrend) {
+    renderTrendPanel(panelEl, state.trendState || {}, lang, handlers);
+  } else if (state.showDrift) {
     renderDriftPanel(panelEl, state.model, lang, handlers);
   } else if (state.showDocs) {
     renderDocsPanel(panelEl, state.model, state.selectedDocId, lang, handlers);
