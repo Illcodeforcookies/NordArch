@@ -20,8 +20,7 @@ $buildCommand = {
     cargo build --release --quiet
 }
 $testCommand = { cargo test }
-# Aktiveras i Etapp 3: $extraTestCommand = { .\target\release\nordarch.exe check --strict }
-$extraTestCommand = $null
+$extraTestCommand = { .\target\release\nordarch.exe check --strict }
 $smokeTestCommand = {
     $exe = Join-Path $root "target\release\nordarch.exe"
     if (-not (Test-Path -LiteralPath $exe)) { throw "Saknar release-binär: $exe" }

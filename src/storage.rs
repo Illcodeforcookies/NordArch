@@ -1,7 +1,10 @@
+use crate::analyzer::BlockMatcher;
+use crate::scanner_py::scan_python_source;
+use crate::scanner_rs::scan_rust_source;
 use crate::schema::{
     normalize_rel_path, strip_utf8_bom, ArchSpec, LayoutSpec, ObservedFile, ObservedSnapshot,
+    OBSERVED_SCANNER_VERSION,
 };
-use globset::{GlobBuilder, GlobSet, GlobSetBuilder};
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::fmt;
@@ -9,6 +12,7 @@ use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::UNIX_EPOCH;
 use walkdir::{DirEntry, WalkDir};
 
 static TMP_SEQ: AtomicU64 = AtomicU64::new(1);
@@ -48,6 +52,12 @@ impl fmt::Display for StorageError {
 }
 
 impl std::error::Error for StorageError {}
+
+struct DiscoveredFile {
+    full_path: PathBuf,
+    size_bytes: u64,
+    mtime_ns: u128,
+}
 
 pub fn load_arch_spec(path: &Path) -> Result<ArchSpec, StorageError> {
     let raw = std::fs::read_to_string(path).map_err(|e| {
@@ -126,10 +136,118 @@ fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> Result<(), StorageError> {
     Ok(())
 }
 
+pub fn load_or_scan_project(
+    project_root: &Path,
+    spec: &ArchSpec,
+    cache_path: Option<&Path>,
+) -> Result<ObservedSnapshot, StorageError> {
+    let discovered = discover_project_files(project_root, spec, true)?;
+    let matcher = BlockMatcher::new(spec).map_err(|e| StorageError::new(e.to_string()))?;
+    let (cached_files, cache_valid) = load_observed_cache(cache_path, &spec.meta.project);
+
+    let enable_py = spec.meta.languages.is_empty()
+        || spec
+            .meta
+            .languages
+            .iter()
+            .any(|l| l.eq_ignore_ascii_case("python"));
+    let enable_rs = spec.meta.languages.is_empty()
+        || spec
+            .meta
+            .languages
+            .iter()
+            .any(|l| l.eq_ignore_ascii_case("rust"));
+
+    let mut out_files = Vec::with_capacity(discovered.len());
+    let mut cache_dirty = !cache_valid;
+    let mut matched_cache_entries = 0usize;
+
+    for (rel_path, info) in discovered {
+        let lang = detect_enabled_language(&rel_path, enable_py, enable_rs);
+        let block_id = matcher.match_path(&rel_path);
+        if lang.is_none() && block_id.is_none() {
+            continue;
+        }
+
+        if let Some(prev) = cached_files.get(&rel_path) {
+            if prev.size_bytes == info.size_bytes
+                && prev.mtime_ns == info.mtime_ns
+                && prev.language.as_deref() == lang
+            {
+                matched_cache_entries += 1;
+                let mut reused = prev.clone();
+                if reused.block_id != block_id {
+                    reused.block_id = block_id;
+                    cache_dirty = true;
+                }
+                out_files.push(reused);
+                continue;
+            }
+        }
+
+        cache_dirty = true;
+        let observed = scan_single_file(
+            &rel_path,
+            &info.full_path,
+            block_id,
+            lang,
+            info.size_bytes,
+            info.mtime_ns,
+        )?;
+        out_files.push(observed);
+    }
+
+    if matched_cache_entries != cached_files.len() {
+        cache_dirty = true;
+    }
+
+    let snapshot = ObservedSnapshot {
+        schema_version: 1,
+        scanner_version: OBSERVED_SCANNER_VERSION,
+        project: spec.meta.project.clone(),
+        files: out_files,
+    };
+
+    if cache_dirty {
+        if let Some(cp) = cache_path {
+            write_observed_cache_atomic(cp, &snapshot)?;
+        }
+    }
+
+    Ok(snapshot)
+}
+
 pub fn collect_project_files(
     project_root: &Path,
     spec: &ArchSpec,
 ) -> Result<Vec<ObservedFile>, StorageError> {
+    let discovered = discover_project_files(project_root, spec, false)?;
+    let matcher = BlockMatcher::new(spec).map_err(|e| StorageError::new(e.to_string()))?;
+
+    let mut out = Vec::with_capacity(discovered.len());
+    for (rel_path, info) in discovered {
+        let bytes = std::fs::read(&info.full_path).map_err(|e| {
+            StorageError::new(format!("Kunde inte läsa fil {}: {e}", info.full_path.display()))
+        })?;
+        let lines = count_bytes_lines(&bytes);
+        let block_id = matcher.match_path(&rel_path);
+        out.push(ObservedFile {
+            path: rel_path,
+            lines,
+            block_id,
+            size_bytes: info.size_bytes,
+            mtime_ns: info.mtime_ns,
+            ..ObservedFile::default()
+        });
+    }
+    Ok(out)
+}
+
+fn discover_project_files(
+    project_root: &Path,
+    spec: &ArchSpec,
+    skip_pure_tests: bool,
+) -> Result<BTreeMap<String, DiscoveredFile>, StorageError> {
     if !project_root.is_dir() {
         return Err(StorageError::new(format!(
             "Projektrot finns inte eller är inte en mapp: {}",
@@ -137,16 +255,10 @@ pub fn collect_project_files(
         )));
     }
 
-    let matchers = compile_block_matchers(spec)?;
-    let mut discovered: BTreeMap<String, PathBuf> = BTreeMap::new();
-
+    let mut discovered: BTreeMap<String, DiscoveredFile> = BTreeMap::new();
     for raw_root in &spec.meta.roots {
         let norm_root = normalize_rel_path(raw_root);
-        let root_dir = if norm_root == "." {
-            project_root.to_path_buf()
-        } else {
-            project_root.join(&norm_root)
-        };
+        let root_dir = join_rel_os_path(project_root, &norm_root);
         if !root_dir.is_dir() {
             continue;
         }
@@ -177,24 +289,158 @@ pub fn collect_project_files(
                 })?
                 .to_string_lossy();
             let norm_rel = normalize_rel_path(&rel);
-            discovered.insert(norm_rel, entry.path().to_path_buf());
+            if skip_pure_tests && is_pure_test_path(&norm_rel) {
+                continue;
+            }
+
+            let meta = entry.metadata().map_err(|e| {
+                StorageError::new(format!(
+                    "Kunde inte läsa filmetadata för {}: {e}",
+                    entry.path().display()
+                ))
+            })?;
+            let mtime_ns = meta
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                .map(|d| d.as_nanos())
+                .unwrap_or(0);
+            discovered.insert(
+                norm_rel,
+                DiscoveredFile {
+                    full_path: entry.path().to_path_buf(),
+                    size_bytes: meta.len(),
+                    mtime_ns,
+                },
+            );
         }
     }
+    Ok(discovered)
+}
 
-    let mut out = Vec::with_capacity(discovered.len());
-    for (rel_path, full_path) in discovered {
-        let lines = count_file_lines(&full_path)?;
-        let block_id = match_block_id(&rel_path, &matchers);
-        out.push(ObservedFile {
-            path: rel_path,
+fn join_rel_os_path(base: &Path, norm_rel: &str) -> PathBuf {
+    if norm_rel == "." {
+        return base.to_path_buf();
+    }
+    let mut out = base.to_path_buf();
+    for seg in norm_rel.split('/').filter(|s| !s.is_empty() && *s != ".") {
+        out.push(seg);
+    }
+    out
+}
+
+fn load_observed_cache(
+    cache_path: Option<&Path>,
+    project: &str,
+) -> (BTreeMap<String, ObservedFile>, bool) {
+    let Some(path) = cache_path else {
+        return (BTreeMap::new(), false);
+    };
+    let Ok(raw) = std::fs::read_to_string(path) else {
+        return (BTreeMap::new(), false);
+    };
+    let clean = strip_utf8_bom(&raw);
+    let Ok(snap) = serde_json::from_str::<ObservedSnapshot>(clean) else {
+        return (BTreeMap::new(), false);
+    };
+    if snap.schema_version != 1
+        || snap.scanner_version != OBSERVED_SCANNER_VERSION
+        || snap.project != project
+    {
+        return (BTreeMap::new(), false);
+    }
+    let map = snap
+        .files
+        .into_iter()
+        .map(|f| (normalize_rel_path(&f.path), f))
+        .collect();
+    (map, true)
+}
+
+fn scan_single_file(
+    rel_path: &str,
+    full_path: &Path,
+    block_id: Option<String>,
+    lang: Option<&str>,
+    size_bytes: u64,
+    mtime_ns: u128,
+) -> Result<ObservedFile, StorageError> {
+    let bytes = std::fs::read(full_path).map_err(|e| {
+        StorageError::new(format!("Kunde inte läsa fil {}: {e}", full_path.display()))
+    })?;
+    let lines = count_bytes_lines(&bytes);
+
+    let Some(lang_str) = lang else {
+        return Ok(ObservedFile {
+            path: rel_path.to_string(),
             lines,
             block_id,
-            imports: Vec::new(),
-            reexports: Vec::new(),
-            symbols: Vec::new(),
+            language: None,
+            size_bytes,
+            mtime_ns,
+            ..ObservedFile::default()
         });
+    };
+
+    let Ok(source) = std::str::from_utf8(&bytes) else {
+        return Ok(ObservedFile {
+            path: rel_path.to_string(),
+            lines,
+            block_id,
+            language: Some(lang_str.to_string()),
+            size_bytes,
+            mtime_ns,
+            parse_error: Some("Ogiltig UTF-8 i källfil".to_string()),
+            ..ObservedFile::default()
+        });
+    };
+
+    let scanned = match lang_str {
+        "python" => scan_python_source(rel_path, source),
+        "rust" => scan_rust_source(rel_path, source),
+        _ => unreachable!(),
+    };
+
+    match scanned {
+        Ok(res) => Ok(ObservedFile {
+            path: res.path,
+            lines,
+            block_id,
+            language: Some(res.language),
+            size_bytes,
+            mtime_ns,
+            imports: res.imports,
+            reexports: res.reexports,
+            modules: res.modules,
+            symbols: res.symbols,
+            ignored_test_items: res.ignored_test_items,
+            parse_error: None,
+        }),
+        Err(err) => Ok(ObservedFile {
+            path: rel_path.to_string(),
+            lines,
+            block_id,
+            language: Some(lang_str.to_string()),
+            size_bytes,
+            mtime_ns,
+            parse_error: Some(err.message),
+            ..ObservedFile::default()
+        }),
     }
-    Ok(out)
+}
+
+fn detect_enabled_language(rel_path: &str, enable_py: bool, enable_rs: bool) -> Option<&'static str> {
+    if enable_py && rel_path.ends_with(".py") {
+        Some("python")
+    } else if enable_rs && rel_path.ends_with(".rs") {
+        Some("rust")
+    } else {
+        None
+    }
+}
+
+fn is_pure_test_path(norm_rel: &str) -> bool {
+    norm_rel.starts_with("tests/") || norm_rel.contains("/tests/")
 }
 
 fn is_ignored_dir(entry: &DirEntry) -> bool {
@@ -207,55 +453,12 @@ fn is_ignored_dir(entry: &DirEntry) -> bool {
     IGNORED_DIRS.contains(&name)
 }
 
-fn count_file_lines(path: &Path) -> Result<usize, StorageError> {
-    let bytes = std::fs::read(path).map_err(|e| {
-        StorageError::new(format!("Kunde inte läsa fil {}: {e}", path.display()))
-    })?;
+fn count_bytes_lines(bytes: &[u8]) -> usize {
     if bytes.is_empty() {
-        return Ok(0);
+        return 0;
     }
-    match std::str::from_utf8(&bytes) {
-        Ok(text) => Ok(text.lines().count()),
-        Err(_) => Ok(bytes.iter().filter(|&&b| b == b'\n').count()),
+    match std::str::from_utf8(bytes) {
+        Ok(text) => text.lines().count(),
+        Err(_) => bytes.iter().filter(|&&b| b == b'\n').count(),
     }
-}
-
-fn compile_block_matchers(spec: &ArchSpec) -> Result<Vec<(String, GlobSet)>, StorageError> {
-    let mut blocks: Vec<&crate::schema::BlockSpec> = spec.blocks.iter().collect();
-    blocks.sort_by(|a, b| a.id.cmp(&b.id));
-
-    let mut matchers = Vec::with_capacity(blocks.len());
-    for block in blocks {
-        let mut builder = GlobSetBuilder::new();
-        for pat in &block.paths {
-            let norm_pat = normalize_rel_path(pat);
-            let glob = GlobBuilder::new(&norm_pat)
-                .literal_separator(true)
-                .build()
-                .map_err(|e| {
-                    StorageError::new(format!(
-                        "Ogiltigt globmönster '{norm_pat}' i kloss '{}': {e}",
-                        block.id
-                    ))
-                })?;
-            builder.add(glob);
-        }
-        let set = builder.build().map_err(|e| {
-            StorageError::new(format!(
-                "Kunde inte bygga globset för kloss '{}': {e}",
-                block.id
-            ))
-        })?;
-        matchers.push((block.id.clone(), set));
-    }
-    Ok(matchers)
-}
-
-fn match_block_id(rel_path: &str, matchers: &[(String, GlobSet)]) -> Option<String> {
-    for (id, set) in matchers {
-        if set.is_match(rel_path) {
-            return Some(id.clone());
-        }
-    }
-    None
 }

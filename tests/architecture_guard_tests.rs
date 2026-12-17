@@ -17,10 +17,21 @@ fn docs_arch_json_is_valid() {
 fn pure_modules_have_zero_io_or_storage_dependencies() {
     for file in [
         "schema.rs",
+        "schema_types.rs",
         "schema_validate.rs",
         "scanner_py.rs",
         "scanner_rs.rs",
         "scanner_rs_attrs.rs",
+        "analyzer.rs",
+        "analyzer_types.rs",
+        "analyzer_resolve.rs",
+        "analyzer_resolve_py.rs",
+        "analyzer_resolve_rs.rs",
+        "analyzer_rules.rs",
+        "analyzer_graph.rs",
+        "analyzer_query.rs",
+        "analyzer_path.rs",
+        "agent_format.rs",
     ] {
         let path = repo_root().join("src").join(file);
         let src = std::fs::read_to_string(&path)

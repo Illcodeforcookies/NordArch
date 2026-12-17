@@ -78,12 +78,12 @@
     {
       "id": "analyzer",
       "zone": "analysis",
-      "status": "planned",
+      "status": "active",
       "tags": ["pure"],
       "summary": "Filgraf, DFS-cirkelkontroll, zon-/tagg-/fasadregler, transitiv reduktion, impact och klosslayout.",
       "paths": ["src/analyzer*.rs"],
       "facade": "src/analyzer.rs",
-      "symbols": ["evaluate_architecture", "compute_impact", "check_path", "transitive_reduction"]
+      "symbols": ["BlockMatcher", "check_path", "compute_focus", "compute_impact", "compute_overview", "evaluate_architecture", "find_matches", "transitive_reduction"]
     },
     {
       "id": "storage",
@@ -93,17 +93,17 @@
       "summary": "Skrivskyddad projektläsning (--root/--arch), .nordarch/observed.json-cache och atomisk filskrivning.",
       "paths": ["src/storage*.rs"],
       "facade": "src/storage.rs",
-      "symbols": ["StorageError", "collect_project_files", "load_arch_spec", "load_layout_spec", "write_layout_atomic", "write_observed_cache_atomic"]
+      "symbols": ["StorageError", "collect_project_files", "load_arch_spec", "load_layout_spec", "load_or_scan_project", "write_layout_atomic", "write_observed_cache_atomic"]
     },
     {
       "id": "agent_format",
       "zone": "adapters",
-      "status": "planned",
+      "status": "active",
       "tags": ["pure"],
       "summary": "Kompakt radtextformatering för Agent-CLI med hårt --max-tokens-tak och --json-stöd.",
       "paths": ["src/agent_format*.rs"],
       "facade": "src/agent_format.rs",
-      "symbols": ["format_check", "format_overview", "format_find", "format_focus", "format_impact", "format_path"]
+      "symbols": ["FormatOptions", "estimate_tokens", "format_check", "format_find", "format_focus", "format_impact", "format_overview", "format_path"]
     },
     {
       "id": "local_server",
@@ -120,8 +120,8 @@
       "zone": "interface",
       "status": "active",
       "tags": ["io", "shell"],
-      "summary": "Tunt CLI-skal (0 affärslogik) för nordarch check/overview/find/focus/impact/path/ui.",
-      "paths": ["src/main.rs"],
+      "summary": "Tunt CLI-skal (0 affärslogik) och crate-rot för nordarch check/overview/find/focus/impact/path/ui.",
+      "paths": ["src/lib.rs", "src/main.rs"],
       "facade": "src/main.rs",
       "symbols": ["main"]
     },

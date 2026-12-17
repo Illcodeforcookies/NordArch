@@ -221,14 +221,14 @@ fn atomic_layout_and_observed_writes_leave_no_tmp_files() {
     let obs_path = dir.path().join(".nordarch").join("observed.json");
     let snap = ObservedSnapshot {
         schema_version: 1,
+        scanner_version: nordarch::schema::OBSERVED_SCANNER_VERSION,
         project: "NordArch".into(),
         files: vec![ObservedFile {
             path: "src/schema.rs".into(),
             lines: 120,
             block_id: Some("schema".into()),
-            imports: vec![],
-            reexports: vec![],
             symbols: vec!["ArchSpec".into()],
+            ..ObservedFile::default()
         }],
     };
     write_observed_cache_atomic(&obs_path, &snap).unwrap();

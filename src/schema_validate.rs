@@ -1,4 +1,4 @@
-use crate::schema::{BlockSpec, FlowSpec, MatrixSpec, SchemaError, ZoneSpec};
+use super::schema_types::{BlockSpec, FlowSpec, MatrixSpec, SchemaError, ZoneSpec};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) fn validate_zones(zones: &[ZoneSpec]) -> Result<BTreeSet<String>, SchemaError> {
