@@ -7,7 +7,8 @@ use nordarch::analyzer::{
 };
 use nordarch::schema::{BlockSpec, BlockStatus, ProposalPayload, ProposalSpec};
 use nordarch::storage::{
-    delete_proposal, load_arch_spec, load_proposal, mutate_arch_atomic, write_proposal_atomic,
+    delete_proposal, load_arch_spec_in_root, load_proposal, mutate_arch_atomic_in_root,
+    write_proposal_atomic,
 };
 use std::path::PathBuf;
 
@@ -85,7 +86,7 @@ pub(crate) fn run_write_command(args: &[String]) -> Result<i32, String> {
                 facade: f.facade,
                 symbols: f.symbols.unwrap_or_default(),
             };
-            let res = mutate_arch_atomic(&arch_path, |spec| {
+            let res = mutate_arch_atomic_in_root(&project_root, &arch_path, |spec| {
                 apply_block_add(spec, &input).map_err(|e| e.to_string())
             })
             .map_err(|e| e.to_string())?;
@@ -109,7 +110,7 @@ pub(crate) fn run_write_command(args: &[String]) -> Result<i32, String> {
                 clear_facade: f.clear_facade,
                 symbols: f.symbols,
             };
-            let res = mutate_arch_atomic(&arch_path, |spec| {
+            let res = mutate_arch_atomic_in_root(&project_root, &arch_path, |spec| {
                 apply_block_update(spec, &input).map_err(|e| e.to_string())
             })
             .map_err(|e| e.to_string())?;
@@ -122,7 +123,7 @@ pub(crate) fn run_write_command(args: &[String]) -> Result<i32, String> {
                     return Err("Kombinera inte --proposal med filargument.".to_string());
                 }
                 let proposal = load_proposal(&proposals_dir, prop_id).map_err(|e| e.to_string())?;
-                let res = mutate_arch_atomic(&arch_path, |spec| {
+                let res = mutate_arch_atomic_in_root(&project_root, &arch_path, |spec| {
                     apply_proposal(spec, &proposal).map_err(|e| e.to_string())
                 })
                 .map_err(|e| e.to_string())?;
@@ -136,7 +137,7 @@ pub(crate) fn run_write_command(args: &[String]) -> Result<i32, String> {
                 .or(f.path)
                 .ok_or_else(|| "Ange <fil> eller --proposal <id> för `drift approve`.".to_string())?;
             let block_id = req_flag(f.block.clone(), "--block")?;
-            let res = mutate_arch_atomic(&arch_path, |spec| {
+            let res = mutate_arch_atomic_in_root(&project_root, &arch_path, |spec| {
                 apply_drift_approve_file(spec, &file_path, &block_id).map_err(|e| e.to_string())
             })
             .map_err(|e| e.to_string())?;
@@ -163,7 +164,7 @@ pub(crate) fn run_write_command(args: &[String]) -> Result<i32, String> {
                 .cloned()
                 .or(f.path)
                 .ok_or_else(|| "Ange <fil> eller --proposal <id> för `drift reject`.".to_string())?;
-            let res = mutate_arch_atomic(&arch_path, |spec| {
+            let res = mutate_arch_atomic_in_root(&project_root, &arch_path, |spec| {
                 apply_drift_reject_file(spec, &file_path).map_err(|e| e.to_string())
             })
             .map_err(|e| e.to_string())?;
@@ -193,7 +194,7 @@ pub(crate) fn run_write_command(args: &[String]) -> Result<i32, String> {
                 owner,
                 test: f.test,
             };
-            let res = mutate_arch_atomic(&arch_path, |spec| {
+            let res = mutate_arch_atomic_in_root(&project_root, &arch_path, |spec| {
                 apply_matrix_set(spec, &input).map_err(|e| e.to_string())
             })
             .map_err(|e| e.to_string())?;
@@ -210,7 +211,8 @@ pub(crate) fn run_write_command(args: &[String]) -> Result<i32, String> {
                 reason: f.reason.unwrap_or_default(),
                 payload,
             };
-            let spec = load_arch_spec(&arch_path).map_err(|e| e.to_string())?;
+            let spec =
+                load_arch_spec_in_root(&project_root, &arch_path).map_err(|e| e.to_string())?;
             let _ = apply_proposal(&spec, &proposal).map_err(|e| e.to_string())?;
             let written_path =
                 write_proposal_atomic(&proposals_dir, &proposal).map_err(|e| e.to_string())?;

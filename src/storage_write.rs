@@ -1,21 +1,21 @@
-use crate::schema::{is_valid_id, ArchSpec, ProposalSpec};
+use crate::schema::{is_valid_id, ProposalSpec};
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-use super::{load_arch_spec, write_arch_atomic, write_bytes_atomic, StorageError};
+use super::{write_bytes_atomic, StorageError};
 
 const LOCK_MAX_ATTEMPTS: usize = 50;
 const LOCK_RETRY_MS: u64 = 20;
 const LOCK_STALE_SECS: u64 = 30;
 
-struct FileLock {
+pub(super) struct FileLock {
     path: PathBuf,
 }
 
 impl FileLock {
-    fn acquire(target: &Path) -> Result<Self, StorageError> {
+    pub(super) fn acquire(target: &Path) -> Result<Self, StorageError> {
         let parent = target
             .parent()
             .filter(|p| !p.as_os_str().is_empty())
@@ -75,23 +75,6 @@ fn is_stale_lock(lock_path: &Path) -> bool {
     SystemTime::now()
         .duration_since(modified)
         .is_ok_and(|age| age > Duration::from_secs(LOCK_STALE_SECS))
-}
-
-pub fn mutate_arch_atomic<F, T>(arch_path: &Path, mutator: F) -> Result<T, StorageError>
-where
-    F: FnOnce(&ArchSpec) -> Result<(ArchSpec, T), String>,
-{
-    if !arch_path.is_file() {
-        return Err(StorageError::new(format!(
-            "Kunde inte läsa arch.json ({}): filen finns inte.",
-            arch_path.display()
-        )));
-    }
-    let _lock = FileLock::acquire(arch_path)?;
-    let spec = load_arch_spec(arch_path)?;
-    let (next_spec, outcome) = mutator(&spec).map_err(StorageError::new)?;
-    write_arch_atomic(arch_path, &next_spec)?;
-    Ok(outcome)
 }
 
 pub fn load_proposals(proposals_dir: &Path) -> Result<Vec<ProposalSpec>, StorageError> {

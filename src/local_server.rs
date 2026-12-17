@@ -1,7 +1,8 @@
 use crate::analyzer::{compute_ui_model, evaluate_architecture_with_docs};
 use crate::schema::LayoutSpec;
 use crate::storage::{
-    load_arch_spec, load_layout_spec, load_or_scan_project, load_proposals, write_layout_atomic,
+    load_arch_spec_in_root, load_layout_spec, load_or_scan_project, load_proposals,
+    write_layout_atomic,
 };
 use std::io::Write;
 use std::path::Path;
@@ -266,7 +267,8 @@ fn render_index_html(config: &UiServerConfig) -> String {
 }
 
 fn build_ui_model_json(config: &UiServerConfig) -> Result<String, LocalServerError> {
-    let spec = load_arch_spec(&config.arch_path).map_err(|e| LocalServerError::new(e.to_string()))?;
+    let spec = load_arch_spec_in_root(&config.project_root, &config.arch_path)
+        .map_err(|e| LocalServerError::new(e.to_string()))?;
     let snapshot = load_or_scan_project(&config.project_root, &spec, config.cache_path.as_deref())
         .map_err(|e| LocalServerError::new(e.to_string()))?;
     let analysis =

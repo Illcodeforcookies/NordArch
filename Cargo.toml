@@ -13,6 +13,11 @@ globset = "0.4"
 syn = { version = "3", features = ["full", "visit"] }
 rustpython-parser = { version = "0.4", default-features = false, features = ["num-bigint"] }
 tiny_http = { version = "0.12", default-features = false }
+oxc_allocator = "0.163.0"
+oxc_ast = "0.163.0"
+oxc_ast_visit = "0.163.0"
+oxc_parser = "0.163.0"
+oxc_span = "0.163.0"
 
 [profile.release]
 lto = "thin"

@@ -1,6 +1,6 @@
 use super::schema_types::{
-    is_safe_rel_path, is_valid_id, BlockSpec, BlockStatus, DocSpec, FlowSpec, MatrixSpec,
-    ProposalPayload, ProposalSpec, SchemaError, ZoneSpec,
+    is_safe_rel_path, is_valid_id, BlockSpec, BlockStatus, DocSpec, FlowSpec, ForbidTagRule,
+    MatrixSpec, ProposalPayload, ProposalSpec, SchemaError, ZoneSpec,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -262,6 +262,32 @@ pub(super) fn validate_rejected_paths(paths: &[String]) -> Result<(), SchemaErro
                 "rules.rejected_paths innehåller ogiltig relativ sökväg '{}'.",
                 p
             )));
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn validate_includes(paths: &[String]) -> Result<(), SchemaError> {
+    for p in paths {
+        if !is_safe_rel_path(p) {
+            return Err(SchemaError::new(format!(
+                "includes innehåller ogiltig relativ sökväg '{}'.",
+                p
+            )));
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn validate_forbid_tag_rules(rules: &[ForbidTagRule]) -> Result<(), SchemaError> {
+    for rule in rules {
+        if rule.from_tag.trim().is_empty()
+            || rule.to_tags.is_empty()
+            || rule.to_tags.iter().any(|t| t.trim().is_empty())
+        {
+            return Err(SchemaError::new(
+                "forbid_tag_deps kräver giltig from_tag och minst en to_tag.",
+            ));
         }
     }
     Ok(())

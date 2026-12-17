@@ -2,7 +2,7 @@
   "schema_version": 1,
   "meta": {
     "project": "NordArch",
-    "languages": ["rust"],
+    "languages": ["rust", "javascript"],
     "roots": ["src", "ui"]
   },
   "rules": {
@@ -53,7 +53,17 @@
       "summary": "Datamodell för arch.json, layout, observationer och deterministisk sortering (0 interna beroenden).",
       "paths": ["src/schema*.rs"],
       "facade": "src/schema.rs",
-      "symbols": ["ArchSpec", "BlockSpec", "CheckFinding", "CheckReport", "DocSpec", "LayoutSpec", "ModuleDecl", "ObservedDoc", "ObservedFile", "ObservedSnapshot", "ProposalPayload", "ProposalSpec", "ReexportRef", "RulesSpec", "ScanError", "ScanResult", "SchemaError", "ZoneSpec", "is_safe_rel_path", "is_valid_id", "normalize_rel_path"]
+      "symbols": ["ArchIncludeSpec", "ArchSpec", "BlockSpec", "CheckFinding", "CheckReport", "DocSpec", "LayoutSpec", "ModuleDecl", "ObservedDoc", "ObservedFile", "ObservedSnapshot", "ProposalPayload", "ProposalSpec", "ReexportRef", "RulesSpec", "ScanError", "ScanResult", "SchemaError", "ZoneSpec", "is_safe_rel_path", "is_valid_id", "merge_arch_includes", "normalize_rel_path"]
+    },
+    {
+      "id": "scanner_cs",
+      "zone": "analysis",
+      "status": "active",
+      "tags": ["pure"],
+      "summary": "Exakt C#-lexer & -AST-skanner i ren Rust (using, global using, namespace, partial, extensions, [Fact]/[Test]).",
+      "paths": ["src/scanner_cs*.rs"],
+      "facade": "src/scanner_cs.rs",
+      "symbols": ["scan_csharp_source"]
     },
     {
       "id": "scanner_py",
@@ -76,6 +86,16 @@
       "symbols": ["scan_rust_source"]
     },
     {
+      "id": "scanner_ts",
+      "zone": "analysis",
+      "status": "active",
+      "tags": ["pure"],
+      "summary": "Exakt TypeScript/JavaScript-AST-skanner (oxc_parser) för ESM, CommonJS, dynamisk import och barrels.",
+      "paths": ["src/scanner_ts.rs"],
+      "facade": "src/scanner_ts.rs",
+      "symbols": ["scan_ts_source"]
+    },
+    {
       "id": "analyzer",
       "zone": "analysis",
       "status": "active",
@@ -93,7 +113,7 @@
       "summary": "Skrivskyddad projektläsning (--root/--arch), .nordarch-cache, förslag och atomisk fillås-skrivning.",
       "paths": ["src/storage*.rs"],
       "facade": "src/storage.rs",
-      "symbols": ["StorageError", "collect_project_files", "delete_proposal", "discover_init_inputs", "load_arch_spec", "load_layout_spec", "load_or_scan_project", "load_proposal", "load_proposals", "mutate_arch_atomic", "observe_spec_docs", "write_arch_atomic", "write_layout_atomic", "write_observed_cache_atomic", "write_proposal_atomic"]
+      "symbols": ["StorageError", "collect_project_files", "delete_proposal", "discover_init_inputs", "infer_project_root", "load_arch_spec", "load_arch_spec_in_root", "load_layout_spec", "load_or_scan_project", "load_proposal", "load_proposals", "mutate_arch_atomic", "mutate_arch_atomic_in_root", "observe_spec_docs", "write_arch_atomic", "write_layout_atomic", "write_observed_cache_atomic", "write_proposal_atomic"]
     },
     {
       "id": "agent_format",

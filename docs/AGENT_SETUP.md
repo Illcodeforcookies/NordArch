@@ -1,6 +1,6 @@
 # NordArch — Färdig AI-agentmall & 1-sekunds start (`AGENT_SETUP`)
 
-Den här guiden visar hur du kopplar in NordArch från minut 1 i valfritt projekt (Python eller Rust) så att alla AI-agenter använder den deterministiska arkitekturkartan i stället för att slösa tokens på att läsa hela kodbasen.
+Den här guiden visar hur du kopplar in NordArch från minut 1 i valfritt projekt (Python, Rust, C# eller TypeScript/JavaScript) så att alla AI-agenter använder den deterministiska arkitekturkartan i stället för att slösa tokens på att läsa hela kodbasen.
 
 ---
 

@@ -1,5 +1,7 @@
+use super::analyzer_resolve_cs::CsIndex;
 use super::analyzer_resolve_py::PyIndex;
 use super::analyzer_resolve_rs::RsIndex;
+use super::analyzer_resolve_ts::{has_ts_or_js_ext, TsIndex};
 use super::analyzer_types::{EdgeKind, FileEdge};
 use crate::schema::{ArchSpec, ObservedFile, ReexportRef};
 use std::collections::{BTreeMap, BTreeSet};
@@ -7,15 +9,45 @@ use std::collections::{BTreeMap, BTreeSet};
 pub(super) fn build_file_edges(spec: &ArchSpec, files: &[ObservedFile]) -> Vec<FileEdge> {
     let file_map: BTreeMap<&str, &ObservedFile> =
         files.iter().map(|f| (f.path.as_str(), f)).collect();
-    let py_index = PyIndex::build(spec, files);
-    let rs_index = RsIndex::build(spec, files);
+    let (mut has_py, mut has_rs, mut has_cs, mut has_ts) = (false, false, false, false);
+    for f in files {
+        match detect_language(f) {
+            Some("python") => has_py = true,
+            Some("rust") => has_rs = true,
+            Some("csharp") => has_cs = true,
+            Some("typescript") | Some("javascript") => has_ts = true,
+            _ => {}
+        }
+    }
+    let py_index = has_py.then(|| PyIndex::build(spec, files));
+    let rs_index = has_rs.then(|| RsIndex::build(spec, files));
+    let cs_index = has_cs.then(|| CsIndex::build(spec, files));
+    let ts_index = has_ts.then(|| TsIndex::build(spec, files));
 
     let mut edges: BTreeSet<FileEdge> = BTreeSet::new();
 
     for file in files {
         match detect_language(file) {
-            Some("python") => collect_python_edges(file, &file_map, &py_index, &mut edges),
-            Some("rust") => collect_rust_edges(file, &file_map, &rs_index, &mut edges),
+            Some("python") => {
+                if let Some(idx) = &py_index {
+                    collect_python_edges(file, &file_map, idx, &mut edges);
+                }
+            }
+            Some("rust") => {
+                if let Some(idx) = &rs_index {
+                    collect_rust_edges(file, &file_map, idx, &mut edges);
+                }
+            }
+            Some("csharp") => {
+                if let Some(idx) = &cs_index {
+                    collect_cs_edges(file, idx, &mut edges);
+                }
+            }
+            Some("typescript") | Some("javascript") => {
+                if let Some(idx) = &ts_index {
+                    collect_ts_edges(file, &file_map, idx, &mut edges);
+                }
+            }
             _ => {}
         }
     }
@@ -47,6 +79,10 @@ fn detect_language(file: &ObservedFile) -> Option<&str> {
         Some("python")
     } else if file.path.ends_with(".rs") {
         Some("rust")
+    } else if file.path.to_ascii_lowercase().ends_with(".cs") {
+        Some("csharp")
+    } else if has_ts_or_js_ext(&file.path) {
+        Some("typescript")
     } else {
         None
     }
@@ -186,6 +222,73 @@ fn collect_rust_edges(
             edges,
         );
     }
+}
+
+fn collect_cs_edges(file: &ObservedFile, cs_index: &CsIndex, edges: &mut BTreeSet<FileEdge>) {
+    for target in cs_index.resolve_file_edges(file) {
+        if target != file.path {
+            edges.insert(FileEdge {
+                from: file.path.clone(),
+                to: target,
+                via_reexport: Vec::new(),
+                kind: EdgeKind::DirectImport,
+            });
+        }
+    }
+}
+
+fn collect_ts_edges(
+    file: &ObservedFile,
+    file_map: &BTreeMap<&str, &ObservedFile>,
+    ts_index: &TsIndex,
+    edges: &mut BTreeSet<FileEdge>,
+) {
+    for raw_imp in &file.imports {
+        let Some((direct_file, sym_opt)) = ts_index.resolve_specifier(&file.path, raw_imp) else {
+            continue;
+        };
+        record_import_and_reexports(
+            &file.path,
+            &direct_file,
+            sym_opt.as_deref(),
+            EdgeKind::DirectImport,
+            false,
+            file_map,
+            &|cur, reexp| resolve_ts_reexport(cur, reexp, ts_index),
+            edges,
+        );
+    }
+
+    for reexp in &file.reexports {
+        let Some((direct_file, sym_opt)) = resolve_ts_reexport(&file.path, reexp, ts_index) else {
+            continue;
+        };
+        if direct_file == file.path {
+            continue;
+        }
+        record_import_and_reexports(
+            &file.path,
+            &direct_file,
+            sym_opt.as_deref(),
+            EdgeKind::ReexportLink,
+            false,
+            file_map,
+            &|cur, r| resolve_ts_reexport(cur, r, ts_index),
+            edges,
+        );
+    }
+}
+
+fn resolve_ts_reexport(
+    current_file: &str,
+    reexp: &ReexportRef,
+    ts_index: &TsIndex,
+) -> Option<(String, Option<String>)> {
+    let query = match &reexp.symbol {
+        Some(sym) => format!("{}::{sym}", reexp.source),
+        None => reexp.source.clone(),
+    };
+    ts_index.resolve_specifier(current_file, &query)
 }
 
 fn resolve_py_reexport(

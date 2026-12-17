@@ -8,7 +8,7 @@ use nordarch::analyzer::{
 };
 use nordarch::local_server::{serve_ui, UiServerConfig};
 use nordarch::storage::{
-    discover_init_inputs, load_arch_spec, load_or_scan_project, write_arch_atomic,
+    discover_init_inputs, load_arch_spec_in_root, load_or_scan_project, write_arch_atomic,
 };
 use std::env;
 use std::path::{Path, PathBuf};
@@ -405,7 +405,7 @@ fn run_cli(args: &[String]) -> Result<i32, String> {
         return Ok(0);
     }
 
-    let spec = load_arch_spec(&arch_path).map_err(|e| e.to_string())?;
+    let spec = load_arch_spec_in_root(&project_root, &arch_path).map_err(|e| e.to_string())?;
     let snapshot =
         load_or_scan_project(&project_root, &spec, cache_path.as_deref())
             .map_err(|e| e.to_string())?;

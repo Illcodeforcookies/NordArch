@@ -4,29 +4,37 @@ mod schema_types;
 mod schema_validate;
 
 pub use schema_types::{
-    is_safe_rel_path, is_valid_id, normalize_rel_path, strip_utf8_bom, ArchSpec, BlockSpec,
-    BlockStatus, CheckFinding, CheckReport, DocSpec, FlowSpec, FlowStep, ForbidTagRule, LayoutSpec,
-    MatrixCell, MatrixSpec, MetaSpec, ModuleDecl, ObservedDoc, ObservedFile, ObservedSnapshot,
-    ProposalPayload, ProposalSpec, ReexportRef, RulesSpec, ScanError, ScanResult, SchemaError,
-    Severity, UnmappedFileMode, ZonePos, ZoneSpec, OBSERVED_SCANNER_VERSION,
+    is_safe_rel_path, is_valid_id, normalize_rel_path, strip_utf8_bom, ArchIncludeSpec, ArchSpec,
+    BlockSpec, BlockStatus, CheckFinding, CheckReport, DocSpec, FlowSpec, FlowStep, ForbidTagRule,
+    LayoutSpec, MatrixCell, MatrixSpec, MetaSpec, ModuleDecl, ObservedDoc, ObservedFile,
+    ObservedSnapshot, ProposalPayload, ProposalSpec, ReexportRef, RulesSpec, ScanError,
+    ScanResult, SchemaError, Severity, UnmappedFileMode, ZonePos, ZoneSpec,
+    OBSERVED_SCANNER_VERSION,
 };
 
 impl ArchSpec {
     pub fn from_json_str(raw: &str) -> Result<Self, SchemaError> {
-        let clean = strip_utf8_bom(raw);
-        let spec: ArchSpec = serde_json::from_str(clean)
-            .map_err(|e| SchemaError::new(format!("Ogiltig arch.json: {e}")))?;
+        let spec = Self::from_json_str_raw(raw)?;
         spec.validate()?;
         Ok(spec)
     }
 
-    pub fn validate(&self) -> Result<(), SchemaError> {
+    pub fn from_json_str_raw(raw: &str) -> Result<Self, SchemaError> {
+        let clean = strip_utf8_bom(raw);
+        let spec: ArchSpec = serde_json::from_str(clean)
+            .map_err(|e| SchemaError::new(format!("Ogiltig arch.json: {e}")))?;
+        spec.validate_header()?;
+        Ok(spec)
+    }
+
+    pub fn validate_header(&self) -> Result<(), SchemaError> {
         if self.schema_version != 1 {
             return Err(SchemaError::new(format!(
                 "Stödjer bara schema_version == 1 (fick {}).",
                 self.schema_version
             )));
         }
+        schema_validate::validate_includes(&self.includes)?;
         if self.meta.project.trim().is_empty() {
             return Err(SchemaError::new("meta.project får inte vara tomt."));
         }
@@ -40,168 +48,54 @@ impl ArchSpec {
                 "rules.max_file_lines måste vara större än 0.",
             ));
         }
-        for rule in &self.rules.forbid_tag_deps {
-            if rule.from_tag.trim().is_empty()
-                || rule.to_tags.is_empty()
-                || rule.to_tags.iter().any(|t| t.trim().is_empty())
-            {
-                return Err(SchemaError::new(
-                    "forbid_tag_deps kräver giltig from_tag och minst en to_tag.",
-                ));
-            }
-        }
+        schema_validate::validate_forbid_tag_rules(&self.rules.forbid_tag_deps)?;
+        schema_validate::validate_rejected_paths(&self.rules.rejected_paths)?;
+        Ok(())
+    }
 
+    pub fn validate(&self) -> Result<(), SchemaError> {
+        self.validate_header()?;
         let zone_ids = schema_validate::validate_zones(&self.zones)?;
         let block_ids = schema_validate::validate_blocks(&self.blocks, &zone_ids)?;
         schema_validate::validate_flows(&self.flows, &block_ids)?;
         schema_validate::validate_matrices(&self.matrices, &block_ids)?;
         schema_validate::validate_docs(&self.docs, &block_ids)?;
-        schema_validate::validate_rejected_paths(&self.rules.rejected_paths)?;
         Ok(())
     }
 
     pub fn normalized(&self) -> Self {
-        let mut includes: Vec<String> = self
-            .includes
-            .iter()
-            .map(|p| normalize_rel_path(p))
-            .collect();
-        sort_dedup(&mut includes);
-
         let mut languages: Vec<String> = self.languages_trimmed();
         sort_dedup(&mut languages);
 
-        let mut roots: Vec<String> = self
-            .meta
-            .roots
-            .iter()
-            .map(|r| normalize_rel_path(r))
-            .collect();
-        sort_dedup(&mut roots);
-
-        let mut forbid_tag_deps: Vec<ForbidTagRule> = self
-            .rules
-            .forbid_tag_deps
-            .iter()
-            .map(|r| {
-                let mut to_tags: Vec<String> =
-                    r.to_tags.iter().map(|t| t.trim().to_string()).collect();
-                sort_dedup(&mut to_tags);
-                ForbidTagRule {
-                    from_tag: r.from_tag.trim().to_string(),
-                    to_tags,
-                    reason: r.reason.trim().to_string(),
-                }
-            })
-            .collect();
-        forbid_tag_deps.sort();
-        forbid_tag_deps.dedup();
-
-        let mut rejected_paths: Vec<String> = self
-            .rules
-            .rejected_paths
-            .iter()
-            .map(|p| normalize_rel_path(p))
-            .collect();
-        sort_dedup(&mut rejected_paths);
-
-        let mut zones: Vec<ZoneSpec> = self
-            .zones
-            .iter()
-            .map(|z| {
-                let mut deps: Vec<String> =
-                    z.allowed_deps.iter().map(|d| d.trim().to_string()).collect();
-                sort_dedup(&mut deps);
-                ZoneSpec {
-                    id: z.id.trim().to_string(),
-                    name: z.name.trim().to_string(),
-                    layer: z.layer,
-                    allowed_deps: deps,
-                    display: z.display.as_ref().map(|d| d.trim().to_string()),
-                }
-            })
-            .collect();
-        zones.sort_by(|a, b| (a.layer, &a.id).cmp(&(b.layer, &b.id)));
-
-        let mut blocks: Vec<BlockSpec> = self
-            .blocks
-            .iter()
-            .map(|b| {
-                let mut tags: Vec<String> = b.tags.iter().map(|t| t.trim().to_string()).collect();
-                sort_dedup(&mut tags);
-                let mut paths: Vec<String> =
-                    b.paths.iter().map(|p| normalize_rel_path(p)).collect();
-                sort_dedup(&mut paths);
-                let mut symbols: Vec<String> =
-                    b.symbols.iter().map(|s| s.trim().to_string()).collect();
-                sort_dedup(&mut symbols);
-                BlockSpec {
-                    id: b.id.trim().to_string(),
-                    zone: b.zone.trim().to_string(),
-                    status: b.status,
-                    tags,
-                    summary: b.summary.trim().to_string(),
-                    paths,
-                    facade: b.facade.as_ref().map(|f| normalize_rel_path(f)),
-                    symbols,
-                }
-            })
-            .collect();
-        blocks.sort_by(|a, b| a.id.cmp(&b.id));
-
-        // Bevarar ordningen i flow.steps och matrix.rows/cols eftersom de är meningsbärande sekvenser.
-        let mut flows: Vec<FlowSpec> = self.flows.clone();
-        flows.sort_by(|a, b| a.id.cmp(&b.id));
-
-        let mut matrices: Vec<MatrixSpec> = self.matrices.clone();
-        matrices.sort_by(|a, b| a.id.cmp(&b.id));
-
-        let mut docs: Vec<DocSpec> = self
-            .docs
-            .iter()
-            .map(|d| {
-                let mut blocks: Vec<String> =
-                    d.blocks.iter().map(|b| b.trim().to_string()).collect();
-                sort_dedup(&mut blocks);
-                let mut tags: Vec<String> = d.tags.iter().map(|t| t.trim().to_string()).collect();
-                sort_dedup(&mut tags);
-                DocSpec {
-                    id: d.id.trim().to_string(),
-                    path: normalize_rel_path(&d.path),
-                    title: d.title.trim().to_string(),
-                    summary: d.summary.trim().to_string(),
-                    blocks,
-                    tags,
-                }
-            })
-            .collect();
-        docs.sort_by(|a, b| a.id.cmp(&b.id));
-
         ArchSpec {
             schema_version: self.schema_version,
-            includes,
+            includes: normalize_paths(&self.includes),
             meta: MetaSpec {
                 project: self.meta.project.trim().to_string(),
                 languages,
-                roots,
+                roots: normalize_paths(&self.meta.roots),
             },
             rules: RulesSpec {
                 max_file_lines: self.rules.max_file_lines,
                 allow_cycles: self.rules.allow_cycles,
                 unmapped_file_mode: self.rules.unmapped_file_mode,
-                forbid_tag_deps,
-                rejected_paths,
+                forbid_tag_deps: normalize_forbid_tag_rules(&self.rules.forbid_tag_deps),
+                rejected_paths: normalize_paths(&self.rules.rejected_paths),
             },
-            zones,
-            blocks,
-            flows,
-            matrices,
-            docs,
+            zones: normalize_zones(&self.zones),
+            blocks: normalize_blocks(&self.blocks),
+            flows: normalize_flows(&self.flows),
+            matrices: normalize_matrices(&self.matrices),
+            docs: normalize_docs(&self.docs),
         }
     }
 
     pub fn to_canonical_json(&self) -> Result<String, SchemaError> {
         self.validate()?;
+        self.to_canonical_json_unchecked()
+    }
+
+    pub fn to_canonical_json_unchecked(&self) -> Result<String, SchemaError> {
         let norm = self.normalized();
         let mut json = serde_json::to_string_pretty(&norm)
             .map_err(|e| SchemaError::new(format!("Kunde inte serialisera arch.json: {e}")))?;
@@ -216,6 +110,75 @@ impl ArchSpec {
             .map(|l| l.trim().to_string())
             .collect()
     }
+}
+
+impl ArchIncludeSpec {
+    pub fn from_json_str(raw: &str) -> Result<Self, SchemaError> {
+        let clean = strip_utf8_bom(raw);
+        let frag: ArchIncludeSpec = serde_json::from_str(clean)
+            .map_err(|e| SchemaError::new(format!("Ogiltigt arch-fragment: {e}")))?;
+        frag.validate()?;
+        Ok(frag)
+    }
+
+    pub fn validate(&self) -> Result<(), SchemaError> {
+        if self.schema_version != 1 {
+            return Err(SchemaError::new(format!(
+                "Stödjer bara schema_version == 1 i fragment (fick {}).",
+                self.schema_version
+            )));
+        }
+        schema_validate::validate_includes(&self.includes)?;
+        schema_validate::validate_forbid_tag_rules(&self.forbid_tag_deps)?;
+        schema_validate::validate_rejected_paths(&self.rejected_paths)?;
+        Ok(())
+    }
+
+    pub fn normalized(&self) -> Self {
+        Self {
+            schema_version: self.schema_version,
+            includes: normalize_paths(&self.includes),
+            forbid_tag_deps: normalize_forbid_tag_rules(&self.forbid_tag_deps),
+            rejected_paths: normalize_paths(&self.rejected_paths),
+            zones: normalize_zones(&self.zones),
+            blocks: normalize_blocks(&self.blocks),
+            flows: normalize_flows(&self.flows),
+            matrices: normalize_matrices(&self.matrices),
+            docs: normalize_docs(&self.docs),
+        }
+    }
+
+    pub fn to_canonical_json(&self) -> Result<String, SchemaError> {
+        self.validate()?;
+        let norm = self.normalized();
+        let mut json = serde_json::to_string_pretty(&norm)
+            .map_err(|e| SchemaError::new(format!("Kunde inte serialisera arch-fragment: {e}")))?;
+        json.push('\n');
+        Ok(json)
+    }
+}
+
+pub fn merge_arch_includes(
+    mut root: ArchSpec,
+    fragments: &[ArchIncludeSpec],
+) -> Result<ArchSpec, SchemaError> {
+    root.validate_header()?;
+    for frag in fragments {
+        frag.validate()?;
+        root.rules
+            .forbid_tag_deps
+            .extend(frag.forbid_tag_deps.iter().cloned());
+        root.rules
+            .rejected_paths
+            .extend(frag.rejected_paths.iter().cloned());
+        root.zones.extend(frag.zones.iter().cloned());
+        root.blocks.extend(frag.blocks.iter().cloned());
+        root.flows.extend(frag.flows.iter().cloned());
+        root.matrices.extend(frag.matrices.iter().cloned());
+        root.docs.extend(frag.docs.iter().cloned());
+    }
+    root.validate()?;
+    Ok(root.normalized())
 }
 
 impl ProposalSpec {
@@ -243,4 +206,107 @@ impl ProposalSpec {
 fn sort_dedup(items: &mut Vec<String>) {
     items.sort();
     items.dedup();
+}
+
+fn normalize_paths(items: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = items.iter().map(|p| normalize_rel_path(p)).collect();
+    sort_dedup(&mut out);
+    out
+}
+
+fn normalize_forbid_tag_rules(rules: &[ForbidTagRule]) -> Vec<ForbidTagRule> {
+    let mut out: Vec<ForbidTagRule> = rules
+        .iter()
+        .map(|r| {
+            let mut to_tags: Vec<String> = r.to_tags.iter().map(|t| t.trim().to_string()).collect();
+            sort_dedup(&mut to_tags);
+            ForbidTagRule {
+                from_tag: r.from_tag.trim().to_string(),
+                to_tags,
+                reason: r.reason.trim().to_string(),
+            }
+        })
+        .collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
+fn normalize_zones(zones: &[ZoneSpec]) -> Vec<ZoneSpec> {
+    let mut out: Vec<ZoneSpec> = zones
+        .iter()
+        .map(|z| {
+            let mut deps: Vec<String> = z.allowed_deps.iter().map(|d| d.trim().to_string()).collect();
+            sort_dedup(&mut deps);
+            ZoneSpec {
+                id: z.id.trim().to_string(),
+                name: z.name.trim().to_string(),
+                layer: z.layer,
+                allowed_deps: deps,
+                display: z.display.as_ref().map(|d| d.trim().to_string()),
+            }
+        })
+        .collect();
+    out.sort_by(|a, b| (a.layer, &a.id).cmp(&(b.layer, &b.id)));
+    out
+}
+
+fn normalize_blocks(blocks: &[BlockSpec]) -> Vec<BlockSpec> {
+    let mut out: Vec<BlockSpec> = blocks
+        .iter()
+        .map(|b| {
+            let mut tags: Vec<String> = b.tags.iter().map(|t| t.trim().to_string()).collect();
+            sort_dedup(&mut tags);
+            let mut symbols: Vec<String> = b.symbols.iter().map(|s| s.trim().to_string()).collect();
+            sort_dedup(&mut symbols);
+            BlockSpec {
+                id: b.id.trim().to_string(),
+                zone: b.zone.trim().to_string(),
+                status: b.status,
+                tags,
+                summary: b.summary.trim().to_string(),
+                paths: normalize_paths(&b.paths),
+                facade: b.facade.as_ref().map(|f| normalize_rel_path(f)),
+                symbols,
+            }
+        })
+        .collect();
+    out.sort_by(|a, b| a.id.cmp(&b.id));
+    out
+}
+
+fn normalize_flows(flows: &[FlowSpec]) -> Vec<FlowSpec> {
+    // Bevarar ordningen i flow.steps eftersom det är en meningsbärande sekvens.
+    let mut out = flows.to_vec();
+    out.sort_by(|a, b| a.id.cmp(&b.id));
+    out
+}
+
+fn normalize_matrices(matrices: &[MatrixSpec]) -> Vec<MatrixSpec> {
+    // Bevarar ordningen i matrix.rows/cols eftersom de är meningsbärande sekvenser.
+    let mut out = matrices.to_vec();
+    out.sort_by(|a, b| a.id.cmp(&b.id));
+    out
+}
+
+fn normalize_docs(docs: &[DocSpec]) -> Vec<DocSpec> {
+    let mut out: Vec<DocSpec> = docs
+        .iter()
+        .map(|d| {
+            let mut blocks: Vec<String> = d.blocks.iter().map(|b| b.trim().to_string()).collect();
+            sort_dedup(&mut blocks);
+            let mut tags: Vec<String> = d.tags.iter().map(|t| t.trim().to_string()).collect();
+            sort_dedup(&mut tags);
+            DocSpec {
+                id: d.id.trim().to_string(),
+                path: normalize_rel_path(&d.path),
+                title: d.title.trim().to_string(),
+                summary: d.summary.trim().to_string(),
+                blocks,
+                tags,
+            }
+        })
+        .collect();
+    out.sort_by(|a, b| a.id.cmp(&b.id));
+    out
 }

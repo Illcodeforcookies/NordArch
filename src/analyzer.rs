@@ -23,10 +23,14 @@ mod analyzer_path;
 mod analyzer_query;
 #[path = "analyzer_resolve.rs"]
 mod analyzer_resolve;
+#[path = "analyzer_resolve_cs.rs"]
+mod analyzer_resolve_cs;
 #[path = "analyzer_resolve_py.rs"]
 mod analyzer_resolve_py;
 #[path = "analyzer_resolve_rs.rs"]
 mod analyzer_resolve_rs;
+#[path = "analyzer_resolve_ts.rs"]
+mod analyzer_resolve_ts;
 #[path = "analyzer_rules.rs"]
 mod analyzer_rules;
 #[path = "analyzer_types.rs"]

@@ -299,7 +299,53 @@ fn build_draft_blocks(files: &[ObservedFile]) -> Vec<DraftBlock> {
         return drafts;
     }
 
-    // 2. Standardgruppering per modul/filstam (slår ihop foo_*.ext under foo när foo.ext finns)
+    // 2. Upptäck flermapps-C#-projekt (t.ex. src/MyApp.Core/*.cs, src/MyApp.Infra/*.cs)
+    let mut cs_dirs: BTreeSet<String> = BTreeSet::new();
+    for f in files {
+        if f.path.to_ascii_lowercase().ends_with(".cs") {
+            if let Some(prefix) = cs_project_prefix(&f.path) {
+                cs_dirs.insert(prefix);
+            }
+        }
+    }
+    if cs_dirs.len() > 1 {
+        let mut by_prefix: BTreeMap<String, Vec<&ObservedFile>> = BTreeMap::new();
+        let mut leftovers: Vec<&ObservedFile> = Vec::new();
+        for f in files {
+            if f.path.to_ascii_lowercase().ends_with(".cs") {
+                if let Some(prefix) = cs_project_prefix(&f.path).filter(|p| cs_dirs.contains(p)) {
+                    by_prefix.entry(prefix).or_default().push(f);
+                    continue;
+                }
+            }
+            leftovers.push(f);
+        }
+        let mut drafts = Vec::new();
+        let mut used_ids = BTreeSet::new();
+        for (prefix, group) in by_prefix {
+            let raw_name = prefix.rsplit('/').next().unwrap_or("module");
+            let id = unique_slug(raw_name, &mut used_ids);
+            let paths = vec![format!("{prefix}/**/*.cs")];
+            let facade = pick_facade(&group);
+            let symbols = collect_top_symbols(&group, facade.as_deref());
+            let is_entry =
+                id.contains("app") || id.contains("cli") || id.contains("main") || id.contains("api");
+            drafts.push(DraftBlock {
+                id,
+                paths,
+                facade,
+                symbols,
+                file_count: group.len(),
+                is_entry_hint: is_entry,
+            });
+        }
+        if !leftovers.is_empty() {
+            append_file_groups(&leftovers, &mut used_ids, &mut drafts);
+        }
+        return drafts;
+    }
+
+    // 3. Standardgruppering per modul/filstam (slår ihop foo_*.ext under foo när foo.ext finns)
     let file_refs: Vec<&ObservedFile> = files.iter().collect();
     let mut drafts = Vec::new();
     let mut used_ids = BTreeSet::new();
@@ -388,6 +434,20 @@ fn crate_src_prefix(path: &str) -> Option<String> {
     path.find("/src/").map(|idx| path[..idx + 4].to_string())
 }
 
+fn cs_project_prefix(path: &str) -> Option<String> {
+    let dir = parent_dir(path);
+    if dir.is_empty() {
+        return None;
+    }
+    if let Some(rest) = dir.strip_prefix("src/") {
+        let proj = rest.split('/').next().unwrap_or(rest);
+        if !proj.is_empty() {
+            return Some(format!("src/{proj}"));
+        }
+    }
+    Some(dir.split('/').next().unwrap_or(dir).to_string())
+}
+
 fn parent_dir(path: &str) -> &str {
     path.rsplit_once('/').map(|(d, _)| d).unwrap_or("")
 }
@@ -398,7 +458,18 @@ fn file_stem(path: &str) -> &str {
 }
 
 fn pick_facade(group: &[&ObservedFile]) -> Option<String> {
-    for candidate_name in ["lib.rs", "mod.rs", "__init__.py", "main.rs", "main.py"] {
+    for candidate_name in [
+        "lib.rs",
+        "mod.rs",
+        "__init__.py",
+        "index.ts",
+        "index.tsx",
+        "index.js",
+        "index.mjs",
+        "Program.cs",
+        "main.rs",
+        "main.py",
+    ] {
         if let Some(f) = group.iter().find(|f| f.path.ends_with(candidate_name)) {
             return Some(f.path.clone());
         }

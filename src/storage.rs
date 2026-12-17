@@ -1,18 +1,25 @@
 use crate::analyzer::BlockMatcher;
+use crate::scanner_cs::scan_csharp_source;
 use crate::scanner_py::scan_python_source;
 use crate::scanner_rs::scan_rust_source;
+use crate::scanner_ts::scan_ts_source;
 use crate::schema::{
     normalize_rel_path, strip_utf8_bom, ArchSpec, LayoutSpec, ObservedFile, ObservedSnapshot,
     OBSERVED_SCANNER_VERSION,
 };
 #[path = "storage_docs.rs"]
 mod storage_docs;
+#[path = "storage_includes.rs"]
+mod storage_includes;
 #[path = "storage_write.rs"]
 mod storage_write;
 
 pub use storage_docs::{discover_init_inputs, observe_spec_docs, write_arch_atomic};
+pub use storage_includes::{
+    infer_project_root, load_arch_spec_in_root, mutate_arch_atomic, mutate_arch_atomic_in_root,
+};
 pub use storage_write::{
-    delete_proposal, load_proposal, load_proposals, mutate_arch_atomic, write_proposal_atomic,
+    delete_proposal, load_proposal, load_proposals, write_proposal_atomic,
 };
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -27,18 +34,8 @@ use walkdir::{DirEntry, WalkDir};
 static TMP_SEQ: AtomicU64 = AtomicU64::new(1);
 
 const IGNORED_DIRS: &[&str] = &[
-    ".git",
-    "target",
-    "node_modules",
-    ".venv",
-    "venv",
-    "__pycache__",
-    ".nordarch",
-    "dist",
-    "build",
-    "bin",
-    "obj",
-    ".pytest_cache",
+    ".git", "target", "node_modules", ".venv", "venv", "__pycache__",
+    ".nordarch", "dist", "build", "bin", "obj", ".pytest_cache",
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -69,10 +66,7 @@ struct DiscoveredFile {
 }
 
 pub fn load_arch_spec(path: &Path) -> Result<ArchSpec, StorageError> {
-    let raw = std::fs::read_to_string(path).map_err(|e| {
-        StorageError::new(format!("Kunde inte läsa arch.json ({}): {e}", path.display()))
-    })?;
-    ArchSpec::from_json_str(&raw).map_err(|e| StorageError::new(e.to_string()))
+    load_arch_spec_in_root(&infer_project_root(path), path)
 }
 
 pub fn load_layout_spec(path: &Path) -> Result<Option<LayoutSpec>, StorageError> {
@@ -162,25 +156,14 @@ pub fn load_or_scan_project(
     let matcher = BlockMatcher::new(spec).map_err(|e| StorageError::new(e.to_string()))?;
     let (cached_files, cache_valid) = load_observed_cache(cache_path, &spec.meta.project);
 
-    let enable_py = spec.meta.languages.is_empty()
-        || spec
-            .meta
-            .languages
-            .iter()
-            .any(|l| l.eq_ignore_ascii_case("python"));
-    let enable_rs = spec.meta.languages.is_empty()
-        || spec
-            .meta
-            .languages
-            .iter()
-            .any(|l| l.eq_ignore_ascii_case("rust"));
+    let lang_flags = EnabledLangs::from_spec(&spec.meta.languages);
 
     let mut out_files = Vec::with_capacity(discovered.len());
     let mut cache_dirty = !cache_valid;
     let mut matched_cache_entries = 0usize;
 
     for (rel_path, info) in discovered {
-        let lang = detect_enabled_language(&rel_path, enable_py, enable_rs);
+        let lang = detect_enabled_language(&rel_path, &lang_flags);
         let block_id = matcher.match_path(&rel_path);
         if lang.is_none() && block_id.is_none() {
             continue;
@@ -417,6 +400,8 @@ pub(super) fn scan_single_file(
     let scanned = match lang_str {
         "python" => scan_python_source(rel_path, source),
         "rust" => scan_rust_source(rel_path, source),
+        "csharp" => scan_csharp_source(rel_path, source),
+        "typescript" | "javascript" => scan_ts_source(rel_path, source),
         _ => unreachable!(),
     };
 
@@ -448,18 +433,78 @@ pub(super) fn scan_single_file(
     }
 }
 
-fn detect_enabled_language(rel_path: &str, enable_py: bool, enable_rs: bool) -> Option<&'static str> {
-    if enable_py && rel_path.ends_with(".py") {
+struct EnabledLangs { py: bool, rs: bool, cs: bool, ts: bool, js: bool }
+
+impl EnabledLangs {
+    fn from_spec(langs: &[String]) -> Self {
+        if langs.is_empty() {
+            return Self { py: true, rs: true, cs: true, ts: true, js: true };
+        }
+        let has = |keys: &[&str]| {
+            langs.iter().any(|l| keys.iter().any(|k| l.eq_ignore_ascii_case(k)))
+        };
+        Self {
+            py: has(&["python", "py"]),
+            rs: has(&["rust", "rs"]),
+            cs: has(&["csharp", "c#", "cs"]),
+            ts: has(&["typescript", "ts"]),
+            js: has(&["javascript", "js"]),
+        }
+    }
+}
+
+fn detect_enabled_language(rel_path: &str, flags: &EnabledLangs) -> Option<&'static str> {
+    let lower = rel_path.to_ascii_lowercase();
+    if flags.py && lower.ends_with(".py") {
         Some("python")
-    } else if enable_rs && rel_path.ends_with(".rs") {
+    } else if flags.rs && lower.ends_with(".rs") {
         Some("rust")
+    } else if flags.cs && lower.ends_with(".cs") {
+        Some("csharp")
+    } else if flags.ts && has_any_suffix(&lower, &[".ts", ".tsx", ".mts", ".cts"]) {
+        Some("typescript")
+    } else if flags.js && has_any_suffix(&lower, &[".js", ".jsx", ".mjs", ".cjs"]) {
+        Some("javascript")
     } else {
         None
     }
 }
 
+fn has_any_suffix(s: &str, exts: &[&str]) -> bool {
+    exts.iter().any(|e| s.ends_with(e))
+}
+
+pub(super) fn detect_language_by_ext(norm_rel: &str) -> Option<&'static str> {
+    detect_enabled_language(norm_rel, &EnabledLangs::from_spec(&[]))
+}
+
 pub(super) fn is_pure_test_path(norm_rel: &str) -> bool {
-    norm_rel.starts_with("tests/") || norm_rel.contains("/tests/")
+    let lower = norm_rel.to_ascii_lowercase();
+    if lower.starts_with("tests/")
+        || lower.contains("/tests/")
+        || lower.starts_with("__tests__/")
+        || lower.contains("/__tests__/")
+    {
+        return true;
+    }
+    let parts: Vec<&str> = lower.split('/').collect();
+    if parts.len() > 1
+        && parts[..parts.len() - 1]
+            .iter()
+            .any(|seg| seg.ends_with(".tests") || seg.ends_with(".test"))
+    {
+        return true;
+    }
+    if let Some(fname) = parts.last() {
+        for ext in [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"] {
+            if let Some(stem) = fname.strip_suffix(ext) {
+                if stem.ends_with(".test") || stem.ends_with(".spec") {
+                    return true;
+                }
+            }
+        }
+    }
+    false
 }
 
 pub(super) fn is_ignored_dir(entry: &DirEntry) -> bool {

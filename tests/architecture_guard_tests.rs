@@ -19,16 +19,22 @@ fn pure_modules_have_zero_io_or_storage_dependencies() {
         "schema.rs",
         "schema_types.rs",
         "schema_validate.rs",
+        "scanner_cs.rs",
+        "scanner_cs_lexer.rs",
+        "scanner_cs_refs.rs",
         "scanner_py.rs",
         "scanner_rs.rs",
         "scanner_rs_attrs.rs",
+        "scanner_ts.rs",
         "analyzer.rs",
         "analyzer_types.rs",
         "analyzer_docs.rs",
         "analyzer_init.rs",
         "analyzer_resolve.rs",
+        "analyzer_resolve_cs.rs",
         "analyzer_resolve_py.rs",
         "analyzer_resolve_rs.rs",
+        "analyzer_resolve_ts.rs",
         "analyzer_rules.rs",
         "analyzer_graph.rs",
         "analyzer_layout.rs",
@@ -56,7 +62,13 @@ fn pure_modules_have_zero_io_or_storage_dependencies() {
 fn cargo_lock_contains_no_lgpl_malachite_or_disallowed_crates() {
     let lock = std::fs::read_to_string(repo_root().join("Cargo.lock"))
         .expect("Cargo.lock måste finnas");
-    for forbidden in ["name = \"malachite", "name = \"elk", "name = \"graphviz"] {
+    for forbidden in [
+        "name = \"malachite",
+        "name = \"elk",
+        "name = \"graphviz",
+        "name = \"cc\"",
+        "name = \"tree-sitter",
+    ] {
         assert!(
             !lock.contains(forbidden),
             "Cargo.lock får aldrig dra in förbjuden LGPL/EPL-crate ({forbidden})"

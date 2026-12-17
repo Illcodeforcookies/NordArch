@@ -2,7 +2,7 @@ use crate::analyzer::{
     apply_block_add, apply_block_update, apply_drift_approve_file, apply_drift_reject_file,
     apply_matrix_set, apply_proposal, BlockAddInput, BlockUpdateInput, MatrixSetInput, PatchResult,
 };
-use crate::storage::{delete_proposal, load_proposal, mutate_arch_atomic};
+use crate::storage::{delete_proposal, load_proposal, mutate_arch_atomic_in_root};
 use serde::Deserialize;
 use tiny_http::Request;
 
@@ -171,11 +171,13 @@ where
     F: FnOnce(&crate::schema::ArchSpec) -> Result<(crate::schema::ArchSpec, PatchResult), crate::analyzer::AnalyzerError>,
 {
     let mut validation_err: Option<String> = None;
-    let res = mutate_arch_atomic(&config.arch_path, |spec| match patcher(spec) {
-        Ok(ok) => Ok(ok),
-        Err(err) => {
-            validation_err = Some(err.to_string());
-            Err(err.to_string())
+    let res = mutate_arch_atomic_in_root(&config.project_root, &config.arch_path, |spec| {
+        match patcher(spec) {
+            Ok(ok) => Ok(ok),
+            Err(err) => {
+                validation_err = Some(err.to_string());
+                Err(err.to_string())
+            }
         }
     });
     match res {

@@ -6,7 +6,10 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use walkdir::WalkDir;
 
-use super::{is_ignored_dir, is_pure_test_path, join_rel_os_path, scan_single_file, write_bytes_atomic, StorageError};
+use super::{
+    detect_language_by_ext, is_ignored_dir, is_pure_test_path, join_rel_os_path, scan_single_file,
+    write_bytes_atomic, StorageError,
+};
 
 const MAX_HEADINGS_PER_DOC: usize = 12;
 const MAX_INIT_DOCS: usize = 12;
@@ -95,13 +98,7 @@ pub fn discover_init_inputs(
             continue;
         }
 
-        let lang = if norm_rel.ends_with(".py") {
-            Some("python")
-        } else if norm_rel.ends_with(".rs") {
-            Some("rust")
-        } else {
-            None
-        };
+        let lang = detect_language_by_ext(&norm_rel);
         let Some(lang_str) = lang else {
             continue;
         };
