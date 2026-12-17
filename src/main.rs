@@ -175,17 +175,50 @@ fn resolve_cache_path(project_root: &Path, flags: &CliFlags) -> Option<PathBuf> 
     Some(project_root.join(".nordarch").join("observed.json"))
 }
 
-fn run_cli(args: &[String]) -> Result<i32, String> {
-    let (cmd, rest, flags) = parse_args(args)?;
-    let valid_cmd = matches!(
-        cmd.as_str(),
-        "check" | "overview" | "find" | "focus" | "impact" | "path"
-    );
-    if !valid_cmd {
-        return Err(format!(
+enum CommandKind {
+    Check,
+    Overview,
+    Find(String),
+    Focus(String),
+    Impact(String),
+    Path(String, String),
+}
+
+fn parse_command(cmd: &str, rest: &[String]) -> Result<CommandKind, String> {
+    match cmd {
+        "check" => {
+            ensure_arg_count(rest, 0, "check")?;
+            Ok(CommandKind::Check)
+        }
+        "overview" => {
+            ensure_arg_count(rest, 0, "overview")?;
+            Ok(CommandKind::Overview)
+        }
+        "find" => {
+            ensure_arg_count(rest, 1, "find <ord>")?;
+            Ok(CommandKind::Find(rest[0].clone()))
+        }
+        "focus" => {
+            ensure_arg_count(rest, 1, "focus <kloss|fil>")?;
+            Ok(CommandKind::Focus(rest[0].clone()))
+        }
+        "impact" => {
+            ensure_arg_count(rest, 1, "impact <kloss|fil>")?;
+            Ok(CommandKind::Impact(rest[0].clone()))
+        }
+        "path" => {
+            ensure_arg_count(rest, 2, "path <A> <B>")?;
+            Ok(CommandKind::Path(rest[0].clone(), rest[1].clone()))
+        }
+        _ => Err(format!(
             "Okänt kommando: '{cmd}'. Kör `nordarch --help`."
-        ));
+        )),
     }
+}
+
+fn run_cli(args: &[String]) -> Result<i32, String> {
+    let (cmd_name, rest, flags) = parse_args(args)?;
+    let cmd = parse_command(&cmd_name, &rest)?;
 
     let project_root = flags
         .root
@@ -210,48 +243,41 @@ fn run_cli(args: &[String]) -> Result<i32, String> {
         json: flags.json,
     };
 
-    match cmd.as_str() {
-        "check" => {
-            ensure_arg_count(&rest, 0, "check")?;
+    match cmd {
+        CommandKind::Check => {
             println!("{}", format_check(&analysis.report, &fmt_opts));
             Ok(if analysis.report.red_count == 0 { 0 } else { 1 })
         }
-        "overview" => {
-            ensure_arg_count(&rest, 0, "overview")?;
+        CommandKind::Overview => {
             let report = compute_overview(&analysis, flags.zone.as_deref())
                 .map_err(|e| e.to_string())?;
             println!("{}", format_overview(&report, &fmt_opts));
             Ok(0)
         }
-        "find" => {
-            ensure_arg_count(&rest, 1, "find <ord>")?;
-            let report = find_matches(&analysis, &rest[0], flags.zone.as_deref())
+        CommandKind::Find(query) => {
+            let report = find_matches(&analysis, &query, flags.zone.as_deref())
                 .map_err(|e| e.to_string())?;
             println!("{}", format_find(&report, &fmt_opts));
             Ok(0)
         }
-        "focus" => {
-            ensure_arg_count(&rest, 1, "focus <kloss|fil>")?;
-            let report = compute_focus(&analysis, &rest[0], flags.depth)
+        CommandKind::Focus(target) => {
+            let report = compute_focus(&analysis, &target, flags.depth)
                 .map_err(|e| e.to_string())?;
             println!("{}", format_focus(&report, &fmt_opts));
             Ok(0)
         }
-        "impact" => {
-            ensure_arg_count(&rest, 1, "impact <kloss|fil>")?;
-            let report = compute_impact(&analysis, &rest[0], flags.depth)
+        CommandKind::Impact(target) => {
+            let report = compute_impact(&analysis, &target, flags.depth)
                 .map_err(|e| e.to_string())?;
             println!("{}", format_impact(&report, &fmt_opts));
             Ok(0)
         }
-        "path" => {
-            ensure_arg_count(&rest, 2, "path <A> <B>")?;
-            let decision = check_path(&analysis, &rest[0], &rest[1])
+        CommandKind::Path(from, to) => {
+            let decision = check_path(&analysis, &from, &to)
                 .map_err(|e| e.to_string())?;
             println!("{}", format_path(&decision, &fmt_opts));
             Ok(0)
         }
-        _ => unreachable!(),
     }
 }
 

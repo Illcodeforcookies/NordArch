@@ -1,80 +1,13 @@
-use nordarch::schema::{
-    ArchSpec, LayoutSpec, ObservedFile, ObservedSnapshot, ZonePos,
-};
+mod common;
+
+use common::{snapshot_tree, write_utf8, TempDirGuard};
+use nordarch::schema::{ArchSpec, LayoutSpec, ObservedFile, ObservedSnapshot, ZonePos};
 use nordarch::storage::{
     collect_project_files, load_arch_spec, load_layout_spec, write_layout_atomic,
     write_observed_cache_atomic,
 };
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::UNIX_EPOCH;
-
-static TMP_COUNTER: AtomicU64 = AtomicU64::new(1);
-
-struct TempDirGuard {
-    path: PathBuf,
-}
-
-impl TempDirGuard {
-    fn new(prefix: &str) -> Self {
-        let id = TMP_COUNTER.fetch_add(1, Ordering::SeqCst);
-        let base = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("target")
-            .join("test_tmp")
-            .join(format!("{}_{}_{}", prefix, std::process::id(), id));
-        std::fs::create_dir_all(&base).expect("kunde inte skapa test_tmp");
-        Self { path: base }
-    }
-
-    fn path(&self) -> &Path {
-        &self.path
-    }
-}
-
-impl Drop for TempDirGuard {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.path);
-    }
-}
-
-fn write_file_utf8(path: &Path, content: &str) {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).unwrap();
-    }
-    std::fs::write(path, content.as_bytes()).unwrap();
-}
-
-fn snapshot_tree(root: &Path) -> BTreeMap<String, Option<(u64, u128)>> {
-    let mut map = BTreeMap::new();
-    fn visit(base: &Path, dir: &Path, out: &mut BTreeMap<String, Option<(u64, u128)>>) {
-        for entry in std::fs::read_dir(dir).unwrap() {
-            let entry = entry.unwrap();
-            let p = entry.path();
-            let rel = p
-                .strip_prefix(base)
-                .unwrap()
-                .to_string_lossy()
-                .replace('\\', "/");
-            let meta = entry.metadata().unwrap();
-            if meta.is_dir() {
-                // Windows NTFS uppdaterar mappars mtime fördröjt efter skapade barnfiler; kontrollera mappens existens + alla filers exakta storlek/mtime.
-                out.insert(rel, None);
-                visit(base, &p, out);
-            } else {
-                let mtime = meta
-                    .modified()
-                    .unwrap()
-                    .duration_since(UNIX_EPOCH)
-                    .unwrap()
-                    .as_nanos();
-                out.insert(rel, Some((meta.len(), mtime)));
-            }
-        }
-    }
-    visit(root, root, &mut map);
-    map
-}
+use std::path::PathBuf;
 
 fn sample_spec() -> ArchSpec {
     let raw = r#"{
@@ -109,7 +42,7 @@ fn load_arch_spec_handles_valid_bom_missing_and_invalid() {
         .join("arch.json");
     let content = std::fs::read_to_string(&repo_arch).unwrap();
 
-    write_file_utf8(&valid, &content);
+    write_utf8(&valid, &content);
     let spec = load_arch_spec(&valid).expect("giltig arch.json ska laddas");
     assert_eq!(spec.meta.project, "NordArch");
 
@@ -124,7 +57,7 @@ fn load_arch_spec_handles_valid_bom_missing_and_invalid() {
     // Saknad fil och trasig JSON
     assert!(load_arch_spec(&dir.path().join("finns_ej.json")).is_err());
     let broken = dir.path().join("broken.json");
-    write_file_utf8(&broken, "{ ej giltig json");
+    write_utf8(&broken, "{ ej giltig json");
     assert!(load_arch_spec(&broken).is_err());
 }
 
@@ -133,18 +66,18 @@ fn collect_project_files_is_read_only_deterministic_and_respects_globs() {
     let dir = TempDirGuard::new("collect");
     let root = dir.path();
 
-    write_file_utf8(&root.join("src/schema.rs"), "pub struct A;\npub struct B;\n");
-    write_file_utf8(&root.join("src/sub/schema_extra.rs"), "// ska ej matcha src/schema*.rs\n");
-    write_file_utf8(&root.join("src/åäö.rs"), "// räksmörgås\n// rad 2\r\n// rad 3");
-    write_file_utf8(&root.join("src/empty.rs"), "");
-    write_file_utf8(&root.join("ui/js/app.js"), "console.log('hej');\n");
+    write_utf8(&root.join("src/schema.rs"), "pub struct A;\npub struct B;\n");
+    write_utf8(&root.join("src/sub/schema_extra.rs"), "// ska ej matcha src/schema*.rs\n");
+    write_utf8(&root.join("src/åäö.rs"), "// räksmörgås\n// rad 2\r\n// rad 3");
+    write_utf8(&root.join("src/empty.rs"), "");
+    write_utf8(&root.join("ui/js/app.js"), "console.log('hej');\n");
 
     // Ignorerade mappar som aldrig får läsas in
-    write_file_utf8(&root.join(".git/config"), "[core]\n");
-    write_file_utf8(&root.join("target/debug/main.rs"), "fn fake() {}\n");
-    write_file_utf8(&root.join(".nordarch/observed.json"), "{}\n");
-    write_file_utf8(&root.join("src/__pycache__/mod.py"), "x = 1\n");
-    write_file_utf8(&root.join("ui/node_modules/pkg/index.js"), "module.exports = 1;\n");
+    write_utf8(&root.join(".git/config"), "[core]\n");
+    write_utf8(&root.join("target/debug/main.rs"), "fn fake() {}\n");
+    write_utf8(&root.join(".nordarch/observed.json"), "{}\n");
+    write_utf8(&root.join("src/__pycache__/mod.py"), "x = 1\n");
+    write_utf8(&root.join("ui/node_modules/pkg/index.js"), "module.exports = 1;\n");
 
     let before = snapshot_tree(root);
     let spec = sample_spec();

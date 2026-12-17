@@ -244,22 +244,14 @@ pub fn format_focus(report: &FocusReport, opts: &FormatOptions) -> String {
                 .then_with(|| b.lines.cmp(&a.lines))
                 .then_with(|| a.path.cmp(&b.path))
         });
-        let shown: Vec<String> = ranked
+        let items: Vec<String> = ranked
             .iter()
-            .take(6)
             .map(|f| format!("{}({}/{})", short_file_name(&f.path), f.lines, f.max_lines))
             .collect();
-        let extra = report.files.len().saturating_sub(shown.len());
-        let suffix = if extra > 0 {
-            format!(" (+{extra})")
-        } else {
-            String::new()
-        };
         lines.push(format!(
-            "FILES ({}): {}{}",
+            "FILES ({}): {}",
             report.files.len(),
-            shown.join(", "),
-            suffix
+            format_files_preview(&items, 6)
         ));
     }
 
@@ -322,23 +314,15 @@ pub fn format_impact(report: &ImpactReport, opts: &FormatOptions) -> String {
 
     let mut lines = vec![header];
     if !report.affected_files.is_empty() {
-        let shown: Vec<String> = report
+        let items: Vec<String> = report
             .affected_files
             .iter()
-            .take(6)
             .map(|p| short_file_name(p).to_string())
             .collect();
-        let extra = report.affected_files.len().saturating_sub(shown.len());
-        let suffix = if extra > 0 {
-            format!(" (+{extra})")
-        } else {
-            String::new()
-        };
         lines.push(format!(
-            "FILES ({}): {}{}",
+            "FILES ({}): {}",
             report.affected_files.len(),
-            shown.join(", "),
-            suffix
+            format_files_preview(&items, 6)
         ));
     }
 
@@ -410,6 +394,32 @@ fn join_capped(items: &[String], limit: usize, sep: &str) -> String {
     format!("{}{sep}(+{})", shown.join(sep), items.len() - limit)
 }
 
+fn format_files_preview(items: &[String], limit: usize) -> String {
+    if items.len() <= limit {
+        return items.join(", ");
+    }
+    let shown: Vec<&str> = items.iter().take(limit).map(String::as_str).collect();
+    format!("{} (+{})", shown.join(", "), items.len() - limit)
+}
+
+fn append_fitting_trailer(
+    prefix: &str,
+    remaining: usize,
+    hint: &str,
+    budget: usize,
+) -> Option<String> {
+    for trailer in [
+        format!("... (+{remaining} more; {hint})"),
+        format!("... (+{remaining})"),
+    ] {
+        let combined = format!("{prefix}\n{trailer}");
+        if estimate_tokens(&combined) <= budget {
+            return Some(combined);
+        }
+    }
+    None
+}
+
 fn apply_token_budget(lines: &[String], max_tokens: usize, hint: &str) -> String {
     let budget = max_tokens.max(1);
     let full = lines.join("\n");
@@ -434,19 +444,12 @@ fn apply_token_budget(lines: &[String], max_tokens: usize, hint: &str) -> String
 
     if !kept.is_empty() {
         let remaining = lines.len().saturating_sub(kept.len());
-        if remaining > 0 {
-            let full_trailer = format!("... (+{remaining} more; {hint})");
-            let with_full = format!("{}\n{full_trailer}", kept.join("\n"));
-            if estimate_tokens(&with_full) <= budget {
-                return with_full;
-            }
-            let short_trailer = format!("... (+{remaining})");
-            let with_short = format!("{}\n{short_trailer}", kept.join("\n"));
-            if estimate_tokens(&with_short) <= budget {
-                return with_short;
-            }
-        } else {
-            return kept.join("\n");
+        let prefix = kept.join("\n");
+        if remaining == 0 {
+            return prefix;
+        }
+        if let Some(fitted) = append_fitting_trailer(&prefix, remaining, hint, budget) {
+            return fitted;
         }
     }
 
@@ -454,14 +457,13 @@ fn apply_token_budget(lines: &[String], max_tokens: usize, hint: &str) -> String
     let first = lines.first().map(String::as_str).unwrap_or("");
     let remaining = lines.len().saturating_sub(1);
     if remaining > 0 {
+        if let Some(fitted) = append_fitting_trailer(first, remaining, hint, budget) {
+            return fitted;
+        }
         for trailer in [
             format!("... (+{remaining} more; {hint})"),
             format!("... (+{remaining})"),
         ] {
-            let with_first = format!("{first}\n{trailer}");
-            if estimate_tokens(&with_first) <= budget {
-                return with_first;
-            }
             let trailer_tokens = estimate_tokens(&trailer);
             if budget > trailer_tokens + 2 {
                 let clipped = truncate_to_token_budget(first, budget - trailer_tokens);

@@ -24,7 +24,7 @@
 ---
 
 ## 3. Körning & verifiering
-*(Rust-kommandon aktiveras så snart `Cargo.toml` läggs in i Etapp 1; Cargo-cache hålls alltid på `D:\.cargo`.)*
+*(Cargo-cache hålls alltid på `D:\.cargo`; samtliga kommandon nedan är aktiva i `scripts/verify-release.ps1`.)*
 
 - **Bygge (0 varningar):** `cargo clippy --all-targets -- -D warnings`
 - **Tester:** `cargo test`

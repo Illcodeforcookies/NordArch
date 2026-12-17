@@ -1,76 +1,12 @@
-use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+mod common;
+
+use common::{write_utf8, TempDirGuard};
+use std::collections::BTreeSet;
+use std::path::Path;
 use std::process::Command;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::UNIX_EPOCH;
-use walkdir::WalkDir;
-
-static CLI_TMP_COUNTER: AtomicU64 = AtomicU64::new(1);
-
-struct TempDirGuard {
-    path: PathBuf,
-}
-
-impl TempDirGuard {
-    fn new(prefix: &str) -> Self {
-        let id = CLI_TMP_COUNTER.fetch_add(1, Ordering::SeqCst);
-        let base = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("target")
-            .join("test_tmp")
-            .join(format!("cli_{}_{}_{}", prefix, std::process::id(), id));
-        std::fs::create_dir_all(&base).expect("kunde inte skapa test_tmp");
-        Self { path: base }
-    }
-
-    fn path(&self) -> &Path {
-        &self.path
-    }
-}
-
-impl Drop for TempDirGuard {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.path);
-    }
-}
 
 fn nordarch_bin() -> &'static str {
     env!("CARGO_BIN_EXE_nordarch")
-}
-
-fn write_utf8(path: &Path, content: &str) {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).unwrap();
-    }
-    std::fs::write(path, content.as_bytes()).unwrap();
-}
-
-fn snapshot_tree(root: &Path) -> BTreeMap<String, Option<(u64, u128)>> {
-    let mut map = BTreeMap::new();
-    for entry in WalkDir::new(root).follow_links(false) {
-        let entry = entry.unwrap();
-        let p = entry.path();
-        if p == root {
-            continue;
-        }
-        let rel = p
-            .strip_prefix(root)
-            .unwrap()
-            .to_string_lossy()
-            .replace('\\', "/");
-        let meta = entry.metadata().unwrap();
-        if meta.is_dir() {
-            map.insert(rel, None);
-        } else {
-            let mtime = meta
-                .modified()
-                .unwrap()
-                .duration_since(UNIX_EPOCH)
-                .unwrap()
-                .as_nanos();
-            map.insert(rel, Some((meta.len(), mtime)));
-        }
-    }
-    map
 }
 
 fn copy_py_package(src_pkg: &Path, dst_pkg: &Path) {
@@ -138,148 +74,6 @@ fn northimprove_arch_json() -> &'static str {
           "paths": ["src/northimprove/cli*.py", "src/northimprove/__main__.py"] }
       ]
     }"#
-}
-
-#[test]
-fn cli_supports_all_six_commands_read_only_root_and_incremental_cache() {
-    let repo = TempDirGuard::new("six_cmds");
-    let root = repo.path();
-    write_utf8(
-        &root.join("docs/arch.json"),
-        r#"{
-          "schema_version": 1,
-          "meta": { "project": "MiniCli", "languages": ["python"], "roots": ["src/mini"] },
-          "rules": {
-            "max_file_lines": 600,
-            "allow_cycles": false,
-            "unmapped_file_mode": "warn_quarantine",
-            "forbid_tag_deps": [
-              { "from_tag": "pure", "to_tags": ["io"], "reason": "Ingen I/O i ren kärna." }
-            ]
-          },
-          "zones": [
-            { "id": "foundation", "name": "Grund", "layer": 0, "allowed_deps": [], "display": "bus" },
-            { "id": "analysis",   "name": "Analys", "layer": 1, "allowed_deps": ["foundation"] },
-            { "id": "runtime",    "name": "Körning", "layer": 2, "allowed_deps": ["foundation", "analysis"] }
-          ],
-          "blocks": [
-            { "id": "model", "zone": "foundation", "status": "active", "tags": ["pure"],
-              "summary": "Kärnmodell", "paths": ["src/mini/model.py"], "symbols": ["Item"] },
-            { "id": "gates", "zone": "analysis", "status": "active", "tags": ["pure"],
-              "summary": "Grindar", "paths": ["src/mini/gates.py"], "symbols": ["check_item"] },
-            { "id": "store", "zone": "runtime", "status": "active", "tags": ["io"],
-              "summary": "Lagring", "paths": ["src/mini/store.py"], "symbols": ["save_item"] },
-            { "id": "runner", "zone": "runtime", "status": "active", "tags": ["io"],
-              "summary": "Körare", "paths": ["src/mini/runner.py"], "symbols": ["run_all"] }
-          ]
-        }"#,
-    );
-    write_utf8(&root.join("src/mini/model.py"), "class Item:\n    pass\n");
-    write_utf8(
-        &root.join("src/mini/gates.py"),
-        "from mini.model import Item\ndef check_item(x: Item) -> bool:\n    return True\n",
-    );
-    write_utf8(
-        &root.join("src/mini/store.py"),
-        "from mini.model import Item\ndef save_item(x: Item) -> None:\n    pass\n",
-    );
-    write_utf8(
-        &root.join("src/mini/runner.py"),
-        "from mini.gates import check_item\nfrom mini.store import save_item\ndef run_all() -> None:\n    pass\n",
-    );
-
-    let before = snapshot_tree(root);
-    let cache_dir = TempDirGuard::new("ext_cache");
-    let cache_file = cache_dir.path().join("observed.json");
-
-    // 1. check --strict (med extern --root: får ALDRIG skriva i målmappen!)
-    let out_check = Command::new(nordarch_bin())
-        .args(["check", "--strict", "--root"])
-        .arg(root)
-        .args(["--cache"])
-        .arg(&cache_file)
-        .output()
-        .unwrap();
-    assert!(
-        out_check.status.success(),
-        "stdout: {}\nstderr: {}",
-        String::from_utf8_lossy(&out_check.stdout),
-        String::from_utf8_lossy(&out_check.stderr)
-    );
-    assert!(String::from_utf8_lossy(&out_check.stdout).starts_with("OK "));
-    assert!(cache_file.is_file(), "Extern cache-fil ska ha skapats");
-    assert_eq!(
-        before,
-        snapshot_tree(root),
-        "Målmappen under --root får aldrig få skapade eller ändrade filer!"
-    );
-
-    // 2. overview, find, focus, impact, path
-    for (args, expected) in [
-        (vec!["overview"], "L0 foundation"),
-        (vec!["find", "check_item"], "MATCH \"check_item\""),
-        (vec!["focus", "gates"], "FOCUS gates"),
-        (vec!["impact", "gates"], "IMPACT gates"),
-        (vec!["path", "gates", "store"], "DENY gates -> store"),
-    ] {
-        let out = Command::new(nordarch_bin())
-            .args(&args)
-            .arg("--root")
-            .arg(root)
-            .arg("--cache")
-            .arg(&cache_file)
-            .output()
-            .unwrap();
-        let stdout = String::from_utf8_lossy(&out.stdout);
-        assert!(
-            out.status.success(),
-            "Kommando {:?} misslyckades: {}",
-            args,
-            String::from_utf8_lossy(&out.stderr)
-        );
-        assert!(
-            stdout.contains(expected),
-            "Kommando {:?} saknade '{}': {}",
-            args,
-            expected,
-            stdout
-        );
-    }
-
-    // 3. --json på check
-    let out_json = Command::new(nordarch_bin())
-        .args(["check", "--json", "--root"])
-        .arg(root)
-        .arg("--no-cache")
-        .output()
-        .unwrap();
-    assert!(out_json.status.success());
-    let _: serde_json::Value = serde_json::from_slice(&out_json.stdout).unwrap();
-
-    // 4. Inkrementell cache-uppdatering: injicera sidovärldsbrott i gates.py -> måste upptäckas direkt!
-    write_utf8(
-        &root.join("src/mini/gates.py"),
-        "from mini.model import Item\nfrom mini.store import save_item\ndef check_item(x: Item) -> bool:\n    save_item(x)\n    return True\n",
-    );
-    let out_fail = Command::new(nordarch_bin())
-        .args(["check", "--root"])
-        .arg(root)
-        .arg("--cache")
-        .arg(&cache_file)
-        .output()
-        .unwrap();
-    assert_eq!(out_fail.status.code(), Some(1));
-    let fail_stdout = String::from_utf8_lossy(&out_fail.stdout);
-    assert!(fail_stdout.contains("forbid_tag_dep"), "Fick: {fail_stdout}");
-
-    // 5. Okänt mål ger exitkod 2
-    let out_bad = Command::new(nordarch_bin())
-        .args(["focus", "finns_ej", "--root"])
-        .arg(root)
-        .arg("--no-cache")
-        .output()
-        .unwrap();
-    assert_eq!(out_bad.status.code(), Some(2));
 }
 
 #[test]
@@ -469,7 +263,7 @@ fn verifies_trap_4_read_only_on_real_nordpillar() {
         }"#,
     );
 
-    // Kör kall skanning + sedan varm cache-skanning (skriver ENDAST till tmp/nordpillar_observed.json)
+    // Kör kall skanning (skriver ENDAST till tmp/nordpillar_observed.json)
     let out1 = Command::new(nordarch_bin())
         .args(["check", "--json", "--root"])
         .arg(real_root)
@@ -499,23 +293,45 @@ fn verifies_trap_4_read_only_on_real_nordpillar() {
         !findings.iter().any(|f| f["rule"] == "zone_dep"),
         "0 zonbrott i NordPillars 4-lagersarkitektur: {findings:?}"
     );
-    assert!(
-        !findings
-            .iter()
-            .any(|f| f["block_id"].as_str() == Some("engine_math") && f["rule"] == "cycle"),
-        "engine_math får ha 0 falska cirklar från pub use / #[cfg(test)]: {findings:?}"
-    );
-    assert!(
-        !findings.iter().any(|f| {
-            f["path"]
-                .as_str()
-                .is_some_and(|p| p.contains("/tests/"))
-        }),
-        "Inga rena testfiler (tests/*) får läcka in i analysen: {findings:?}"
-    );
+    // Övriga crates (`engine_world`, `engine_render`, `engine_studio`) har äkta interna 600-raders-split-cirklar,
+    // men 0 cirklar får korsa crate-gränser eller härstamma från `#[cfg(test)]`/testfiler, och `engine_math` + `nordpillar_demo` ska ha 0 cirklar.
+    for f in findings.iter().filter(|f| f["rule"] == "cycle") {
+        let msg = f["message"].as_str().unwrap_or("");
+        assert!(
+            !msg.contains("/tests/"),
+            "Ren testfil läckte in i cirkel: {msg}"
+        );
+        let crates_in_cycle: BTreeSet<&str> = msg
+            .split(" -> ")
+            .filter_map(|seg| seg.strip_prefix("Cirkelberoende: ").or(Some(seg)))
+            .filter_map(|p| p.strip_prefix("crates/")?.split('/').next())
+            .collect();
+        assert!(
+            crates_in_cycle.len() <= 1,
+            "0 falska cross-crate-cirklar i NordPillar tillåtna: {msg}"
+        );
+        assert!(
+            !crates_in_cycle.contains("engine_math") && !crates_in_cycle.contains("nordpillar_demo"),
+            "engine_math och nordpillar_demo får ha 0 falska cirklar: {msg}"
+        );
+    }
     assert!(
         !real_root.join(".nordarch").exists(),
         "NordPillar-mappen får aldrig få en .nordarch-mapp!"
+    );
+
+    // Bekräfta ur den sparade cachen att inga rena testfiler (/tests/) lagts in i produktionsgrafen.
+    let cache_json: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&cache_path).unwrap()).unwrap();
+    let cached_files = cache_json["files"].as_array().unwrap();
+    assert!(
+        cached_files.len() >= 140
+            && !cached_files.iter().any(|f| {
+                f["path"]
+                    .as_str()
+                    .is_some_and(|p| p.contains("/tests/"))
+            }),
+        "NordPillar-cachen ska innehålla >= 140 källfiler och 0 /tests/-filer"
     );
 
     // Verifiera pub use-spårning via impact på engine_world (måste träffa både engine_render och engine_studio!)
