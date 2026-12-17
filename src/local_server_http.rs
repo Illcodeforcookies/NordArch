@@ -34,6 +34,7 @@ pub struct UiServerConfig {
     pub layout_read_path: Option<PathBuf>,
     pub layout_write_path: Option<PathBuf>,
     pub proposals_dir: Option<PathBuf>,
+    pub user_prefs_path: Option<PathBuf>,
     pub arch_write_enabled: bool,
     pub default_base_ref: Option<String>,
     pub port: u16,
@@ -111,6 +112,30 @@ pub(super) fn read_limited_body(req: &mut Request, limit: usize) -> Result<Vec<u
         return Err(413);
     }
     Ok(buf)
+}
+
+pub(super) fn read_json_body(mut req: Request) -> Option<(Request, Vec<u8>)> {
+    if let Some(len) = req.body_length() {
+        if len > MAX_LAYOUT_BODY_BYTES {
+            respond_error(req, 413, "Request-body överstiger maxgränsen (256 KB).");
+            return None;
+        }
+    }
+    match read_limited_body(&mut req, MAX_LAYOUT_BODY_BYTES) {
+        Ok(bytes) => Some((req, bytes)),
+        Err(code) => {
+            respond_error(
+                req,
+                code,
+                if code == 413 {
+                    "Request-body överstiger maxgränsen (256 KB)."
+                } else {
+                    "Kunde inte läsa request-body."
+                },
+            );
+            None
+        }
+    }
 }
 
 pub(super) fn respond_text(req: Request, status: u16, content_type: &str, body: &str) {

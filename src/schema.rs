@@ -11,12 +11,12 @@ pub use schema_contracts::{
 };
 
 pub use schema_types::{
-    is_safe_rel_path, is_valid_id, normalize_rel_path, strip_utf8_bom, ArchIncludeSpec, ArchSpec,
-    BlockSpec, BlockStatus, CheckFinding, CheckReport, DocSpec, FlowSpec, FlowStep, ForbidTagRule,
-    LayoutSpec, MatrixCell, MatrixSpec, MetaSpec, ModuleDecl, ObservedCsProject, ObservedDoc,
-    ObservedFile, ObservedSnapshot, ProposalPayload, ProposalSpec, ReexportRef, RulesSpec,
-    ScanError, ScanResult, SchemaError, Severity, UnmappedFileMode, ZonePos, ZoneSpec,
-    OBSERVED_SCANNER_VERSION,
+    is_safe_rel_path, is_valid_id, is_valid_theme_name, normalize_rel_path, strip_utf8_bom,
+    ArchIncludeSpec, ArchSpec, BlockSpec, BlockStatus, CheckFinding, CheckReport, DocSpec,
+    FlowSpec, FlowStep, ForbidTagRule, LayoutSpec, MatrixCell, MatrixSpec, MetaSpec, ModuleDecl,
+    ObservedCsProject, ObservedDoc, ObservedFile, ObservedSnapshot, ObservedSolution,
+    ObservedTestFile, ProposalPayload, ProposalSpec, ReexportRef, RulesSpec, ScanError, ScanResult,
+    SchemaError, Severity, UnmappedFileMode, ZonePos, ZoneSpec, OBSERVED_SCANNER_VERSION,
 };
 
 impl ArchSpec {

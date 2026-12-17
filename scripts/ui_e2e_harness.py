@@ -196,9 +196,14 @@ class CdpClient:
 
 
 def start_nordarch_ui(args: list[str], cwd: Path):
+    env = os.environ.copy()
+    if "NORDARCH_PREFS_PATH" not in env:
+        TMP_BASE.mkdir(parents=True, exist_ok=True)
+        env["NORDARCH_PREFS_PATH"] = str(TMP_BASE / f"prefs_{os.getpid()}_{time.time_ns()}.json")
     proc = subprocess.Popen(
         [str(EXE), "ui", "--no-open", "--port", "0", *args],
         cwd=str(cwd),
+        env=env,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,

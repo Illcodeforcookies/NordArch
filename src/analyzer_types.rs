@@ -207,6 +207,8 @@ pub struct FocusReport {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub docs: Vec<FocusDoc>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tests: Vec<BlockTestLink>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub findings: Vec<CheckFinding>,
 }
 
@@ -258,6 +260,46 @@ pub struct PathDecision {
 }
 
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct CycleCutCandidate {
+    pub from: String,
+    pub to: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from_block: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to_block: Option<String>,
+    pub ref_count: usize,
+    pub via_reexport: bool,
+    pub has_rule_violation: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sample_symbols: Vec<String>,
+    pub score: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct CycleCutAdvice {
+    pub cycle: Vec<String>,
+    pub best_cut: CycleCutCandidate,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub alternatives: Vec<CycleCutCandidate>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
+#[serde(rename_all = "snake_case")]
+pub enum TestMatchKind {
+    MatrixDeclared,
+    ImportMatch,
+    SymbolMatch,
+    NameMatch,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct BlockTestLink {
+    pub path: String,
+    pub match_kind: TestMatchKind,
+    pub lines: usize,
+}
+
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
 pub struct UiRect {
     pub x: f64,
@@ -308,6 +350,10 @@ pub struct UiBlock {
     pub matrix_checks: Vec<UiMatrixCheck>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub docs: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tests: Vec<BlockTestLink>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cycle_cuts: Vec<CycleCutAdvice>,
     pub forbid_summary: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub forbid_summary_en: String,
@@ -380,6 +426,22 @@ pub struct UiDoc {
     pub exists: bool,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct UiSolutionProject {
+    pub name: String,
+    pub path: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub refs: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct UiSolution {
+    pub path: String,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub projects: Vec<UiSolutionProject>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct UiModel {
     pub project: String,
@@ -408,6 +470,8 @@ pub struct UiModel {
     pub proposals: Vec<ProposalSpec>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub docs: Vec<UiDoc>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub solutions: Vec<UiSolution>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub git_base_ref: Option<String>,
     pub findings: Vec<CheckFinding>,

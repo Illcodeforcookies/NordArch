@@ -4,7 +4,7 @@ use super::analyzer_types::{
     score_text, AnalyzerError, ArchitectureAnalysis, FindMatch, FindReport, FocusFile, FocusReport,
     OverviewBlock, OverviewReport, OverviewZone,
 };
-use crate::schema::{normalize_rel_path, Severity};
+use crate::schema::{normalize_rel_path, ObservedTestFile, Severity};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 #[derive(Debug, Clone)]
@@ -372,8 +372,20 @@ pub(super) fn compute_focus(
         flows,
         matrix_checks,
         docs,
+        tests: Vec::new(),
         findings,
     })
+}
+
+pub fn attach_focus_tests(
+    report: &mut FocusReport,
+    analysis: &ArchitectureAnalysis,
+    test_files: &[ObservedTestFile],
+) {
+    let by_block = super::analyzer_tests_map::compute_block_tests(analysis, test_files);
+    if let Some(links) = by_block.get(&report.block_id) {
+        report.tests = links.clone();
+    }
 }
 
 pub(super) fn resolve_target(

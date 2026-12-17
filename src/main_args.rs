@@ -1,0 +1,141 @@
+use nordarch::agent_format::{OutputLang, DEFAULT_MAX_TOKENS};
+use std::path::PathBuf;
+
+#[derive(Debug)]
+pub(crate) struct CliFlags {
+    pub(crate) root: Option<PathBuf>,
+    pub(crate) arch: Option<PathBuf>,
+    pub(crate) cache: Option<PathBuf>,
+    pub(crate) no_cache: bool,
+    pub(crate) strict: bool,
+    pub(crate) json: bool,
+    pub(crate) max_tokens: usize,
+    pub(crate) max_tokens_explicit: bool,
+    pub(crate) zone: Option<String>,
+    pub(crate) depth: Option<usize>,
+    pub(crate) port: Option<u16>,
+    pub(crate) no_open: bool,
+    pub(crate) layout: Option<PathBuf>,
+    pub(crate) lang: OutputLang,
+    pub(crate) write: bool,
+    pub(crate) force: bool,
+    pub(crate) gaps: bool,
+    pub(crate) project: Option<String>,
+    pub(crate) base: Option<String>,
+}
+
+impl Default for CliFlags {
+    fn default() -> Self {
+        Self {
+            root: None,
+            arch: None,
+            cache: None,
+            no_cache: false,
+            strict: false,
+            json: false,
+            max_tokens: DEFAULT_MAX_TOKENS,
+            max_tokens_explicit: false,
+            zone: None,
+            depth: None,
+            port: None,
+            no_open: false,
+            layout: None,
+            lang: OutputLang::En,
+            write: false,
+            force: false,
+            gaps: false,
+            project: None,
+            base: None,
+        }
+    }
+}
+
+pub(crate) fn parse_args(args: &[String]) -> Result<(String, Vec<String>, CliFlags), String> {
+    let mut positional: Vec<String> = Vec::new();
+    let mut flags = CliFlags::default();
+    let mut i = 0usize;
+
+    while i < args.len() {
+        let arg = args[i].as_str();
+        match arg {
+            "--strict" => flags.strict = true,
+            "--json" => flags.json = true,
+            "--no-cache" => flags.no_cache = true,
+            "--no-open" => flags.no_open = true,
+            "--write" => flags.write = true,
+            "--force" => flags.force = true,
+            "--gaps" => flags.gaps = true,
+            "--base" => {
+                flags.base = Some(next_value(args, &mut i, "--base")?);
+            }
+            "--root" => {
+                flags.root = Some(PathBuf::from(next_value(args, &mut i, "--root")?));
+            }
+            "--arch" => {
+                flags.arch = Some(PathBuf::from(next_value(args, &mut i, "--arch")?));
+            }
+            "--cache" => {
+                flags.cache = Some(PathBuf::from(next_value(args, &mut i, "--cache")?));
+            }
+            "--layout" => {
+                flags.layout = Some(PathBuf::from(next_value(args, &mut i, "--layout")?));
+            }
+            "--lang" => {
+                let raw = next_value(args, &mut i, "--lang")?;
+                flags.lang = OutputLang::from_flag(&raw)?;
+            }
+            "--project" => {
+                flags.project = Some(next_value(args, &mut i, "--project")?);
+            }
+            "--port" => {
+                let raw = next_value(args, &mut i, "--port")?;
+                let parsed: u16 = raw
+                    .parse()
+                    .map_err(|_| format!("Ogiltig port för --port: '{raw}'"))?;
+                flags.port = Some(parsed);
+            }
+            "--zone" => {
+                flags.zone = Some(next_value(args, &mut i, "--zone")?);
+            }
+            "--max-tokens" => {
+                let raw = next_value(args, &mut i, "--max-tokens")?;
+                let parsed: usize = raw
+                    .parse()
+                    .map_err(|_| format!("Ogiltigt heltal för --max-tokens: '{raw}'"))?;
+                if parsed == 0 {
+                    return Err("--max-tokens måste vara större än 0.".to_string());
+                }
+                flags.max_tokens = parsed;
+                flags.max_tokens_explicit = true;
+            }
+            "--depth" => {
+                let raw = next_value(args, &mut i, "--depth")?;
+                let parsed: usize = raw
+                    .parse()
+                    .map_err(|_| format!("Ogiltigt heltal för --depth: '{raw}'"))?;
+                if parsed == 0 {
+                    return Err("--depth måste vara större än 0.".to_string());
+                }
+                flags.depth = Some(parsed);
+            }
+            other if other.starts_with('-') => {
+                return Err(format!("Okänd flagga: '{other}'. Kör `nordarch --help`."));
+            }
+            other => positional.push(other.to_string()),
+        }
+        i += 1;
+    }
+
+    if positional.is_empty() {
+        return Err("Saknar kommando. Kör `nordarch --help`.".to_string());
+    }
+    let cmd = positional.remove(0);
+    Ok((cmd, positional, flags))
+}
+
+fn next_value(args: &[String], index: &mut usize, flag: &str) -> Result<String, String> {
+    *index += 1;
+    args.get(*index)
+        .cloned()
+        .ok_or_else(|| format!("Flaggan {flag} kräver ett värde."))
+}

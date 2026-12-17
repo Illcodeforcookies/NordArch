@@ -338,10 +338,20 @@ export function esc(value) {
     .replaceAll('"', "&quot;");
 }
 
-const VALID_THEMES = new Set(["default", "dark", "high_contrast", "colorblind"]);
+const VALID_THEMES = new Set([
+  "dark",
+  "nordic_pine",
+  "nordic_slate",
+  "nordic_blueprint",
+  "default",
+  "high_contrast",
+  "colorblind",
+]);
 
 export function normalizeTheme(raw) {
-  return VALID_THEMES.has(raw) ? raw : "default";
+  if (raw === "obsidian_charcoal") return "dark";
+  if (raw === "nordic_paper") return "default";
+  return VALID_THEMES.has(raw) ? raw : "dark";
 }
 
 export function applyTheme(theme) {

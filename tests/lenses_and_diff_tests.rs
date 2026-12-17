@@ -319,6 +319,7 @@ fn local_server_diff_endpoint_and_four_themes_work() {
         layout_read_path: Some(root.join("docs/arch.layout.json")),
         layout_write_path: Some(root.join("docs/arch.layout.json")),
         proposals_dir: Some(root.join(".nordarch/proposals")),
+        user_prefs_path: None,
         arch_write_enabled: true,
         default_base_ref: Some("main".to_string()),
         port: 0,

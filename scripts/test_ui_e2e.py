@@ -240,7 +240,7 @@ def main() -> int:
             assert abs(reloaded_x - moved_x) < 1.5, f"Sparad position gick förlorad: {moved_x} vs {reloaded_x}"
             assert cdp.eval("window.__NORDARCH_DEBUG__.getSnapshot().theme === 'colorblind'"), "Färgblindstema ska persisteras"
             cdp.click_selector("#btn-theme")
-            wait_until(lambda: cdp.eval("document.documentElement.dataset.theme === 'default'"))
+            wait_until(lambda: cdp.eval("document.documentElement.dataset.theme === 'dark'"))
             print("Scenario B OK: Bara problem, Dölj omvägar, Drift, Färgblindstema och kvartersdragning persisterad")
         finally:
             srv_b.terminate()

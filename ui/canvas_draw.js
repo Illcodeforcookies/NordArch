@@ -144,11 +144,13 @@ export function drawSystemView(ctx, state, inView) {
     if (!inView(z.rect)) continue;
     const pal = palFor(state, z.health);
     const dim = state.onlyProblems && z.health === "green";
+    const keepGreenStroke = state.theme === "high_contrast" || state.theme === "colorblind";
+    const isCalmGreen = z.health === "green" && !keepGreenStroke;
     ctx.save();
     ctx.globalAlpha = dim ? 0.16 : 1;
     ctx.fillStyle = z.is_bus ? tTheme.sysBusFill : pal.fill;
-    ctx.strokeStyle = pal.border;
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = isCalmGreen ? (z.is_bus ? tTheme.busStroke : tTheme.cardBorder) : pal.border;
+    ctx.lineWidth = z.health === "red" ? 2.0 : z.health === "yellow" ? 1.8 : 1.3;
     drawRoundedRect(ctx, z.rect.x, z.rect.y, z.rect.w, z.rect.h, 12);
     ctx.fill();
     ctx.stroke();
@@ -335,18 +337,23 @@ export function drawCityView(ctx, state, inView) {
     const dimByZone = state.selectedZoneId && b.zone !== state.selectedZoneId;
     const ghostTag = ghostBadgeForBlock(b.id, state.ghostDiff);
 
+    const keepGreenStroke = state.theme === "high_contrast" || state.theme === "colorblind";
+    const isCalmGreen = b.health === "green" && !keepGreenStroke;
+    const baseStroke = isCalmGreen ? tTheme.cardBorder : pal.border;
+    const baseLineWidth = b.health === "red" ? 2.0 : b.health === "yellow" ? 1.8 : 1.3;
+
     ctx.save();
     ctx.globalAlpha = dimByProblems || dimBySpotlight || dimByZone ? 0.26 : 1;
     ctx.fillStyle = pal.fill;
-    ctx.strokeStyle = isSelected ? tTheme.selectedStroke : isHovered ? tTheme.hoverStroke : tTheme.cardBorder;
-    ctx.lineWidth = isSelected ? 2.4 : 1.2;
+    ctx.strokeStyle = isSelected ? tTheme.selectedStroke : isHovered ? tTheme.hoverStroke : baseStroke;
+    ctx.lineWidth = isSelected ? 2.4 : baseLineWidth;
     if (b.status === "planned") ctx.setLineDash([5, 3]);
     drawRoundedRect(ctx, b.rect.x, b.rect.y, b.rect.w, b.rect.h, 8);
     ctx.fill();
     ctx.stroke();
     ctx.setLineDash([]);
 
-    ctx.fillStyle = pal.border;
+    ctx.fillStyle = isCalmGreen ? tTheme.cardBorder : pal.border;
     drawRoundedRect(ctx, b.rect.x, b.rect.y, 5, b.rect.h, [8, 0, 0, 8]);
     ctx.fill();
 
@@ -376,7 +383,7 @@ export function drawCityView(ctx, state, inView) {
       ctx.fillStyle = b.health === "green" ? tTheme.portText : pal.accent;
       ctx.font = "700 9.5px Cascadia Code, Consolas, monospace";
       ctx.textAlign = "center";
-      const label = b.health === "green" ? b.port_code : `${statusGlyph(b.health, b.status)}${b.port_code}`;
+      const label = b.health === "green" ? b.port_code : `${statusGlyph(b.health, b.status)} ${b.port_code}`;
       ctx.fillText(label, b.rect.x + b.rect.w - 25, b.rect.y + 11.5);
     } else {
       drawStatusMarker(ctx, b.rect.x + b.rect.w - 15, b.rect.y + 17, b.health, pal);

@@ -1,5 +1,15 @@
 import { normalizeLang, normalizeTheme, t } from "./i18n.js";
 
+const THEME_TOAST_KEYS = {
+  dark: "theme.dark_toast",
+  nordic_pine: "theme.nordic_pine_toast",
+  nordic_slate: "theme.nordic_slate_toast",
+  nordic_blueprint: "theme.nordic_blueprint_toast",
+  default: "theme.default_toast",
+  high_contrast: "theme.high_contrast_toast",
+  colorblind: "theme.on",
+};
+
 export function safeLocalGet(key, fallback) {
   try {
     return window.localStorage?.getItem(key) || fallback;
@@ -17,7 +27,29 @@ export function safeLocalSet(key, val) {
   }
 }
 
+async function persistUserPrefs(patch) {
+  try {
+    await fetch("/api/prefs", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(patch),
+    });
+  } catch (err) {
+    console.warn("persist prefs failed:", err);
+  }
+}
+
 export function createPrefsController({ appState, syncView, showToast, reloadModel, onLayoutPersisted }) {
+  let lastNonColorblindTheme = normalizeTheme(
+    safeLocalGet(
+      "nordarch.prevTheme",
+      appState.theme && appState.theme !== "colorblind" ? appState.theme : "dark"
+    )
+  );
+  if (lastNonColorblindTheme === "colorblind") {
+    lastNonColorblindTheme = "dark";
+  }
+
   async function persistLayout(silentReadOnly = false) {
     if (!appState.model) return;
     if (appState.model.read_only) {
@@ -49,23 +81,21 @@ export function createPrefsController({ appState, syncView, showToast, reloadMod
 
   function setTheme(nextTheme) {
     const norm = normalizeTheme(nextTheme);
+    if (norm !== "colorblind") {
+      lastNonColorblindTheme = norm;
+      safeLocalSet("nordarch.prevTheme", norm);
+    }
     appState.theme = norm;
     safeLocalSet("nordarch.theme", norm);
     syncView();
-    const msgKey =
-      norm === "colorblind"
-        ? "theme.on"
-        : norm === "dark"
-        ? "theme.dark_toast"
-        : norm === "high_contrast"
-        ? "theme.high_contrast_toast"
-        : "theme.default_toast";
+    const msgKey = THEME_TOAST_KEYS[norm] || "theme.dark_toast";
     showToast(t(appState.lang, msgKey));
+    persistUserPrefs({ theme: norm });
     persistLayout(true).catch((err) => console.warn("persist theme failed:", err));
   }
 
   function toggleTheme() {
-    setTheme(appState.theme === "colorblind" ? "default" : "colorblind");
+    setTheme(appState.theme === "colorblind" ? lastNonColorblindTheme || "dark" : "colorblind");
   }
 
   function setLanguage(nextLang) {
@@ -75,6 +105,7 @@ export function createPrefsController({ appState, syncView, showToast, reloadMod
     safeLocalSet("nordarch.lang", norm);
     syncView();
     showToast(t(norm, "lang.saved"));
+    persistUserPrefs({ lang: norm });
     persistLayout(true).catch((err) => console.warn("persist lang failed:", err));
   }
 

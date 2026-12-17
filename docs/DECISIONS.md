@@ -86,3 +86,10 @@
     2. Förindexerade inkommande kanter (`edges_by_target`) i `analyzer_tips::compute_usages_context` och `analyzer_refs::compute_refs_report` för snabbare symbolanropskoll utan linjär omskanning, samt synkade Live-UI-fingeravtryck vid layoutsparning (`onLayoutPersisted` + `fitAll()` efter skapande mutationer).
     3. Rensade `6` oanvända JS-exporter och `7` oanvända SV/EN i18n-nycklar (`0` `possibly_unused` i både Rust och UI), samt skärpte dynamisk `"pure"`-zonvakt och automatiskt SV/EN i18n-nyckel-/platshållartest i `tests/architecture_guard_tests.rs`.
 
+- **D16 (2026-12-17) — Etapp 13 + Etapp 14 (Fas 4.1–4.2): Vardagsstart, Färgteman, `.sln`, `nordarch brief`, Testkoppling & Cirkelklipp:**
+  - Lade till `scripts/install.ps1` (1-klicks `PATH` på `D:\.cargo\bin`, `-DryRun`-verifierad) samt 1-kommandos `nordarch setup` (`src/analyzer_setup.rs`, `src/storage_setup.rs`, `src/agent_format_setup.rs`) med idempotent markerat `AGENTS.md`-block (`<!-- nordarch:setup:start/end -->`) och stopp-hook.
+  - Utökade C#-skanningen utan nya crates (`src/scanner_cs_sln.rs`, `ProjectReference` i `src/scanner_cs_proj.rs`, `attach_solutions` i `src/analyzer_layout.rs`) och lade till projektväxlare (`/api/projects`, `/api/prefs`, `/api/projects/switch` med same-origin-lås och bevarat skrivskydd) samt användarsparat temaval (`NORDARCH_PREFS_PATH` / bredvid binären, prioriterat före äldre projektlayout).
+  - Uppgraderade UI:t till 7 färgteman med **Obsidian Charcoal** (`dark`) som förvalt standardtema, *Nordic Pine & Brass*, *Nordic Slate*, *Nordic Blueprint*, *Nordic Paper* (`default`), *Högkontrast* och *Färgblind* (delad `normalizeTheme` i `ui/i18n.js`) samt lugna klossramar för gröna klossar.
+  - Införde 1-anrops AI-brief (`nordarch brief <kloss|fil>`), deterministisk 4-signals testkoppling (`ObservedTestFile` + `OBSERVED_SCANNER_VERSION = 8`, kopplad i `brief`, `focus` och Klosskort) och *"Billigast att klippa cirkel"* (`compute_cycle_cuts`, budgeterad i `format_check_with_cuts` inkl. `--json`, i `brief` och i Klosskort).
+
+

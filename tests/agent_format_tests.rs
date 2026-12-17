@@ -118,6 +118,7 @@ fn formats_all_six_commands_compactly_and_as_valid_json() {
         flows: vec!["conclude_exp".into()],
         matrix_checks: vec!["edges[0:0]: Röd utgång".into()],
         docs: vec![],
+        tests: vec![],
         findings: vec![],
     };
     let focus_txt = format_focus(&focus, &opts);
@@ -244,6 +245,7 @@ fn large_multifile_focus_impact_and_tight_overview_never_silently_drop_lines() {
         flows: vec![],
         matrix_checks: vec![],
         docs: vec![],
+        tests: vec![],
         findings: vec![CheckFinding {
             severity: Severity::Red,
             rule: "cycle".into(),

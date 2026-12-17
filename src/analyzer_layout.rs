@@ -7,10 +7,11 @@ use super::analyzer_query::bfs_within;
 use super::analyzer_resolve::reexport_exported_name;
 use super::analyzer_types::{
     ArchitectureAnalysis, UiBlock, UiBlockEdge, UiBlockFile, UiMatrixCheck, UiModel, UiRect,
-    UiUnmappedFile, UiZone,
+    UiSolution, UiSolutionProject, UiUnmappedFile, UiZone,
 };
 use crate::schema::{
-    BlockSpec, CheckFinding, LayoutSpec, MatrixSpec, ObservedFile, Severity, ZoneSpec,
+    BlockSpec, CheckFinding, LayoutSpec, MatrixSpec, ObservedCsProject, ObservedFile,
+    ObservedSolution, ObservedTestFile, Severity, ZoneSpec,
 };
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
@@ -80,6 +81,7 @@ pub fn compute_ui_model(
         })
         .collect();
 
+    let all_cycle_cuts = super::analyzer_cycle_cut::compute_cycle_cuts(analysis);
     let mut blocks = Vec::with_capacity(spec.blocks.len());
     for b in &spec.blocks {
         let zone = zone_map.get(b.zone.as_str()).copied();
@@ -157,6 +159,12 @@ pub fn compute_ui_model(
             flows,
             matrix_checks,
             docs,
+            tests: Vec::new(),
+            cycle_cuts: all_cycle_cuts
+                .iter()
+                .filter(|adv| adv.cycle.iter().any(|p| block_file_paths.contains(p.as_str())))
+                .cloned()
+                .collect(),
             forbid_summary,
             forbid_summary_en,
             impact_count,
@@ -242,10 +250,67 @@ pub fn compute_ui_model(
         matrices: spec.matrices.clone(),
         proposals: Vec::new(),
         docs,
+        solutions: Vec::new(),
         flows: spec.flows.clone(),
         git_base_ref: None,
         findings: analysis.report.findings.clone(),
     }
+}
+
+pub fn attach_block_tests(
+    model: &mut UiModel,
+    analysis: &ArchitectureAnalysis,
+    test_files: &[ObservedTestFile],
+) {
+    let by_block = super::analyzer_tests_map::compute_block_tests(analysis, test_files);
+    for blk in &mut model.blocks {
+        if let Some(links) = by_block.get(&blk.id) {
+            blk.tests = links.clone();
+        }
+    }
+}
+
+pub fn attach_solutions(
+    model: &mut UiModel,
+    solutions: &[ObservedSolution],
+    cs_projects: &[ObservedCsProject],
+) {
+    let proj_refs_by_path: BTreeMap<&str, &[String]> = cs_projects
+        .iter()
+        .map(|p| (p.path.as_str(), p.project_refs.as_slice()))
+        .collect();
+    let proj_name = |path: &str| -> String {
+        let base = path.rsplit('/').next().unwrap_or(path);
+        base.strip_suffix(".csproj")
+            .or_else(|| base.strip_suffix(".CSPROJ"))
+            .unwrap_or(base)
+            .to_string()
+    };
+    model.solutions = solutions
+        .iter()
+        .map(|sln| {
+            let projects = sln
+                .projects
+                .iter()
+                .map(|p| {
+                    let refs = proj_refs_by_path
+                        .get(p.as_str())
+                        .map(|list| list.iter().map(|r| proj_name(r)).collect())
+                        .unwrap_or_default();
+                    UiSolutionProject {
+                        name: proj_name(p),
+                        path: p.clone(),
+                        refs,
+                    }
+                })
+                .collect();
+            UiSolution {
+                path: sln.path.clone(),
+                name: sln.name.clone(),
+                projects,
+            }
+        })
+        .collect();
 }
 
 pub(super) fn group_files_by_block<'a>(files: &'a [ObservedFile]) -> BTreeMap<&'a str, Vec<&'a ObservedFile>> {

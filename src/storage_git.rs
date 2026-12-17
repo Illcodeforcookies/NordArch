@@ -328,6 +328,8 @@ pub fn load_git_baseline(
             files,
             docs: Vec::new(),
             cs_projects,
+            solutions: Vec::new(),
+            test_files: Vec::new(),
         },
     ))
 }
@@ -348,6 +350,7 @@ fn load_git_cs_projects(
             mtime_ns: 0,
             global_usings: info.global_usings,
             removed_usings: info.removed_usings,
+            project_refs: info.project_refs,
         });
     }
     Ok(out)

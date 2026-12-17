@@ -366,6 +366,7 @@ fn fingerprint_and_server_endpoints_are_deterministic_safe_and_readonly() {
         layout_read_path: None,
         layout_write_path: None,
         proposals_dir: None,
+        user_prefs_path: None,
         arch_write_enabled: false,
         default_base_ref: None,
         port: 0,

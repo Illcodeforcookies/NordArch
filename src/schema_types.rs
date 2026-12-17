@@ -248,7 +248,22 @@ pub struct ZonePos {
     pub y: f64,
 }
 
-pub const OBSERVED_SCANNER_VERSION: u32 = 7;
+pub const OBSERVED_SCANNER_VERSION: u32 = 8;
+
+pub fn is_valid_theme_name(theme: &str) -> bool {
+    matches!(
+        theme,
+        "default"
+            | "dark"
+            | "obsidian_charcoal"
+            | "nordic_pine"
+            | "nordic_slate"
+            | "nordic_blueprint"
+            | "nordic_paper"
+            | "high_contrast"
+            | "colorblind"
+    )
+}
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ObservedCsProject {
@@ -262,6 +277,33 @@ pub struct ObservedCsProject {
     pub global_usings: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub removed_usings: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub project_refs: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ObservedSolution {
+    pub path: String,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub projects: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ObservedTestFile {
+    pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
+    #[serde(default, skip_serializing_if = "is_zero_usize")]
+    pub lines: usize,
+    #[serde(default, skip_serializing_if = "is_zero_u64")]
+    pub size_bytes: u64,
+    #[serde(default, skip_serializing_if = "is_zero_u128")]
+    pub mtime_ns: u128,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub imports: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub refs: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -286,6 +328,10 @@ pub struct ObservedSnapshot {
     pub docs: Vec<ObservedDoc>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cs_projects: Vec<ObservedCsProject>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub solutions: Vec<ObservedSolution>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub test_files: Vec<ObservedTestFile>,
 }
 
 fn is_zero_usize(v: &usize) -> bool {

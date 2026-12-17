@@ -7,6 +7,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 #[path = "analyzer_api.rs"]
 mod analyzer_api;
+#[path = "analyzer_brief.rs"]
+mod analyzer_brief;
+#[path = "analyzer_cycle_cut.rs"]
+mod analyzer_cycle_cut;
 #[path = "analyzer_diff.rs"]
 mod analyzer_diff;
 #[path = "analyzer_docs.rs"]
@@ -43,6 +47,10 @@ mod analyzer_resolve_rs;
 mod analyzer_resolve_ts;
 #[path = "analyzer_rules.rs"]
 mod analyzer_rules;
+#[path = "analyzer_setup.rs"]
+mod analyzer_setup;
+#[path = "analyzer_tests_map.rs"]
+mod analyzer_tests_map;
 #[path = "analyzer_tips.rs"]
 mod analyzer_tips;
 #[path = "analyzer_types.rs"]
@@ -52,11 +60,20 @@ pub use analyzer_api::{
     compute_api_report, compute_block_contracts_bundle, ApiFileContracts, ApiReport,
     ContractsBundle,
 };
+pub use analyzer_brief::{
+    compute_brief_report, BriefMatrixItem, BriefNeighborContracts, BriefReport,
+};
+pub use analyzer_cycle_cut::{compute_cycle_cuts, cycle_cuts_for_block};
+pub use analyzer_tests_map::compute_block_tests;
 pub use analyzer_diff::{
     compute_arch_diff, ArchDiffReport, BlockDiffEntry, EdgeDiffEntry, GhostBlock,
 };
 pub use analyzer_init::generate_initial_arch;
-pub use analyzer_layout::compute_ui_model;
+pub use analyzer_layout::{attach_block_tests, attach_solutions, compute_ui_model};
+pub use analyzer_query::attach_focus_tests;
+pub use analyzer_setup::{
+    plan_project_setup, SetupExistingState, SetupFileAction, SetupPlan, SetupStepStatus,
+};
 pub use analyzer_lenses::{
     compute_flow_report, compute_matrix_report, FlowItem, FlowReport, FlowStepReport,
     MatrixCellReport, MatrixCellStatus, MatrixEntry, MatrixReport,
@@ -70,11 +87,12 @@ pub use analyzer_refs::{
     SymbolReference,
 };
 pub use analyzer_types::{
-    AnalyzerError, ArchitectureAnalysis, BlockEdge, DocFindMatch, EdgeKind, FileEdge, FindMatch,
-    FindReport, FocusDoc, FocusFile, FocusReport, ImpactEntry, ImpactReport, InitDiscovery,
-    InitDocCandidate, OverviewBlock, OverviewReport, OverviewZone, PathDecision, PathReason,
+    AnalyzerError, ArchitectureAnalysis, BlockEdge, BlockTestLink, CycleCutAdvice,
+    CycleCutCandidate, DocFindMatch, EdgeKind, FileEdge, FindMatch, FindReport, FocusDoc,
+    FocusFile, FocusReport, ImpactEntry, ImpactReport, InitDiscovery, InitDocCandidate,
+    OverviewBlock, OverviewReport, OverviewZone, PathDecision, PathReason, TestMatchKind,
     TransitiveReduction, UiBlock, UiBlockEdge, UiBlockFile, UiDoc, UiMatrixCheck, UiModel, UiRect,
-    UiUnmappedFile, UiZone, UiZoneEdge,
+    UiSolution, UiSolutionProject, UiUnmappedFile, UiZone, UiZoneEdge,
 };
 
 struct CompiledRule {

@@ -1,72 +1,30 @@
 use nordarch::agent_format::{
-    format_api, format_check, format_diff, format_find, format_flow, format_focus, format_impact,
-    format_init, format_matrix, format_overview, format_path, format_refs, FormatOptions,
-    OutputLang, DEFAULT_MAX_TOKENS,
+    format_api, format_brief, format_check_with_cuts, format_diff, format_find, format_flow,
+    format_focus, format_impact, format_init, format_matrix, format_overview, format_path,
+    format_refs, format_setup, FormatOptions, OutputLang, DEFAULT_BRIEF_MAX_TOKENS,
 };
 use nordarch::analyzer::{
-    check_path, compute_api_report, compute_arch_diff, compute_flow_report, compute_focus,
-    compute_impact, compute_matrix_report, compute_overview, compute_refs_report,
-    evaluate_architecture_with_docs, find_matches, generate_initial_arch,
+    attach_focus_tests, check_path, compute_api_report, compute_arch_diff, compute_brief_report,
+    compute_cycle_cuts, compute_flow_report, compute_focus, compute_impact, compute_matrix_report,
+    compute_overview, compute_refs_report, evaluate_architecture_with_docs, find_matches,
+    generate_initial_arch, plan_project_setup,
 };
 use nordarch::local_server::{serve_ui, UiServerConfig};
 use nordarch::schema::Severity;
 use nordarch::storage::{
-    discover_init_inputs, load_arch_spec_in_root, load_git_baseline, load_or_scan_project,
-    resolve_default_base_ref, write_arch_atomic,
+    apply_setup_plan, default_user_prefs_path, discover_init_inputs, inspect_setup_state,
+    load_arch_spec_in_root, load_git_baseline, load_or_scan_project, resolve_default_base_ref,
+    write_arch_atomic,
 };
 use std::env;
 use std::path::{Path, PathBuf};
 use std::process;
 
+mod main_args;
 mod main_help;
 mod main_write;
 
-#[derive(Debug)]
-struct CliFlags {
-    root: Option<PathBuf>,
-    arch: Option<PathBuf>,
-    cache: Option<PathBuf>,
-    no_cache: bool,
-    strict: bool,
-    json: bool,
-    max_tokens: usize,
-    zone: Option<String>,
-    depth: Option<usize>,
-    port: Option<u16>,
-    no_open: bool,
-    layout: Option<PathBuf>,
-    lang: OutputLang,
-    write: bool,
-    force: bool,
-    gaps: bool,
-    project: Option<String>,
-    base: Option<String>,
-}
-
-impl Default for CliFlags {
-    fn default() -> Self {
-        Self {
-            root: None,
-            arch: None,
-            cache: None,
-            no_cache: false,
-            strict: false,
-            json: false,
-            max_tokens: DEFAULT_MAX_TOKENS,
-            zone: None,
-            depth: None,
-            port: None,
-            no_open: false,
-            layout: None,
-            lang: OutputLang::En,
-            write: false,
-            force: false,
-            gaps: false,
-            project: None,
-            base: None,
-        }
-    }
-}
+use main_args::{parse_args, CliFlags};
 
 fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
@@ -118,95 +76,6 @@ fn main() {
     }
 }
 
-fn parse_args(args: &[String]) -> Result<(String, Vec<String>, CliFlags), String> {
-    let mut positional: Vec<String> = Vec::new();
-    let mut flags = CliFlags::default();
-    let mut i = 0usize;
-
-    while i < args.len() {
-        let arg = args[i].as_str();
-        match arg {
-            "--strict" => flags.strict = true,
-            "--json" => flags.json = true,
-            "--no-cache" => flags.no_cache = true,
-            "--no-open" => flags.no_open = true,
-            "--write" => flags.write = true,
-            "--force" => flags.force = true,
-            "--gaps" => flags.gaps = true,
-            "--base" => {
-                flags.base = Some(next_value(args, &mut i, "--base")?);
-            }
-            "--root" => {
-                flags.root = Some(PathBuf::from(next_value(args, &mut i, "--root")?));
-            }
-            "--arch" => {
-                flags.arch = Some(PathBuf::from(next_value(args, &mut i, "--arch")?));
-            }
-            "--cache" => {
-                flags.cache = Some(PathBuf::from(next_value(args, &mut i, "--cache")?));
-            }
-            "--layout" => {
-                flags.layout = Some(PathBuf::from(next_value(args, &mut i, "--layout")?));
-            }
-            "--lang" => {
-                let raw = next_value(args, &mut i, "--lang")?;
-                flags.lang = OutputLang::from_flag(&raw)?;
-            }
-            "--project" => {
-                flags.project = Some(next_value(args, &mut i, "--project")?);
-            }
-            "--port" => {
-                let raw = next_value(args, &mut i, "--port")?;
-                let parsed: u16 = raw
-                    .parse()
-                    .map_err(|_| format!("Ogiltig port för --port: '{raw}'"))?;
-                flags.port = Some(parsed);
-            }
-            "--zone" => {
-                flags.zone = Some(next_value(args, &mut i, "--zone")?);
-            }
-            "--max-tokens" => {
-                let raw = next_value(args, &mut i, "--max-tokens")?;
-                let parsed: usize = raw
-                    .parse()
-                    .map_err(|_| format!("Ogiltigt heltal för --max-tokens: '{raw}'"))?;
-                if parsed == 0 {
-                    return Err("--max-tokens måste vara större än 0.".to_string());
-                }
-                flags.max_tokens = parsed;
-            }
-            "--depth" => {
-                let raw = next_value(args, &mut i, "--depth")?;
-                let parsed: usize = raw
-                    .parse()
-                    .map_err(|_| format!("Ogiltigt heltal för --depth: '{raw}'"))?;
-                if parsed == 0 {
-                    return Err("--depth måste vara större än 0.".to_string());
-                }
-                flags.depth = Some(parsed);
-            }
-            other if other.starts_with('-') => {
-                return Err(format!("Okänd flagga: '{other}'. Kör `nordarch --help`."));
-            }
-            other => positional.push(other.to_string()),
-        }
-        i += 1;
-    }
-
-    if positional.is_empty() {
-        return Err("Saknar kommando. Kör `nordarch --help`.".to_string());
-    }
-    let cmd = positional.remove(0);
-    Ok((cmd, positional, flags))
-}
-
-fn next_value(args: &[String], index: &mut usize, flag: &str) -> Result<String, String> {
-    *index += 1;
-    args.get(*index)
-        .cloned()
-        .ok_or_else(|| format!("Flaggan {flag} kräver ett värde."))
-}
-
 fn resolve_cache_path(project_root: &Path, flags: &CliFlags) -> Option<PathBuf> {
     if flags.no_cache {
         return None;
@@ -223,10 +92,12 @@ fn resolve_cache_path(project_root: &Path, flags: &CliFlags) -> Option<PathBuf> 
 
 enum CommandKind {
     Init,
+    Setup,
     Check,
     Overview,
     Find(String),
     Focus(String),
+    Brief(String),
     Api(String),
     Refs(String),
     Impact(String),
@@ -243,6 +114,10 @@ fn parse_command(cmd: &str, rest: &[String]) -> Result<CommandKind, String> {
             ensure_arg_count(rest, 0, "init")?;
             Ok(CommandKind::Init)
         }
+        "setup" => {
+            ensure_arg_count(rest, 0, "setup")?;
+            Ok(CommandKind::Setup)
+        }
         "check" => {
             ensure_arg_count(rest, 0, "check")?;
             Ok(CommandKind::Check)
@@ -258,6 +133,10 @@ fn parse_command(cmd: &str, rest: &[String]) -> Result<CommandKind, String> {
         "focus" => {
             ensure_arg_count(rest, 1, "focus <kloss|fil>")?;
             Ok(CommandKind::Focus(rest[0].clone()))
+        }
+        "brief" => {
+            ensure_arg_count(rest, 1, "brief <kloss|fil>")?;
+            Ok(CommandKind::Brief(rest[0].clone()))
         }
         "api" => {
             ensure_arg_count(rest, 1, "api <kloss|fil>")?;
@@ -334,6 +213,7 @@ fn run_cli(args: &[String]) -> Result<i32, String> {
                 layout_read_path,
                 layout_write_path,
                 proposals_dir,
+                user_prefs_path: default_user_prefs_path(),
                 arch_write_enabled: flags.root.is_none(),
                 default_base_ref: flags.base.clone(),
                 port: flags.port.unwrap_or(0),
@@ -365,6 +245,18 @@ fn run_cli(args: &[String]) -> Result<i32, String> {
         }
         let target_label = arch_path.display().to_string();
         println!("{}", format_init(&spec, &target_label, flags.write, &fmt_opts));
+        return Ok(0);
+    }
+
+    if matches!(cmd, CommandKind::Setup) {
+        let discovery = discover_init_inputs(&project_root, flags.project.as_deref())
+            .map_err(|e| e.to_string())?;
+        let existing = inspect_setup_state(&project_root, &arch_path).map_err(|e| e.to_string())?;
+        let plan = plan_project_setup(&discovery, &existing, flags.lang == OutputLang::Sv, flags.force);
+        if flags.write {
+            apply_setup_plan(&project_root, &arch_path, &plan).map_err(|e| e.to_string())?;
+        }
+        println!("{}", format_setup(&plan, flags.write, &fmt_opts));
         return Ok(0);
     }
 
@@ -412,9 +304,12 @@ fn run_cli(args: &[String]) -> Result<i32, String> {
             .map_err(|e| e.to_string())?;
 
     match cmd {
-        CommandKind::Init | CommandKind::Ui | CommandKind::Diff => unreachable!(),
+        CommandKind::Init | CommandKind::Setup | CommandKind::Ui | CommandKind::Diff => {
+            unreachable!()
+        }
         CommandKind::Check => {
-            println!("{}", format_check(&analysis.report, &fmt_opts));
+            let cuts = compute_cycle_cuts(&analysis);
+            println!("{}", format_check_with_cuts(&analysis.report, &cuts, &fmt_opts));
             Ok(if analysis.report.red_count == 0 { 0 } else { 1 })
         }
         CommandKind::Overview => {
@@ -430,9 +325,24 @@ fn run_cli(args: &[String]) -> Result<i32, String> {
             Ok(0)
         }
         CommandKind::Focus(target) => {
-            let report = compute_focus(&analysis, &target, flags.depth)
+            let mut report = compute_focus(&analysis, &target, flags.depth)
                 .map_err(|e| e.to_string())?;
+            attach_focus_tests(&mut report, &analysis, &snapshot.test_files);
             println!("{}", format_focus(&report, &fmt_opts));
+            Ok(0)
+        }
+        CommandKind::Brief(target) => {
+            let report = compute_brief_report(&analysis, &snapshot.test_files, &target)
+                .map_err(|e| e.to_string())?;
+            let brief_opts = FormatOptions {
+                max_tokens: if flags.max_tokens_explicit {
+                    flags.max_tokens
+                } else {
+                    DEFAULT_BRIEF_MAX_TOKENS
+                },
+                ..fmt_opts
+            };
+            println!("{}", format_brief(&report, &brief_opts));
             Ok(0)
         }
         CommandKind::Api(target) => {

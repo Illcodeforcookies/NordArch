@@ -2,7 +2,7 @@ use crate::analyzer::BlockMatcher;
 use crate::scanner_cs::parse_csproj_usings;
 use crate::schema::{
     normalize_rel_path, strip_utf8_bom, ArchSpec, LayoutSpec, ObservedCsProject, ObservedFile,
-    ObservedSnapshot, OBSERVED_SCANNER_VERSION,
+    ObservedSnapshot, ObservedSolution, ObservedTestFile, OBSERVED_SCANNER_VERSION,
 };
 #[path = "storage_docs.rs"]
 mod storage_docs;
@@ -14,6 +14,8 @@ mod storage_git;
 mod storage_includes;
 #[path = "storage_scan.rs"]
 mod storage_scan;
+#[path = "storage_setup.rs"]
+mod storage_setup;
 #[path = "storage_write.rs"]
 mod storage_write;
 
@@ -25,7 +27,13 @@ pub use storage_includes::{
 };
 use storage_scan::{
     apply_cs_projects_to_files, count_bytes_lines, detect_enabled_language, detect_language_by_ext,
-    is_ignored_dir, is_pure_test_path, scan_bytes_to_observed, EnabledLangs, IGNORED_DIRS,
+    is_ignored_dir, is_pure_test_path, load_project_test_files, load_solutions_in_root,
+    scan_bytes_to_observed, EnabledLangs, IGNORED_DIRS,
+};
+pub use storage_setup::{
+    apply_setup_plan, canonical_clean_path, default_user_prefs_path, inspect_setup_state,
+    load_user_prefs, normalize_root_key, record_recent_project, save_user_prefs_atomic,
+    RecentProject, UserPrefsSpec,
 };
 pub use storage_write::{
     delete_proposal, load_proposal, load_proposals, write_proposal_atomic,
@@ -158,15 +166,18 @@ pub fn load_or_scan_project(
 ) -> Result<ObservedSnapshot, StorageError> {
     let discovered = discover_project_files(project_root, spec, true)?;
     let matcher = BlockMatcher::new(spec).map_err(|e| StorageError::new(e.to_string()))?;
-    let (cached_files, cached_cs_projects, cache_valid) =
-        load_observed_cache(cache_path, &spec.meta.project);
+    let cache = load_observed_cache(cache_path, &spec.meta.project);
 
     let lang_flags = EnabledLangs::from_spec(&spec.meta.languages);
     let (cs_projects, cs_proj_dirty) =
-        load_cs_projects(project_root, spec, &discovered, &cached_cs_projects, &lang_flags)?;
+        load_cs_projects(project_root, spec, &discovered, &cache.cs_projects, &lang_flags)?;
+    let solutions = load_solutions_in_root(project_root, &lang_flags);
+    let solutions_dirty = solutions != cache.solutions;
+    let (test_files, tests_dirty) =
+        load_project_test_files(project_root, &spec.meta.roots, &lang_flags, &cache.test_files);
 
     let mut out_files = Vec::with_capacity(discovered.len());
-    let mut cache_dirty = !cache_valid || cs_proj_dirty;
+    let mut cache_dirty = !cache.valid || cs_proj_dirty || solutions_dirty || tests_dirty;
     let mut matched_cache_entries = 0usize;
 
     for (rel_path, info) in discovered {
@@ -176,7 +187,7 @@ pub fn load_or_scan_project(
             continue;
         }
 
-        if let Some(prev) = cached_files.get(&rel_path) {
+        if let Some(prev) = cache.files.get(&rel_path) {
             if prev.size_bytes == info.size_bytes
                 && prev.mtime_ns == info.mtime_ns
                 && prev.language.as_deref() == lang
@@ -204,7 +215,7 @@ pub fn load_or_scan_project(
         out_files.push(observed);
     }
 
-    if matched_cache_entries != cached_files.len() {
+    if matched_cache_entries != cache.files.len() {
         cache_dirty = true;
     }
     if cs_proj_dirty || !cs_projects.is_empty() {
@@ -219,6 +230,8 @@ pub fn load_or_scan_project(
         files: out_files,
         docs,
         cs_projects,
+        solutions,
+        test_files,
     };
 
     if cache_dirty {
@@ -279,6 +292,7 @@ fn load_cs_projects(
             mtime_ns,
             global_usings: info.global_usings,
             removed_usings: info.removed_usings,
+            project_refs: info.project_refs,
         });
     }
     if matched != cached.len() {
@@ -438,41 +452,55 @@ pub(super) fn join_rel_os_path(base: &Path, norm_rel: &str) -> PathBuf {
     out
 }
 
-fn load_observed_cache(
-    cache_path: Option<&Path>,
-    project: &str,
-) -> (
-    BTreeMap<String, ObservedFile>,
-    BTreeMap<String, ObservedCsProject>,
-    bool,
-) {
+#[derive(Default)]
+struct ObservedCache {
+    files: BTreeMap<String, ObservedFile>,
+    cs_projects: BTreeMap<String, ObservedCsProject>,
+    solutions: Vec<ObservedSolution>,
+    test_files: BTreeMap<String, ObservedTestFile>,
+    valid: bool,
+}
+
+fn load_observed_cache(cache_path: Option<&Path>, project: &str) -> ObservedCache {
     let Some(path) = cache_path else {
-        return (BTreeMap::new(), BTreeMap::new(), false);
+        return ObservedCache::default();
     };
     let Ok(raw) = std::fs::read_to_string(path) else {
-        return (BTreeMap::new(), BTreeMap::new(), false);
+        return ObservedCache::default();
     };
     let clean = strip_utf8_bom(&raw);
     let Ok(snap) = serde_json::from_str::<ObservedSnapshot>(clean) else {
-        return (BTreeMap::new(), BTreeMap::new(), false);
+        return ObservedCache::default();
     };
     if snap.schema_version != 1
         || snap.scanner_version != OBSERVED_SCANNER_VERSION
         || snap.project != project
     {
-        return (BTreeMap::new(), BTreeMap::new(), false);
+        return ObservedCache::default();
     }
-    let map = snap
+    let files = snap
         .files
         .into_iter()
         .map(|f| (normalize_rel_path(&f.path), f))
         .collect();
-    let cs_map = snap
+    let cs_projects = snap
         .cs_projects
         .into_iter()
         .map(|p| (normalize_rel_path(&p.path), p))
         .collect();
-    (map, cs_map, true)
+    let solutions = snap.solutions;
+    let test_files = snap
+        .test_files
+        .into_iter()
+        .map(|t| (normalize_rel_path(&t.path), t))
+        .collect();
+    ObservedCache {
+        files,
+        cs_projects,
+        solutions,
+        test_files,
+        valid: true,
+    }
 }
 
 fn scan_single_file(

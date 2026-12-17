@@ -1,9 +1,15 @@
-use crate::scanner_cs::{scan_axaml_source, scan_csharp_source};
+use crate::scanner_cs::{parse_sln_projects, scan_axaml_source, scan_csharp_source};
 use crate::scanner_py::scan_python_source;
 use crate::scanner_rs::scan_rust_source;
 use crate::scanner_ts::scan_ts_source;
-use crate::schema::{ModuleDecl, ObservedCsProject, ObservedFile};
-use walkdir::DirEntry;
+use crate::schema::{
+    normalize_rel_path, ModuleDecl, ObservedCsProject, ObservedFile, ObservedSolution,
+    ObservedTestFile,
+};
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::time::UNIX_EPOCH;
+use walkdir::{DirEntry, WalkDir};
 
 pub(super) const IGNORED_DIRS: &[&str] = &[
     ".git", "target", "node_modules", ".venv", "venv", "__pycache__",
@@ -245,4 +251,158 @@ fn is_removed_csproj_using(imp: &str, removed: &[String]) -> bool {
         }
     }
     false
+}
+
+pub(super) fn load_solutions_in_root(
+    project_root: &Path,
+    lang_flags: &EnabledLangs,
+) -> Vec<ObservedSolution> {
+    if !lang_flags.cs {
+        return Vec::new();
+    }
+    let Ok(entries) = std::fs::read_dir(project_root) else {
+        return Vec::new();
+    };
+    let mut sln_paths: Vec<String> = Vec::new();
+    for entry in entries.flatten() {
+        let p = entry.path();
+        if !p.is_file() {
+            continue;
+        }
+        let is_sln = p
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| e.eq_ignore_ascii_case("sln"));
+        if is_sln {
+            if let Ok(rel) = p.strip_prefix(project_root) {
+                sln_paths.push(normalize_rel_path(&rel.to_string_lossy()));
+            }
+        }
+    }
+    sln_paths.sort();
+    let mut out = Vec::new();
+    for rel in sln_paths {
+        let full = project_root.join(&rel);
+        if let Ok(raw) = std::fs::read_to_string(&full) {
+            let info = parse_sln_projects(&rel, &raw);
+            out.push(ObservedSolution {
+                path: info.path,
+                name: info.name,
+                projects: info.projects.into_iter().map(|p| p.path).collect(),
+            });
+        }
+    }
+    out
+}
+
+pub(super) fn load_project_test_files(
+    project_root: &Path,
+    roots: &[String],
+    lang_flags: &EnabledLangs,
+    cached: &BTreeMap<String, ObservedTestFile>,
+) -> (Vec<ObservedTestFile>, bool) {
+    let mut scan_roots: Vec<std::path::PathBuf> = Vec::new();
+    for rel in ["tests", "__tests__"] {
+        let dir = project_root.join(rel);
+        if dir.is_dir() {
+            scan_roots.push(dir);
+        }
+    }
+    if let Ok(entries) = std::fs::read_dir(project_root) {
+        let mut top_test_dirs = Vec::new();
+        for entry in entries.flatten() {
+            let p = entry.path();
+            if !p.is_dir() {
+                continue;
+            }
+            if let Some(name) = p.file_name().and_then(|n| n.to_str()) {
+                let lower = name.to_ascii_lowercase();
+                if lower.ends_with(".tests") || lower.ends_with(".test") {
+                    top_test_dirs.push(p);
+                }
+            }
+        }
+        top_test_dirs.sort();
+        scan_roots.extend(top_test_dirs);
+    }
+    for r in roots {
+        let norm = normalize_rel_path(r);
+        let dir = if norm == "." {
+            project_root.to_path_buf()
+        } else {
+            project_root.join(&norm)
+        };
+        if dir.is_dir() {
+            scan_roots.push(dir);
+        }
+    }
+
+    let mut discovered: BTreeMap<String, (std::path::PathBuf, u64, u128)> = BTreeMap::new();
+    for dir in scan_roots {
+        let walker = WalkDir::new(&dir)
+            .follow_links(false)
+            .into_iter()
+            .filter_entry(|e| !is_ignored_dir(e));
+        for entry in walker.flatten() {
+            if !entry.file_type().is_file() {
+                continue;
+            }
+            let Ok(rel) = entry.path().strip_prefix(project_root) else {
+                continue;
+            };
+            let norm = normalize_rel_path(&rel.to_string_lossy());
+            if !is_pure_test_path(&norm) {
+                continue;
+            }
+            if detect_enabled_language(&norm, lang_flags).is_none() {
+                continue;
+            }
+            let Ok(meta) = entry.metadata() else {
+                continue;
+            };
+            let size_bytes = meta.len();
+            let mtime_ns = meta
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                .map(|d| d.as_nanos())
+                .unwrap_or(0);
+            discovered.insert(norm, (entry.path().to_path_buf(), size_bytes, mtime_ns));
+        }
+    }
+
+    let mut out = Vec::with_capacity(discovered.len());
+    let mut dirty = false;
+    let mut matched = 0usize;
+    for (rel, (full, size_bytes, mtime_ns)) in discovered {
+        let lang = detect_enabled_language(&rel, lang_flags);
+        if let Some(prev) = cached.get(&rel) {
+            if prev.size_bytes == size_bytes
+                && prev.mtime_ns == mtime_ns
+                && prev.language.as_deref() == lang
+            {
+                matched += 1;
+                out.push(prev.clone());
+                continue;
+            }
+        }
+        dirty = true;
+        let Ok(bytes) = std::fs::read(&full) else {
+            continue;
+        };
+        let obs = scan_bytes_to_observed(&rel, &bytes, None, lang, size_bytes, mtime_ns);
+        out.push(ObservedTestFile {
+            path: obs.path,
+            language: obs.language,
+            lines: obs.lines,
+            size_bytes,
+            mtime_ns,
+            imports: obs.imports,
+            refs: obs.refs,
+        });
+    }
+    if matched != cached.len() {
+        dirty = true;
+    }
+    (out, dirty)
 }

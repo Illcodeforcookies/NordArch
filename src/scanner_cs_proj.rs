@@ -7,6 +7,7 @@ pub struct CsProjInfo {
     pub dir: String,
     pub global_usings: Vec<String>,
     pub removed_usings: Vec<String>,
+    pub project_refs: Vec<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -25,9 +26,20 @@ pub fn parse_csproj_usings(rel_path: &str, xml: &str) -> CsProjInfo {
 
     let mut global_usings = BTreeSet::new();
     let mut removed_usings = BTreeSet::new();
+    let mut project_refs = BTreeSet::new();
 
     for tag in parse_xml_start_tags(clean) {
         let local_name = tag.name.rsplit(':').next().unwrap_or(&tag.name);
+        if local_name.eq_ignore_ascii_case("ProjectReference") {
+            if let Some(inc_val) = find_attr_ci(&tag.attrs, "Include") {
+                for item in inc_val.split(';').map(str::trim).filter(|s| !s.is_empty()) {
+                    if let Some(resolved) = resolve_rel_path(&dir, item) {
+                        project_refs.insert(resolved);
+                    }
+                }
+            }
+            continue;
+        }
         if !local_name.eq_ignore_ascii_case("Using") {
             continue;
         }
@@ -62,7 +74,45 @@ pub fn parse_csproj_usings(rel_path: &str, xml: &str) -> CsProjInfo {
         dir,
         global_usings: global_usings.into_iter().collect(),
         removed_usings: removed_usings.into_iter().collect(),
+        project_refs: project_refs.into_iter().collect(),
     }
+}
+
+pub(super) fn resolve_rel_path(base_dir: &str, raw_ref: &str) -> Option<String> {
+    let trimmed = raw_ref.trim();
+    if trimmed.is_empty()
+        || trimmed.starts_with('/')
+        || trimmed.starts_with('\\')
+        || trimmed.contains("$(")
+    {
+        return None;
+    }
+    if trimmed.as_bytes().get(1) == Some(&b':') {
+        return None;
+    }
+
+    let mut stack: Vec<&str> = Vec::new();
+    if !base_dir.is_empty() && base_dir != "." {
+        for seg in base_dir.split('/').filter(|s| !s.is_empty() && *s != ".") {
+            stack.push(seg);
+        }
+    }
+
+    for seg in trimmed.split(['/', '\\']) {
+        if seg.is_empty() || seg == "." {
+            continue;
+        }
+        if seg == ".." {
+            stack.pop()?;
+            continue;
+        }
+        stack.push(seg);
+    }
+
+    if stack.is_empty() {
+        return None;
+    }
+    Some(normalize_rel_path(&stack.join("/")))
 }
 
 fn find_attr_ci<'a>(attrs: &'a [(String, String)], target: &str) -> Option<&'a str> {

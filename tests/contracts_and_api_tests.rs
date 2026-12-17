@@ -410,6 +410,7 @@ fn local_server_serves_contracts_bundle_and_validates_target() {
         layout_read_path: None,
         layout_write_path: None,
         proposals_dir: None,
+        user_prefs_path: None,
         arch_write_enabled: false,
         default_base_ref: None,
         port: 0,

@@ -13,9 +13,12 @@ mod scanner_cs_preproc;
 mod scanner_cs_proj;
 #[path = "scanner_cs_refs.rs"]
 mod scanner_cs_refs;
+#[path = "scanner_cs_sln.rs"]
+mod scanner_cs_sln;
 
 pub use scanner_cs_axaml::scan_axaml_source;
 pub use scanner_cs_proj::{parse_csproj_usings, CsProjInfo};
+pub use scanner_cs_sln::{parse_sln_projects, SlnInfo, SlnProject};
 
 use scanner_cs_lexer::{lex_csharp, CsTokKind, CsToken};
 use scanner_cs_refs::{

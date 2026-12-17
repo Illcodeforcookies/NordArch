@@ -53,7 +53,7 @@
       "summary": "Datamodell för arch.json, layout, observationer och deterministisk sortering (0 interna beroenden).",
       "paths": ["src/schema*.rs"],
       "facade": "src/schema.rs",
-      "symbols": ["ArchIncludeSpec", "ArchSpec", "BlockSpec", "CheckFinding", "CheckReport", "CommentStyle", "ContractItem", "ContractKind", "ContractMember", "DocSpec", "LayoutSpec", "LineIndex", "ModuleDecl", "ObservedCsProject", "ObservedDoc", "ObservedFile", "ObservedSnapshot", "ProposalPayload", "ProposalSpec", "ReexportRef", "RulesSpec", "ScanError", "ScanResult", "SchemaError", "ZoneSpec", "extract_first_doc_line", "extract_preceding_comment", "is_safe_rel_path", "is_valid_id", "merge_arch_includes", "normalize_ref_idents", "normalize_rel_path", "normalize_signature", "sort_contracts"]
+      "symbols": ["ArchIncludeSpec", "ArchSpec", "BlockSpec", "CheckFinding", "CheckReport", "CommentStyle", "ContractItem", "ContractKind", "ContractMember", "DocSpec", "LayoutSpec", "LineIndex", "ModuleDecl", "ObservedCsProject", "ObservedDoc", "ObservedFile", "ObservedSnapshot", "ObservedSolution", "ObservedTestFile", "ProposalPayload", "ProposalSpec", "ReexportRef", "RulesSpec", "ScanError", "ScanResult", "SchemaError", "ZoneSpec", "extract_first_doc_line", "extract_preceding_comment", "is_safe_rel_path", "is_valid_id", "is_valid_theme_name", "merge_arch_includes", "normalize_ref_idents", "normalize_rel_path", "normalize_signature", "sort_contracts"]
     },
     {
       "id": "scanner_cs",
@@ -63,7 +63,7 @@
       "summary": "Exakt C#-lexer, -AST-, .csproj- och Avalonia .axaml-skanner i ren Rust (using, global using, namespace, partial, extensions, [Fact]/[Test]).",
       "paths": ["src/scanner_cs*.rs"],
       "facade": "src/scanner_cs.rs",
-      "symbols": ["CsProjInfo", "parse_csproj_usings", "scan_axaml_source", "scan_csharp_source"]
+      "symbols": ["CsProjInfo", "SlnInfo", "SlnProject", "parse_csproj_usings", "parse_sln_projects", "scan_axaml_source", "scan_csharp_source"]
     },
     {
       "id": "scanner_py",
@@ -103,7 +103,7 @@
       "summary": "Filgraf, DFS-cirkelkontroll, zon-/tagg-/fasadregler, transitiv reduktion, impact, patch-motor och klosslayout.",
       "paths": ["src/analyzer*.rs"],
       "facade": "src/analyzer.rs",
-      "symbols": ["ApiFileContracts", "ApiReport", "ArchDiffReport", "BlockAddInput", "BlockDiffEntry", "BlockMatcher", "BlockUpdateInput", "ContractUsage", "ContractUsageStatus", "ContractsBundle", "EdgeDiffEntry", "FlowItem", "FlowReport", "FlowStepReport", "GhostBlock", "MatrixCellReport", "MatrixCellStatus", "MatrixEntry", "MatrixReport", "MatrixSetInput", "PatchResult", "RefKind", "RefsReport", "SymbolDefinition", "SymbolReference", "apply_block_add", "apply_block_update", "apply_drift_approve_file", "apply_drift_reject_file", "apply_matrix_set", "apply_proposal", "check_path", "compute_api_report", "compute_arch_diff", "compute_block_contracts_bundle", "compute_flow_report", "compute_focus", "compute_impact", "compute_matrix_report", "compute_overview", "compute_refs_report", "compute_ui_model", "evaluate_architecture", "evaluate_architecture_with_docs", "find_matches", "generate_initial_arch", "transitive_reduction"]
+      "symbols": ["ApiFileContracts", "ApiReport", "ArchDiffReport", "BlockAddInput", "BlockDiffEntry", "BlockMatcher", "BlockTestLink", "BlockUpdateInput", "BriefMatrixItem", "BriefNeighborContracts", "BriefReport", "ContractUsage", "ContractUsageStatus", "ContractsBundle", "CycleCutAdvice", "CycleCutCandidate", "EdgeDiffEntry", "FlowItem", "FlowReport", "FlowStepReport", "GhostBlock", "MatrixCellReport", "MatrixCellStatus", "MatrixEntry", "MatrixReport", "MatrixSetInput", "PatchResult", "RefKind", "RefsReport", "SetupExistingState", "SetupFileAction", "SetupPlan", "SetupStepStatus", "SymbolDefinition", "SymbolReference", "TestMatchKind", "UiSolution", "UiSolutionProject", "apply_block_add", "apply_block_update", "apply_drift_approve_file", "apply_drift_reject_file", "apply_matrix_set", "apply_proposal", "attach_block_tests", "attach_focus_tests", "attach_solutions", "check_path", "compute_api_report", "compute_arch_diff", "compute_block_contracts_bundle", "compute_block_tests", "compute_brief_report", "compute_cycle_cuts", "compute_flow_report", "compute_focus", "compute_impact", "compute_matrix_report", "compute_overview", "compute_refs_report", "compute_ui_model", "cycle_cuts_for_block", "evaluate_architecture", "evaluate_architecture_with_docs", "find_matches", "generate_initial_arch", "plan_project_setup", "transitive_reduction"]
     },
     {
       "id": "storage",
@@ -113,7 +113,7 @@
       "summary": "Skrivskyddad projektläsning (--root/--arch), .nordarch-cache, förslag och atomisk fillås-skrivning.",
       "paths": ["src/storage*.rs"],
       "facade": "src/storage.rs",
-      "symbols": ["StorageError", "WorkspaceFingerprint", "collect_project_files", "compute_workspace_fingerprint", "delete_proposal", "discover_init_inputs", "infer_project_root", "load_arch_spec", "load_arch_spec_in_root", "load_git_baseline", "load_layout_spec", "load_or_scan_project", "load_proposal", "load_proposals", "mutate_arch_atomic", "mutate_arch_atomic_in_root", "observe_spec_docs", "resolve_default_base_ref", "validate_git_ref", "write_arch_atomic", "write_layout_atomic", "write_observed_cache_atomic", "write_proposal_atomic"]
+      "symbols": ["RecentProject", "StorageError", "UserPrefsSpec", "WorkspaceFingerprint", "apply_setup_plan", "canonical_clean_path", "collect_project_files", "compute_workspace_fingerprint", "default_user_prefs_path", "delete_proposal", "discover_init_inputs", "infer_project_root", "inspect_setup_state", "load_arch_spec", "load_arch_spec_in_root", "load_git_baseline", "load_layout_spec", "load_or_scan_project", "load_proposal", "load_proposals", "load_user_prefs", "mutate_arch_atomic", "mutate_arch_atomic_in_root", "normalize_root_key", "observe_spec_docs", "record_recent_project", "resolve_default_base_ref", "save_user_prefs_atomic", "validate_git_ref", "write_arch_atomic", "write_layout_atomic", "write_observed_cache_atomic", "write_proposal_atomic"]
     },
     {
       "id": "agent_format",
@@ -123,7 +123,7 @@
       "summary": "Kompakt radtextformatering för Agent-CLI med hårt --max-tokens-tak och --json-stöd.",
       "paths": ["src/agent_format*.rs"],
       "facade": "src/agent_format.rs",
-      "symbols": ["FormatOptions", "OutputLang", "estimate_tokens", "format_api", "format_check", "format_diff", "format_find", "format_flow", "format_focus", "format_impact", "format_init", "format_matrix", "format_overview", "format_patch_result", "format_path", "format_proposal_written", "format_refs"]
+      "symbols": ["DEFAULT_BRIEF_MAX_TOKENS", "FormatOptions", "OutputLang", "estimate_tokens", "format_api", "format_brief", "format_check", "format_check_with_cuts", "format_diff", "format_find", "format_flow", "format_focus", "format_impact", "format_init", "format_matrix", "format_overview", "format_patch_result", "format_path", "format_proposal_written", "format_refs", "format_setup"]
     },
     {
       "id": "local_server",
@@ -140,7 +140,7 @@
       "zone": "interface",
       "status": "active",
       "tags": ["io", "shell"],
-      "summary": "Tunt CLI-skal (0 affärslogik) för nordarch init/check/overview/find/focus/api/refs/impact/path/flow/matrix/diff/ui samt block/drift/matrix/proposal-skrivning.",
+      "summary": "Tunt CLI-skal (0 affärslogik) för nordarch init/setup/check/overview/find/focus/brief/api/refs/impact/path/flow/matrix/diff/ui samt block/drift/matrix/proposal-skrivning.",
       "paths": ["src/lib.rs", "src/main*.rs"],
       "facade": "src/main.rs",
       "symbols": ["main"]

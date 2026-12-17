@@ -65,6 +65,24 @@ function renderOverviewPanel(panelEl, model, lang, handlers, ghostDiff = null) {
         .join("") + extraBus
     : `<span class="panel-summary">${esc(t(lang, "overview.bus.empty"))}</span>`;
 
+  const solutions = model.solutions || [];
+  const solutionsHtml = solutions.length
+    ? `<div class="section-block">
+        <h3 class="section-title">${esc(t(lang, "overview.solutions", { n: solutions.length }))}</h3>
+        ${solutions
+          .map((s) => {
+            const projs = (s.projects || [])
+              .map((p) => {
+                const refs = (p.refs || []).length ? ` → ${p.refs.join(", ")}` : "";
+                return `<div class="file-row"><span class="file-path" title="${esc(p.path)}">${esc(p.name)}${esc(refs)}</span></div>`;
+              })
+              .join("");
+            return `<div class="finding-card green"><strong>${esc(s.name)}</strong> (${(s.projects || []).length})${projs}</div>`;
+          })
+          .join("")}
+      </div>`
+    : "";
+
   const docs = model.docs || [];
   const docsHtml = docs.length
     ? `<div class="section-block">
@@ -100,6 +118,7 @@ function renderOverviewPanel(panelEl, model, lang, handlers, ghostDiff = null) {
       <div class="chip-list">${busHtml}</div>
     </div>
     ${renderGhostSummary(ghostDiff, lang)}
+    ${solutionsHtml}
     ${docsHtml}
     ${renderQuickActions(model, lang, "")}
     <div class="section-block">
@@ -197,6 +216,41 @@ function renderBlockPanel(panelEl, state, handlers) {
         .join("")
     : `<p class="panel-summary">${esc(t(lang, "block.findings.empty"))}</p>`;
 
+  const cycleCutsHtml = (primary.cycle_cuts || []).length
+    ? `<div class="section-block">
+        <h3 class="section-title">${esc(t(lang, "block.cycle_cut_title"))}</h3>
+        ${primary.cycle_cuts
+          .slice(0, 3)
+          .map((adv) => {
+            const c = adv.best_cut;
+            return `<div class="finding-card yellow">
+              <strong>✂ ${esc(t(lang, "block.cycle_cut_edge", { from: c.from, to: c.to, refs: c.ref_count }))}</strong>
+              ${(c.sample_symbols || []).length ? `<div class="panel-summary">${esc(c.sample_symbols.join(", "))}</div>` : ""}
+            </div>`;
+          })
+          .join("")}
+      </div>`
+    : "";
+
+  const testsHtml = (primary.tests || []).length
+    ? `<div class="section-block">
+        <h3 class="section-title">${esc(t(lang, "block.tests", { n: primary.tests.length }))}</h3>
+        <div class="file-list">${primary.tests
+          .slice(0, 8)
+          .map(
+            (tl) => `<div class="file-row">
+              <span class="file-path" title="${esc(tl.path)}">${esc(tl.path)}</span>
+              <span class="file-actions">
+                <span class="tag">${esc(t(lang, `test.match.${tl.match_kind}`))}</span>
+                <button type="button" class="loc-open-btn btn-copy-loc" data-copy-path="${esc(tl.path)}" data-copy-line="1" title="${esc(t(lang, "loc.copy_title"))}">📋</button>
+                <button type="button" class="loc-open-btn btn-open-loc" data-open-path="${esc(tl.path)}" data-open-line="1" title="${esc(t(lang, "loc.open_title"))}">↗</button>
+              </span>
+            </div>`
+          )
+          .join("")}</div>
+      </div>`
+    : "";
+
   const callersHtml = (primary.callers || []).length
     ? primary.callers.map((id) => `<button type="button" class="link-chip" data-jump="${esc(id)}">${esc(id)}</button>`).join("")
     : `<span class="panel-summary">${esc(t(lang, "block.callers.empty"))}</span>`;
@@ -246,6 +300,8 @@ function renderBlockPanel(panelEl, state, handlers) {
       <div class="file-list">${filesHtml}</div>
     </div>
     ${primary.findings.length > 0 ? `<div class="section-block"><h3 class="section-title">${esc(t(lang, "block.findings", { n: primary.findings.length }))}</h3><div class="findings-list">${findingsHtml}</div></div>` : ""}
+    ${cycleCutsHtml}
+    ${testsHtml}
     <div class="section-block">
       <h3 class="section-title">${esc(t(lang, "block.ego"))}</h3>
       <div class="panel-summary">${esc(t(lang, "block.callers", { n: primary.callers.length }))}</div>

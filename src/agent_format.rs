@@ -1,16 +1,22 @@
+#[path = "agent_format_brief.rs"]
+mod agent_format_brief;
 #[path = "agent_format_i18n.rs"]
 mod agent_format_i18n;
 #[path = "agent_format_lenses.rs"]
 mod agent_format_lenses;
+#[path = "agent_format_setup.rs"]
+mod agent_format_setup;
 #[path = "agent_format_write.rs"]
 mod agent_format_write;
 
+pub use agent_format_brief::{format_brief, DEFAULT_BRIEF_MAX_TOKENS};
 pub use agent_format_i18n::OutputLang;
 pub use agent_format_lenses::{format_api, format_diff, format_flow, format_matrix, format_refs};
+pub use agent_format_setup::format_setup;
 pub use agent_format_write::{format_patch_result, format_proposal_written};
 
 use crate::analyzer::{
-    FindReport, FocusFile, FocusReport, ImpactReport, OverviewReport, PathDecision,
+    CycleCutAdvice, FindReport, FocusFile, FocusReport, ImpactReport, OverviewReport, PathDecision,
 };
 use crate::schema::{ArchSpec, BlockStatus, CheckReport, Severity};
 use agent_format_i18n::{
@@ -68,17 +74,35 @@ pub fn format_init(spec: &ArchSpec, target_path: &str, written: bool, opts: &For
 }
 
 pub fn format_check(report: &CheckReport, opts: &FormatOptions) -> String {
+    format_check_with_cuts(report, &[], opts)
+}
+
+pub fn format_check_with_cuts(
+    report: &CheckReport,
+    cycle_cuts: &[CycleCutAdvice],
+    opts: &FormatOptions,
+) -> String {
     if opts.json {
-        return to_pretty_json(report);
+        if cycle_cuts.is_empty() {
+            return to_pretty_json(report);
+        }
+        #[derive(Serialize)]
+        struct CheckReportWithCuts<'a> {
+            #[serde(flatten)]
+            report: &'a CheckReport,
+            cycle_cuts: &'a [CycleCutAdvice],
+        }
+        return to_pretty_json(&CheckReportWithCuts { report, cycle_cuts });
     }
     let l = labels_for(opts.lang);
+    let sv = opts.lang == OutputLang::Sv;
     let status = if report.red_count == 0 { l.ok } else { l.fail };
     let mut header = format!(
         "{status} {} {} · {} {} · {} {} · {} {}",
         report.file_count, l.files_word, report.block_count, l.blocks_word,
         report.red_count, l.red_word, report.yellow_count, l.yellow_word
     );
-    if report.red_count == 0 && report.yellow_count == 1 && report.findings.len() == 1 {
+    if report.red_count == 0 && report.yellow_count == 1 && report.findings.len() == 1 && cycle_cuts.is_empty() {
         if let Some(first) = report.findings.first() {
             let loc = first
                 .path
@@ -97,6 +121,25 @@ pub fn format_check(report: &CheckReport, opts: &FormatOptions) -> String {
         let target = f.path.as_deref().or(f.block_id.as_deref()).unwrap_or("-");
         let msg = localize_finding_message(&f.rule, &f.message, opts.lang);
         lines.push(format!("{sev} [{}] {target}: {msg}", f.rule));
+    }
+    for advice in cycle_cuts {
+        let c = &advice.best_cut;
+        let label = if sv { "KLIPP" } else { "CUT" };
+        let ref_word = match (sv, c.ref_count) {
+            (true, 1) => "ref",
+            (true, _) => "ref",
+            (false, 1) => "ref",
+            (false, _) => "refs",
+        };
+        let rule_suffix = if c.has_rule_violation {
+            if sv { ", regelbrott" } else { ", violation" }
+        } else {
+            ""
+        };
+        lines.push(format!(
+            "{label}: {} -> {} ({} {ref_word}{rule_suffix})",
+            c.from, c.to, c.ref_count
+        ));
     }
     apply_token_budget(&lines, opts.max_tokens, l.use_json_hint, l.more_word)
 }
@@ -259,6 +302,11 @@ pub fn format_focus(report: &FocusReport, opts: &FormatOptions) -> String {
     if !report.docs.is_empty() {
         let doc_items: Vec<String> = report.docs.iter().map(|d| format!("{}({})", d.id, d.path)).collect();
         lines.push(format!("{}: {}", l.docs_upper, doc_items.join(", ")));
+    }
+    if !report.tests.is_empty() {
+        let test_items: Vec<String> = report.tests.iter().map(|t| t.path.clone()).collect();
+        let label = if opts.lang == OutputLang::Sv { "TESTER" } else { "TESTS" };
+        lines.push(format!("{label} ({}): {}", report.tests.len(), join_capped(&test_items, 6, ", ")));
     }
     let hint = if report.depth > 1 { l.narrow_depth_hint } else { l.use_json_hint };
     apply_token_budget(&lines, opts.max_tokens, hint, l.more_word)

@@ -1,0 +1,222 @@
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import ui_e2e_harness as base  # noqa: E402
+
+
+def build_project_fixture(root: Path, project_name: str, with_cycle: bool) -> None:
+    (root / "docs").mkdir(parents=True, exist_ok=True)
+    (root / "src").mkdir(parents=True, exist_ok=True)
+    (root / "tests").mkdir(parents=True, exist_ok=True)
+    (root / "docs" / "arch.json").write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "meta": {"project": project_name, "languages": ["python"], "roots": ["src"]},
+                "rules": {
+                    "max_file_lines": 600,
+                    "allow_cycles": False,
+                    "unmapped_file_mode": "warn_quarantine",
+                    "forbid_tag_deps": [],
+                },
+                "zones": [
+                    {"id": "core", "name": "Grund", "layer": 0, "allowed_deps": [], "display": "bus"},
+                    {"id": "app", "name": "App", "layer": 1, "allowed_deps": ["core"]},
+                ],
+                "blocks": [
+                    {
+                        "id": "core_calc",
+                        "zone": "core",
+                        "status": "active",
+                        "tags": ["pure"],
+                        "summary": "Beräkningskärna",
+                        "paths": ["src/core_calc.py"],
+                    },
+                    {
+                        "id": "app_runner",
+                        "zone": "app",
+                        "status": "active",
+                        "tags": ["io"],
+                        "summary": "Körare",
+                        "paths": ["src/app_runner.py"],
+                    },
+                ],
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    if with_cycle:
+        (root / "src" / "core_calc.py").write_text(
+            "from app_runner import run_job\ndef compute_volume(x: int) -> int:\n    return run_job(x)\n",
+            encoding="utf-8",
+        )
+    else:
+        (root / "src" / "core_calc.py").write_text(
+            "def compute_volume(x: int) -> int:\n    return x * 2\n",
+            encoding="utf-8",
+        )
+    (root / "src" / "app_runner.py").write_text(
+        "from core_calc import compute_volume\ndef run_job(v: int) -> int:\n    return compute_volume(v)\n",
+        encoding="utf-8",
+    )
+    (root / "tests" / "test_core_calc.py").write_text(
+        "from core_calc import compute_volume\ndef test_vol():\n    assert compute_volume(2) == 4\n",
+        encoding="utf-8",
+    )
+
+
+def start_ui_with_env(extra_args: list[str], cwd: Path, prefs_path: Path):
+    cmd = [str(base.EXE), "ui", "--no-open", "--port", "0", *extra_args]
+    env = os.environ.copy()
+    env["NORDARCH_PREFS_PATH"] = str(prefs_path)
+    proc = subprocess.Popen(
+        cmd,
+        cwd=str(cwd),
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+    )
+    deadline = time.time() + 10.0
+    url = None
+    assert proc.stdout is not None
+    while time.time() < deadline:
+        line = proc.stdout.readline()
+        if not line:
+            if proc.poll() is not None:
+                err = proc.stderr.read() if proc.stderr else ""
+                raise RuntimeError(f"nordarch ui avslutades tidigt: {err}")
+            time.sleep(0.05)
+            continue
+        if line.startswith("NordArch UI: "):
+            url = line.split("NordArch UI: ", 1)[1].strip()
+            break
+    if not url:
+        proc.kill()
+        raise RuntimeError("Hittade ingen NordArch UI URL")
+    return proc, url
+
+
+def main() -> int:
+    assert base.EXE.is_file(), f"Saknar {base.EXE}; kör cargo build --release först"
+    tmp_dir = base.ROOT / "target" / "e2e_fas4_a_tmp"
+    if tmp_dir.exists():
+        shutil.rmtree(tmp_dir, onexc=base.rm_readonly)
+    tmp_dir.mkdir(parents=True, exist_ok=True)
+    base.SHOTS_DIR.mkdir(parents=True, exist_ok=True)
+
+    proj_a = tmp_dir / "ProjAlpha"
+    proj_b = tmp_dir / "ProjBeta"
+    prefs_path = tmp_dir / "user_prefs.json"
+    build_project_fixture(proj_a, "ProjAlpha", with_cycle=True)
+    build_project_fixture(proj_b, "ProjBeta", with_cycle=False)
+    # Ge ProjBeta en befintlig layout med gammalt tema + riktig 2-projekts .sln med ProjectReference
+    (proj_b / "docs" / "arch.layout.json").write_text(
+        json.dumps({"schema_version": 1, "theme": "default", "zones": {}}, indent=2),
+        encoding="utf-8",
+    )
+    arch_b = json.loads((proj_b / "docs" / "arch.json").read_text(encoding="utf-8"))
+    arch_b["meta"]["languages"] = ["python", "csharp"]
+    (proj_b / "docs" / "arch.json").write_text(json.dumps(arch_b, indent=2), encoding="utf-8")
+    (proj_b / "NordDemo.sln").write_text(
+        'Microsoft Visual Studio Solution File, Format Version 12.00\n'
+        'Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NordCore", "src\\NordCore\\NordCore.csproj", "{1111}"\nEndProject\n'
+        'Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NordApp", "src\\NordApp\\NordApp.csproj", "{2222}"\nEndProject\n',
+        encoding="utf-8",
+    )
+    (proj_b / "src" / "NordCore").mkdir(parents=True, exist_ok=True)
+    (proj_b / "src" / "NordApp").mkdir(parents=True, exist_ok=True)
+    (proj_b / "src" / "NordCore" / "NordCore.csproj").write_text("<Project Sdk=\"Microsoft.NET.Sdk\"></Project>\n", encoding="utf-8")
+    (proj_b / "src" / "NordApp" / "NordApp.csproj").write_text(
+        "<Project Sdk=\"Microsoft.NET.Sdk\"><ItemGroup><ProjectReference Include=\"..\\NordCore\\NordCore.csproj\" /></ItemGroup></Project>\n",
+        encoding="utf-8",
+    )
+
+    prefs_path.write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "theme": "dark",
+                "recent_projects": [
+                    {"name": "ProjAlpha", "root": str(proj_a)},
+                    {"name": "ProjBeta", "root": str(proj_b)},
+                ],
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+
+    edge_proc, cdp = base.start_headless_edge(tmp_dir / "edge_profile")
+    try:
+        srv, url = start_ui_with_env(["--no-cache"], proj_a, prefs_path)
+        try:
+            base.navigate_and_wait(cdp, url)
+            # 1. Förvalt standardtema är dark (Obsidian Charcoal)
+            base.wait_until(lambda: cdp.eval("document.documentElement.dataset.theme === 'dark'"))
+            # 2. Klicka på klossen core_calc -> verifiera Kopplade tester + Billigast att klippa cirkel
+            pt = cdp.eval(
+                "(() => { const b = window.__NORDARCH_DEBUG__.getSnapshot().blocks.find(x => x.id === 'core_calc'); "
+                "return window.__NORDARCH_DEBUG__.worldToClient(b.rect.x + b.rect.w / 2, b.rect.y + b.rect.h / 2); })()"
+            )
+            cdp.click(pt["x"], pt["y"])
+            base.wait_until(lambda: cdp.eval("window.__NORDARCH_DEBUG__.getSnapshot().selectedBlockIds[0] === 'core_calc'"))
+            base.wait_until(lambda: "test_core_calc.py" in (cdp.eval("document.getElementById('side-panel').innerText") or ""))
+            panel_txt = cdp.eval("document.getElementById('side-panel').innerText") or ""
+            assert "billigast att klippa cirkel" in panel_txt.lower() or "cheapest cycle cut" in panel_txt.lower(), panel_txt
+            assert "src/core_calc.py → src/app_runner.py" in panel_txt, panel_txt
+            assert "import_match" not in panel_txt, f"Rå enum-etikett läckte till UI: {panel_txt}"
+            cdp.eval("window.__NORDARCH_DEBUG__.renderNow()")
+            cdp.screenshot(base.SHOTS_DIR / "24_etapp13_14_obsidian_cycle_tests.png")
+
+            # 3. Byt tema till Nordic Pine & Brass och kontrollera att user_prefs sparar det
+            cdp.eval("(() => { const s = document.getElementById('select-theme'); s.value = 'nordic_pine'; s.dispatchEvent(new Event('change', { bubbles: true })); })()")
+            base.wait_until(lambda: cdp.eval("document.documentElement.dataset.theme === 'nordic_pine'"))
+            def prefs_has(token: str) -> bool:
+                try:
+                    return token in prefs_path.read_text(encoding="utf-8")
+                except OSError:
+                    return False
+
+            base.wait_until(lambda: prefs_has("nordic_pine"))
+            cdp.eval("window.__NORDARCH_DEBUG__.renderNow()")
+            cdp.screenshot(base.SHOTS_DIR / "25_etapp13_nordic_pine.png")
+
+            # 4. Byt projekt via Projektväxlaren till ProjBeta -> temat består trots gammal layout + .sln-beroenden syns!
+            base.wait_until(lambda: not cdp.eval("document.getElementById('select-project').classList.contains('hidden')"))
+            cdp.eval(f"(() => {{ const s = document.getElementById('select-project'); s.value = {json.dumps(str(proj_b))}; s.dispatchEvent(new Event('change', {{ bubbles: true }})); }})()")
+            base.wait_until(lambda: (cdp.eval("document.getElementById('project-name').textContent") or "").strip() == "ProjBeta")
+            assert cdp.eval("document.documentElement.dataset.theme === 'nordic_pine'"), "Användarsparat tema ska överleva projektets gamla layout"
+            panel_b = cdp.eval("document.getElementById('side-panel').innerText") or ""
+            assert "NordDemo" in panel_b and "NordApp → NordCore" in panel_b, f"Saknade .sln-beroenden i sidopanelen: {panel_b}"
+            cdp.eval("window.__NORDARCH_DEBUG__.renderNow()")
+            cdp.screenshot(base.SHOTS_DIR / "26_etapp13_project_switched.png")
+            print("ETAPP 13+14 UI E2E GRÖN! (Obsidian default, Nordic Pine, Projektväxlare, Cirkelklipp & Tester)")
+        finally:
+            srv.terminate()
+            srv.wait(timeout=5)
+        assert not cdp.errors, f"Webbläsarfel: {cdp.errors}"
+        return 0
+    finally:
+        cdp.close()
+        edge_proc.terminate()
+        try:
+            edge_proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            edge_proc.kill()
+        try:
+            shutil.rmtree(tmp_dir, onexc=base.rm_readonly)
+        except OSError:
+            pass
+
+
+if __name__ == "__main__":
+    sys.exit(main())

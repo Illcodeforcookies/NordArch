@@ -1,14 +1,16 @@
-use crate::analyzer::{compute_ui_model, evaluate_architecture_with_docs};
-use crate::schema::LayoutSpec;
+use crate::analyzer::{
+    attach_block_tests, attach_solutions, compute_ui_model, evaluate_architecture_with_docs,
+};
+use crate::schema::{is_valid_theme_name, LayoutSpec};
 use crate::storage::{
     load_arch_spec_in_root, load_layout_spec, load_or_scan_project, load_proposals,
-    write_layout_atomic,
+    load_user_prefs, record_recent_project, write_layout_atomic,
 };
 use std::io::Write;
 use std::path::Path;
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 use tiny_http::{Method, Request, Server};
@@ -19,6 +21,8 @@ mod local_server_http;
 mod local_server_api;
 #[path = "local_server_open.rs"]
 mod local_server_open;
+#[path = "local_server_projects.rs"]
+mod local_server_projects;
 
 pub use local_server_http::{LocalServerError, UiServerConfig};
 use local_server_http::{
@@ -86,6 +90,13 @@ impl Drop for UiServerHandle {
 pub fn start_ui_server(config: UiServerConfig) -> Result<UiServerHandle, LocalServerError> {
     // Validera att projektet går att ladda direkt vid start så fel ger snabb återkoppling.
     let _ = build_ui_model_json(&config)?;
+    if let Some(prefs_path) = config.user_prefs_path.as_deref() {
+        if let Ok(spec) = load_arch_spec_in_root(&config.project_root, &config.arch_path) {
+            if let Err(err) = record_recent_project(prefs_path, &spec.meta.project, &config.project_root) {
+                eprintln!("Varning: kunde inte uppdatera senaste projekt i {}: {err}", prefs_path.display());
+            }
+        }
+    }
 
     let addr = ("127.0.0.1", config.port);
     let server = Server::http(addr)
@@ -98,7 +109,7 @@ pub fn start_ui_server(config: UiServerConfig) -> Result<UiServerHandle, LocalSe
 
     let server_arc = Arc::new(server);
     let stop = Arc::new(AtomicBool::new(false));
-    let shared_cfg = Arc::new(config);
+    let shared_cfg = Arc::new(RwLock::new(config));
     let mut threads = Vec::with_capacity(WORKER_THREADS);
 
     for _ in 0..WORKER_THREADS {
@@ -141,10 +152,22 @@ pub fn serve_ui(config: UiServerConfig, open_browser: bool) -> Result<(), LocalS
     }
 }
 
-fn handle_request(mut req: Request, config: &UiServerConfig) {
+fn handle_request(mut req: Request, shared_cfg: &RwLock<UiServerConfig>) {
     let raw_url = req.url().to_string();
     let path = raw_url.split('?').next().unwrap_or("/");
     let method = req.method().clone();
+    if method == Method::Post && path == "/api/projects/switch" {
+        local_server_projects::handle_project_switch_post(req, shared_cfg);
+        return;
+    }
+    let config = match shared_cfg.read() {
+        Ok(guard) => guard.clone(),
+        Err(_) => {
+            respond_error(req, 500, "Kunde inte läsa serverns projekttillstånd.");
+            return;
+        }
+    };
+    let config = &config;
 
     match (&method, path) {
         (Method::Get, "/" | "/index.html") => {
@@ -223,6 +246,12 @@ fn handle_request(mut req: Request, config: &UiServerConfig) {
         }
         (Method::Get, "/api/refs") => {
             local_server_api::handle_refs_get(req, &raw_url, config);
+        }
+        (Method::Get, "/api/projects") => {
+            local_server_projects::handle_projects_get(req, config);
+        }
+        (Method::Post, "/api/prefs") => {
+            local_server_projects::handle_prefs_post(req, config);
         }
         (Method::Post, "/api/open") => {
             local_server_open::handle_open_post(req, config);
@@ -324,6 +353,20 @@ fn build_ui_model_json(config: &UiServerConfig) -> Result<String, LocalServerErr
         None => None,
     };
     let mut model = compute_ui_model(&analysis, saved_layout.as_ref());
+    attach_block_tests(&mut model, &analysis, &snapshot.test_files);
+    attach_solutions(&mut model, &snapshot.solutions, &snapshot.cs_projects);
+    if let Some(prefs) = config
+        .user_prefs_path
+        .as_deref()
+        .and_then(|p| load_user_prefs(p).ok())
+    {
+        if prefs.theme.is_some() {
+            model.theme = prefs.theme;
+        }
+        if model.lang.is_none() && prefs.lang.is_some() {
+            model.lang = prefs.lang;
+        }
+    }
     model.read_only = !config.arch_write_enabled;
     model.git_base_ref = config.default_base_ref.clone();
     if let Some(dir) = &config.proposals_dir {
@@ -345,10 +388,7 @@ fn parse_and_validate_layout(bytes: &[u8]) -> Result<LayoutSpec, String> {
         }
     }
     if let Some(theme) = &layout.theme {
-        if !matches!(
-            theme.as_str(),
-            "default" | "dark" | "high_contrast" | "colorblind"
-        ) {
+        if !is_valid_theme_name(theme) {
             return Err(format!("Ogiltigt tema i layout-JSON: '{theme}'."));
         }
     }

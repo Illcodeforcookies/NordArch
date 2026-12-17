@@ -110,6 +110,7 @@ pub fn discover_init_inputs(
                     mtime_ns: 0,
                     global_usings: info.global_usings,
                     removed_usings: info.removed_usings,
+                    project_refs: info.project_refs,
                 });
             }
             continue;

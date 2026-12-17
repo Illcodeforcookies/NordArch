@@ -11,7 +11,7 @@ import { createSpotlight } from "./spotlight.js";
 
 const byId = (id) => document.getElementById(id);
 const els = {
-  projectName: byId("project-name"), readonlyBadge: byId("readonly-badge"), healthPill: byId("health-pill"),
+  projectName: byId("project-name"), selectProject: byId("select-project"), readonlyBadge: byId("readonly-badge"), healthPill: byId("health-pill"),
   btnZoomSystem: byId("btn-zoom-system"), btnZoomCity: byId("btn-zoom-city"),
   countZones: byId("count-zones"), countBlocks: byId("count-blocks"),
   btnProblems: byId("btn-problems"), countProblems: byId("count-problems"),
@@ -34,7 +34,7 @@ const els = {
 const appState = {
   model: null,
   lang: normalizeLang(safeLocalGet("nordarch.lang", "sv")),
-  theme: normalizeTheme(safeLocalGet("nordarch.theme", "default")),
+  theme: normalizeTheme(safeLocalGet("nordarch.theme", "dark")),
   zoomLevel: "city",
   activeLens: "map",
   onlyProblems: false,
@@ -263,8 +263,7 @@ const actions = createActionController({
       appState.spotlightPrimary = selectBlockId;
       appState.customIntent = null;
     }
-    await loadModel(true);
-    if (appState.activeLens === "map") mapCanvas.fitAll();
+    await loadModel(true, appState.activeLens === "map");
     await liveCtrl.syncFromServer();
   },
 });
@@ -288,7 +287,7 @@ const spotlight = createSpotlight({
   },
 });
 
-async function loadModel(preserveCamera = false) {
+async function loadModel(preserveCamera = false, fitAfter = false) {
   let model = null;
   if (!preserveCamera) {
     const bootEl = document.getElementById("nordarch-boot");
@@ -323,7 +322,7 @@ async function loadModel(preserveCamera = false) {
       fetchGhostDiff();
     }
   }
-  mapCanvas.setModel(model, preserveCamera);
+  mapCanvas.setModel(model, preserveCamera && !fitAfter);
   if (appState.showGhost && preserveCamera) {
     fetchGhostDiff();
   }
@@ -386,6 +385,58 @@ els.btnDocs.addEventListener("click", () => {
 });
 els.btnTheme.addEventListener("click", prefs.toggleTheme);
 els.selectTheme?.addEventListener("change", (ev) => prefs.setTheme(ev.target.value));
+async function loadProjectsList() {
+  if (!els.selectProject) return;
+  try {
+    const res = await fetch("/api/projects", { cache: "no-store" });
+    if (!res.ok) return;
+    const data = await res.json();
+    const list = data.projects || [];
+    els.selectProject.innerHTML = "";
+    for (const p of list) {
+      const opt = document.createElement("option");
+      opt.value = p.root;
+      opt.textContent = p.name;
+      if (p.root === data.current_root) opt.selected = true;
+      els.selectProject.appendChild(opt);
+    }
+    els.selectProject.classList.toggle("hidden", list.length <= 1);
+    els.projectName?.classList.toggle("hidden", list.length > 1);
+  } catch (err) {
+    console.warn("loadProjectsList failed:", err);
+  }
+}
+els.selectProject?.addEventListener("change", async (ev) => {
+  const nextRoot = ev.target.value;
+  if (!nextRoot) return;
+  try {
+    const res = await fetch("/api/projects/switch", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ root: nextRoot }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      showToast(t(appState.lang, "project.switch_err", { msg: data.error || res.status }));
+      await loadProjectsList();
+      return;
+    }
+    appState.selectedBlockIds = [];
+    appState.selectedZoneId = null;
+    appState.spotlightPrimary = null;
+    appState.showDrift = false;
+    appState.showDocs = false;
+    appState.showGhost = false;
+    appState.ghostDiff = null;
+    appState.ghostError = null;
+    await loadModel(false);
+    await loadProjectsList();
+    await liveCtrl.syncFromServer();
+    showToast(t(appState.lang, "project.switched", { name: data.project || "" }));
+  } catch (err) {
+    showToast(t(appState.lang, "project.switch_err", { msg: err.message }));
+  }
+});
 for (const btn of els.lensBtns) {
   btn.addEventListener("click", () => {
     appState.activeLens = btn.getAttribute("data-lens") || "map";
@@ -440,7 +491,10 @@ window.addEventListener("keydown", (ev) => {
 });
 
 loadModel(false)
-  .then(() => liveCtrl.start())
+  .then(() => {
+    loadProjectsList();
+    liveCtrl.start();
+  })
   .catch((err) => {
     console.error("Kunde inte ladda NordArch UI:", err);
     els.sidePanel.textContent = `Load error: ${err.message}`;
