@@ -469,3 +469,50 @@ fn brief_report_and_formatter_cover_sv_en_json_and_strict_token_budget() {
     assert_eq!(mapped_cs["domain_cs"][0].path, "MyApp.Tests/OrderTests.cs");
     assert_eq!(mapped_cs["domain_cs"][0].match_kind, TestMatchKind::ImportMatch);
 }
+
+#[test]
+fn format_brief_never_leaves_orphaned_section_headers_and_balances_large_blocks() {
+    use nordarch::analyzer::{BlockTestLink, BriefMatrixItem, BriefNeighborContracts, FocusDoc, FocusFile};
+
+    let files = (0..30).map(|i| FocusFile { path: format!("src/analyzer_sub_{i:02}.rs"), lines: 180 + i, max_lines: 600 }).collect();
+    let tests = (0..19).map(|i| BlockTestLink { path: format!("tests/analyzer_case_{i:02}_tests.rs"), match_kind: if i == 0 { TestMatchKind::MatrixDeclared } else { TestMatchKind::ImportMatch }, lines: 120 + i }).collect();
+    let docs = (0..6).map(|i| FocusDoc { id: format!("doc_{i}"), path: format!("docs/GUIDE_{i}.md"), title: format!("Guide {i}"), summary: "S".into(), exists: true }).collect();
+    let own_contracts = (0..8).map(|i| format!("src/analyzer.rs:{}: pub fn evaluate_step_{i}(spec: &ArchSpec) -> Result<(), Error>", 20 + i * 5)).collect();
+    let neighbor_contracts = (0..5).map(|i| BriefNeighborContracts {
+        block_id: format!("neighbor_{i}"),
+        relation: if i < 2 { "dependency" } else { "caller" }.into(),
+        contracts: vec![format!("pub fn handle_a_{i}()"), format!("pub fn handle_b_{i}()"), format!("pub fn handle_c_{i}()")],
+    }).collect();
+    let report = BriefReport {
+        target: "analyzer".into(), block_id: "analyzer".into(), zone_id: "analysis".into(), layer: 1,
+        status: BlockStatus::Active, tags: vec!["pure".into()], facade: Some("src/analyzer.rs".into()),
+        summary: "Filgraf, DFS-cirkelkontroll, zon-/tagg-/fasadregler, transitiv reduktion, impact, patch-motor och klosslayout.".into(),
+        allowed_zone_deps: vec!["foundation".into()], forbid_rules: vec!["pure -/-> [http,io,shell,ui]".into()],
+        files, own_contracts, neighbor_contracts, docs, learnings: Vec::new(), findings: Vec::new(), cycle_cuts: Vec::new(),
+        matrix_items: vec![
+            BriefMatrixItem { matrix_id: "m1".into(), row: "Cirkel".into(), col: "Svar".into(), expect: "RÖD (exit 1) med exakt filkedja".into(), test: Some("tests/analyzer_tests.rs".into()), is_gap: false },
+            BriefMatrixItem { matrix_id: "m1".into(), row: "Över tak".into(), col: "Svar".into(), expect: "RÖD (exit 1) i check; gul varning från 90%".into(), test: None, is_gap: true },
+        ],
+        tests, impact_blocks: vec!["agent_format".into(), "local_server".into(), "main".into(), "storage".into()],
+    };
+
+    for lang in [OutputLang::Sv, OutputLang::En] {
+        let out = format_brief(&report, &FormatOptions { max_tokens: DEFAULT_BRIEF_MAX_TOKENS, json: false, lang });
+        assert!(estimate_tokens(&out) <= DEFAULT_BRIEF_MAX_TOKENS);
+        assert!(out.contains("[OK]") || out.contains("[LUCKA]") || out.contains("[GAP]"), "Saknar matrisinnehåll:\n{out}");
+        assert!(out.contains("evaluate_step_0"), "Saknar kontraktsinnehåll:\n{out}");
+
+        for budget in [40usize, 80, 120, 160, 200, 240, 280, 320, 360, 400, 440, 480] {
+            let bounded = format_brief(&report, &FormatOptions { max_tokens: budget, json: false, lang });
+            assert!(estimate_tokens(&bounded) <= budget, "Överskred {budget}:\n{bounded}");
+            let lines: Vec<&str> = bounded.lines().collect();
+            for pair in lines.windows(2) {
+                if pair[1].starts_with("... (+") {
+                    let prev = pair[0].trim();
+                    let bare = prev.ends_with(':') && ["MATRIS", "MATRIX", "KONTRAKT", "CONTRACTS", "GRANNAR", "NEIGHBORS"].iter().any(|p| prev.starts_with(p));
+                    assert!(!bare, "Avhuggen rubrik '{prev}' vid budget {budget}:\n{bounded}");
+                }
+            }
+        }
+    }
+}

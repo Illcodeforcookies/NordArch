@@ -44,7 +44,10 @@ pub fn format_brief(report: &BriefReport, opts: &FormatOptions) -> String {
         ));
     }
 
-    let mut lines = vec![header, format!("{}: {}", l.summary, report.summary)];
+    let mut lines = vec![
+        BriefLine::body(header),
+        BriefLine::body(format!("{}: {}", l.summary, report.summary)),
+    ];
 
     let allowed_str = if report.allowed_zone_deps.is_empty() {
         "-".to_string()
@@ -56,19 +59,19 @@ pub fn format_brief(report: &BriefReport, opts: &FormatOptions) -> String {
     } else {
         join_capped(&report.forbid_rules, 3, "; ")
     };
-    lines.push(format!(
+    lines.push(BriefLine::body(format!(
         "{}: {}=[{}] · {}=[{}]",
         if sv { "REGLER" } else { "RULES" },
         if sv { "tillåtna" } else { "allowed" },
         allowed_str,
         if sv { "förbjudna" } else { "forbid" },
         forbid_str
-    ));
-    lines.push(if sv {
+    )));
+    lines.push(BriefLine::body(if sv {
         "REGEL: Läs alltid källfilerna som ska ändras före redigering.".to_string()
     } else {
         "RULE: Always read the source files you modify before editing.".to_string()
-    });
+    }));
 
     if !report.files.is_empty() {
         let items: Vec<String> = report
@@ -76,20 +79,20 @@ pub fn format_brief(report: &BriefReport, opts: &FormatOptions) -> String {
             .iter()
             .map(|f| format!("{} {}/{}", f.path, f.lines, f.max_lines))
             .collect();
-        lines.push(format!(
+        lines.push(BriefLine::body(format!(
             "{} ({}): {}",
             l.files_upper,
             report.files.len(),
-            join_capped(&items, 8, ", ")
-        ));
+            join_capped(&items, 3, ", ")
+        )));
     }
 
     if !report.impact_blocks.is_empty() {
-        lines.push(format!(
+        lines.push(BriefLine::body(format!(
             "{}: [{}]",
             l.impact,
             join_capped(&report.impact_blocks, 8, ", ")
-        ));
+        )));
     }
 
     for f in report.findings.iter().take(4) {
@@ -100,20 +103,20 @@ pub fn format_brief(report: &BriefReport, opts: &FormatOptions) -> String {
             .map(short_file_name)
             .unwrap_or(&report.block_id);
         let msg = localize_finding_message(&f.rule, &f.message, opts.lang);
-        lines.push(format!("{} {sev} [{}] {loc}: {msg}", l.finding, f.rule));
+        lines.push(BriefLine::body(format!("{} {sev} [{}] {loc}: {msg}", l.finding, f.rule)));
     }
     if report.findings.len() > 4 {
-        lines.push(format!(
+        lines.push(BriefLine::body(format!(
             "{}: +{} {} ({})",
             l.findings,
             report.findings.len() - 4,
             l.more_word,
             l.use_json_hint
-        ));
+        )));
     }
 
     for advice in report.cycle_cuts.iter().take(3) {
-        lines.push(format_cycle_cut_line(advice, sv));
+        lines.push(BriefLine::body(format_cycle_cut_line(advice, sv)));
     }
 
     if !report.tests.is_empty() {
@@ -122,12 +125,12 @@ pub fn format_brief(report: &BriefReport, opts: &FormatOptions) -> String {
             .iter()
             .map(|t| format!("{} [{}]", t.path, test_match_label(t.match_kind)))
             .collect();
-        lines.push(format!(
+        lines.push(BriefLine::body(format!(
             "{} ({}): {}",
             if sv { "TESTER" } else { "TESTS" },
             report.tests.len(),
-            join_capped(&test_items, 6, ", ")
-        ));
+            join_capped(&test_items, 3, ", ")
+        )));
     }
 
     if !report.docs.is_empty() {
@@ -136,23 +139,23 @@ pub fn format_brief(report: &BriefReport, opts: &FormatOptions) -> String {
             .iter()
             .map(|d| format!("{}({})", d.id, d.path))
             .collect();
-        lines.push(format!(
+        lines.push(BriefLine::body(format!(
             "{}: {}",
             l.docs_upper,
-            join_capped(&doc_items, 6, ", ")
-        ));
+            join_capped(&doc_items, 3, ", ")
+        )));
     }
 
     if !report.learnings.is_empty() {
-        lines.push(format!(
+        lines.push(BriefLine::body(format!(
             "{}: {}",
             if sv { "LÄRDOMAR" } else { "LEARNINGS" },
             join_capped(&report.learnings, 4, " | ")
-        ));
+        )));
     }
 
     if !report.matrix_items.is_empty() {
-        lines.push(format!("{} ({}):", l.matrix, report.matrix_items.len()));
+        lines.push(BriefLine::header(format!("{} ({}):", l.matrix, report.matrix_items.len())));
         for item in report.matrix_items.iter().take(4) {
             let tag = match (item.is_gap, sv) {
                 (true, true) => "LUCKA",
@@ -164,58 +167,144 @@ pub fn format_brief(report: &BriefReport, opts: &FormatOptions) -> String {
                 .as_deref()
                 .filter(|s| !s.trim().is_empty())
                 .unwrap_or(if sv { "saknar test" } else { "no test" });
-            lines.push(format!(
-                "  [{tag}] {} {}/{}: {} ({test_str})",
-                item.matrix_id, item.row, item.col, item.expect
-            ));
+            let row_line = compact_line(
+                &format!(
+                    "[{tag}] {} {}/{}: {} ({test_str})",
+                    item.matrix_id, item.row, item.col, item.expect
+                ),
+                96,
+            );
+            lines.push(BriefLine::body(format!("  {row_line}")));
         }
         if report.matrix_items.len() > 4 {
-            lines.push(format!(
+            lines.push(BriefLine::body(format!(
                 "  ... (+{} {})",
                 report.matrix_items.len() - 4,
                 l.more_word
-            ));
+            )));
         }
     }
 
     if !report.own_contracts.is_empty() {
-        lines.push(format!(
+        lines.push(BriefLine::header(format!(
             "{} ({}):",
             if sv { "KONTRAKT" } else { "CONTRACTS" },
             report.own_contracts.len()
-        ));
-        for c in report.own_contracts.iter().take(4) {
-            lines.push(format!("  {}", compact_line(c, 96)));
+        )));
+        for c in report.own_contracts.iter().take(3) {
+            lines.push(BriefLine::body(format!("  {}", compact_line(c, 72))));
         }
-        if report.own_contracts.len() > 4 {
-            lines.push(format!(
+        if report.own_contracts.len() > 3 {
+            lines.push(BriefLine::body(format!(
                 "  ... (+{} {})",
-                report.own_contracts.len() - 4,
+                report.own_contracts.len() - 3,
                 l.more_word
-            ));
+            )));
         }
     }
 
     if !report.neighbor_contracts.is_empty() {
-        lines.push(format!("{}:", if sv { "GRANNAR" } else { "NEIGHBORS" }));
-        for nbr in &report.neighbor_contracts {
+        lines.push(BriefLine::header(format!("{}:", if sv { "GRANNAR" } else { "NEIGHBORS" })));
+        for nbr in report.neighbor_contracts.iter().take(4) {
             let rel = match (nbr.relation.as_str(), sv) {
                 ("dependency", true) => "beroende",
                 ("dependency", false) => "dep",
                 (_, true) => "anropare",
                 (_, false) => "caller",
             };
-            let compact: Vec<String> = nbr.contracts.iter().take(3).map(|s| compact_line(s, 64)).collect();
+            let compact: Vec<String> = nbr.contracts.iter().take(2).map(|s| compact_line(s, 56)).collect();
             let contracts_str = if compact.is_empty() {
                 "-".to_string()
             } else {
                 compact.join(" ; ")
             };
-            lines.push(format!("  {} ({rel}): {contracts_str}", nbr.block_id));
+            lines.push(BriefLine::body(format!("  {} ({rel}): {contracts_str}", nbr.block_id)));
+        }
+        if report.neighbor_contracts.len() > 4 {
+            lines.push(BriefLine::body(format!(
+                "  ... (+{} {})",
+                report.neighbor_contracts.len() - 4,
+                l.more_word
+            )));
         }
     }
 
-    apply_token_budget(&lines, opts.max_tokens, l.use_json_hint, l.more_word)
+    apply_brief_token_budget(&lines, opts.max_tokens, l.use_json_hint, l.more_word)
+}
+
+struct BriefLine {
+    text: String,
+    is_header: bool,
+}
+
+impl BriefLine {
+    fn body(text: String) -> Self {
+        Self { text, is_header: false }
+    }
+
+    fn header(text: String) -> Self {
+        Self { text, is_header: true }
+    }
+}
+
+fn apply_brief_token_budget(
+    lines: &[BriefLine],
+    max_tokens: usize,
+    hint: &str,
+    more: &str,
+) -> String {
+    let budget = max_tokens.max(1);
+    let full = lines
+        .iter()
+        .map(|l| l.text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    if super::estimate_tokens(&full) <= budget {
+        return full;
+    }
+
+    let mut kept: Vec<&BriefLine> = Vec::new();
+    for (idx, line) in lines.iter().enumerate() {
+        let remaining = lines.len().saturating_sub(idx + 1);
+        let mut candidate: Vec<&str> = kept.iter().map(|l| l.text.as_str()).collect();
+        candidate.push(line.text.as_str());
+        let trailer = (remaining > 0).then(|| format!("... (+{remaining} {more}; {hint})"));
+        if let Some(ref tr) = trailer {
+            candidate.push(tr.as_str());
+        }
+        if super::estimate_tokens(&candidate.join("\n")) <= budget {
+            kept.push(line);
+        } else {
+            break;
+        }
+    }
+
+    while kept.last().is_some_and(|l| l.is_header) {
+        kept.pop();
+    }
+
+    while !kept.is_empty() {
+        let remaining = lines.len().saturating_sub(kept.len());
+        let prefix = kept
+            .iter()
+            .map(|l| l.text.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
+        if remaining == 0 {
+            return prefix;
+        }
+        if let Some(fitted) = super::append_fitting_trailer(&prefix, remaining, hint, more, budget)
+        {
+            return fitted;
+        }
+        kept.pop();
+        while kept.last().is_some_and(|l| l.is_header) {
+            kept.pop();
+        }
+    }
+
+    let plain: Vec<String> = lines.iter().map(|l| l.text.clone()).collect();
+    apply_token_budget(&plain, budget, hint, more)
 }
 
 fn compact_line(s: &str, max_chars: usize) -> String {

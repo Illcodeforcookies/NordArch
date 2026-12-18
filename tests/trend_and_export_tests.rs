@@ -241,6 +241,78 @@ fn collect_git_trend_points_tracks_improvement_read_only_and_skips_missing_arch(
 }
 
 #[test]
+fn collect_git_trend_points_falls_back_to_disk_or_external_arch_on_day_one_read_only() {
+    let repo = TempDirGuard::new("trend_day_one_repo");
+    let root = repo.path();
+    init_git_repo(root);
+
+    write_utf8(&root.join("src/model.py"), "import service\ndef a():\n    return 1\n");
+    write_utf8(&root.join("src/service.py"), "import model\ndef b():\n    return 2\n");
+    git_commit(root, "commit 1 cirkel och regelbrott");
+
+    write_utf8(&root.join("src/model.py"), "def a():\n    return 1\n");
+    write_utf8(&root.join("src/service.py"), "import model\ndef b():\n    return 2\n");
+    write_utf8(&root.join("src/orphan.py"), "def extra():\n    return 3\n");
+    git_commit(root, "commit 2 gul drift");
+
+    std::fs::remove_file(root.join("src/orphan.py")).expect("remove orphan");
+    git_commit(root, "commit 3 helt grönt");
+
+    let arch_json = r#"{
+      "schema_version": 1,
+      "meta": { "project": "DayOneTrend", "languages": ["python"], "roots": ["src"] },
+      "rules": {
+        "max_file_lines": 600,
+        "allow_cycles": false,
+        "unmapped_file_mode": "warn_quarantine",
+        "forbid_tag_deps": [
+          { "from_tag": "pure", "to_tags": ["io"], "reason": "Ingen I/O i ren kärna." }
+        ]
+      },
+      "zones": [
+        { "id": "core", "name": "Grund", "layer": 0, "allowed_deps": [] },
+        { "id": "app", "name": "App", "layer": 1, "allowed_deps": ["core"] }
+      ],
+      "blocks": [
+        { "id": "model", "zone": "core", "status": "active", "tags": ["pure"], "summary": "Kärna", "paths": ["src/model.py"] },
+        { "id": "service", "zone": "app", "status": "active", "tags": ["io"], "summary": "Tjänst", "paths": ["src/service.py"] }
+      ]
+    }"#;
+
+    let ext_dir = TempDirGuard::new("trend_day_one_ext");
+    let ext_arch = ext_dir.path().join("external_arch.json");
+    write_utf8(&ext_arch, arch_json);
+
+    let before_ext = snapshot_tree(root);
+    let points_ext = collect_git_trend_points(root, &ext_arch, 6)
+        .expect("ska falla tillbaka på extern --arch när Git saknar docs/arch.json");
+    assert_eq!(before_ext, snapshot_tree(root));
+    assert_eq!(points_ext.len(), 3);
+    assert_eq!(points_ext[0].subject, "commit 1 cirkel och regelbrott");
+    assert_eq!(points_ext[1].subject, "commit 2 gul drift");
+    assert_eq!(points_ext[2].subject, "commit 3 helt grönt");
+    assert!(points_ext[0].red_count > 0 && points_ext[0].cycle_count > 0);
+    assert!(points_ext[1].red_count == 0 && points_ext[1].yellow_count > 0);
+    assert_eq!((points_ext[2].red_count, points_ext[2].yellow_count), (0, 0));
+    let rep_ext = build_trend_report("DayOneTrend", points_ext);
+    assert!(rep_ext.delta_red < 0 && rep_ext.delta_cycles < 0);
+
+    let local_arch = root.join("docs/arch.json");
+    write_utf8(&local_arch, arch_json);
+    let before_local = snapshot_tree(root);
+    let points_local = collect_git_trend_points(root, &local_arch, 6)
+        .expect("ska falla tillbaka på ocommittad lokal docs/arch.json");
+    assert_eq!(before_local, snapshot_tree(root));
+    assert_eq!(points_local.len(), 3);
+
+    let ext_bad = ext_dir.path().join("bad_arch.json");
+    write_utf8(&ext_bad, "{ trasig json");
+    let bad_err = collect_git_trend_points(root, &ext_bad, 6)
+        .expect_err("trasig fallback-arch måste returnera fel");
+    assert!(bad_err.message.contains("docs/arch.json"), "{}", bad_err.message);
+}
+
+#[test]
 fn format_trend_supports_sv_en_json_and_strict_token_budget() {
     let report = build_trend_report(
         "NordArch",

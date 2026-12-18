@@ -103,6 +103,10 @@
     2. Privatiserade 5 interna konstanter i `src/analyzer_setup.rs`, vilket nollade `possibly_unused` till **0 i samtliga 11 byggklossar** (både Rust och UI).
     3. Lade till kanoniskt rotlås (`ensure_within_project_root`) i `src/storage_learnings.rs` mot symlink-flykt utanför projektroten.
 
+- **D19 (2026-12-18) — Etapp 19A: Dag 1-stöd i `nordarch trend` & rubriksäker `brief`-budgetering:**
+  - Utökade `collect_git_trend_points` (`src/storage_trend.rs` + acyklisk intern `load_git_snapshot_for_spec` i `src/storage_git.rs`) så `nordarch trend` och `/api/trend` faller tillbaka skrivskyddat på angiven lokal eller extern `--arch`-fil mot Git-historiken när `0` av de senaste `N` commitsen innehåller `docs/arch.json` (bevarar exakt historiskt beteende så snart minst en commit har `docs/arch.json`).
+  - Gjorde `format_brief` (`src/agent_format_brief.rs` via delad `append_fitting_trailer` i `src/agent_format.rs`) rubriksäker och balanserad: nakna sektionsrubriker (`MATRIS`/`KONTRAKT`/`GRANNAR`) lämnas aldrig direkt före `... (+N fler)`, och standardbudgeten (`480` tokens) rymmer nu både `MATRIS` och `KONTRAKT` även på stora klossar som `analyzer`.
+
 
 
 

@@ -383,7 +383,7 @@ fn format_files_preview(items: &[String], limit: usize) -> String {
     format!("{} (+{})", shown.join(", "), items.len() - limit)
 }
 
-fn append_fitting_trailer(prefix: &str, remaining: usize, hint: &str, more: &str, budget: usize) -> Option<String> {
+pub(super) fn append_fitting_trailer(prefix: &str, remaining: usize, hint: &str, more: &str, budget: usize) -> Option<String> {
     for trailer in [format!("... (+{remaining} {more}; {hint})"), format!("... (+{remaining})")] {
         let combined = format!("{prefix}\n{trailer}");
         if estimate_tokens(&combined) <= budget { return Some(combined); }

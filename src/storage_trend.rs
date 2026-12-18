@@ -83,7 +83,7 @@ pub fn collect_git_trend_points(
     let mut points = Vec::with_capacity(entries.len());
     let mut last_err: Option<String> = None;
 
-    for entry in entries {
+    for entry in &entries {
         let (_resolved, spec, snap) =
             match super::load_git_baseline(project_root, arch_path, &entry.commit) {
                 Ok(baseline) => baseline,
@@ -106,6 +106,49 @@ pub fn collect_git_trend_points(
             &entry.subject,
             &analysis,
         ));
+    }
+
+    // Dag 1-stöd: om ingen av de senaste commitsen hade docs/arch.json i Git,
+    // men en giltig lokal/extern kartfil finns på disk, utvärdera historiken skrivskyddat mot den.
+    if points.is_empty() && arch_path.is_file() {
+        match super::storage_includes::load_arch_spec_in_root(project_root, arch_path) {
+            Ok(fallback_spec) => {
+                for entry in &entries {
+                    let (_resolved, snap) = match super::storage_git::load_git_snapshot_for_spec(
+                        project_root,
+                        &fallback_spec,
+                        &entry.commit,
+                    ) {
+                        Ok(res) => res,
+                        Err(err) => {
+                            last_err = Some(err.message);
+                            continue;
+                        }
+                    };
+                    let analysis = match evaluate_architecture_with_docs(
+                        &fallback_spec,
+                        &snap.files,
+                        &snap.docs,
+                        false,
+                    ) {
+                        Ok(a) => a,
+                        Err(err) => {
+                            last_err = Some(err.message);
+                            continue;
+                        }
+                    };
+                    points.push(trend_point_from_analysis(
+                        &entry.commit,
+                        &entry.date,
+                        &entry.subject,
+                        &analysis,
+                    ));
+                }
+            }
+            Err(err) => {
+                last_err = Some(err.message);
+            }
+        }
     }
 
     if points.is_empty() {

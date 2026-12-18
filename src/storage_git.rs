@@ -87,11 +87,10 @@ fn normalize_abs_cmp(p: &Path) -> String {
     stripped.trim_end_matches('/').to_string()
 }
 
-fn resolve_repo_paths_and_verify(
+fn resolve_repo_prefix_and_verify(
     project_root: &Path,
-    arch_path: &Path,
     git_ref: &str,
-) -> Result<(String, String), StorageError> {
+) -> Result<(PathBuf, String), StorageError> {
     let rev = format!("{git_ref}^{{commit}}");
     let raw = run_git_bytes(project_root, &["rev-parse", "--show-toplevel", "--verify", &rev])
         .map_err(|_| StorageError::new(format!("Okänd Git-commit/branch: '{git_ref}'.")))?;
@@ -106,6 +105,21 @@ fn resolve_repo_paths_and_verify(
         .unwrap_or_else(|_| PathBuf::from(top_str));
     let canon_root = canonicalize_or_abs(project_root)
         .map_err(|e| StorageError::new(format!("Kunde inte lösa projektrot: {e}")))?;
+
+    let top_s = normalize_abs_cmp(&canon_top);
+    let root_s = normalize_abs_cmp(&canon_root);
+    let repo_prefix = strip_prefix_ci(&root_s, &top_s).ok_or_else(|| {
+        StorageError::new("Projektroten ligger utanför Git-repots toplevel.")
+    })?;
+    Ok((canon_root, repo_prefix))
+}
+
+fn resolve_repo_paths_and_verify(
+    project_root: &Path,
+    arch_path: &Path,
+    git_ref: &str,
+) -> Result<(String, String), StorageError> {
+    let (canon_root, repo_prefix) = resolve_repo_prefix_and_verify(project_root, git_ref)?;
     let canon_arch = canonicalize_or_abs(arch_path).unwrap_or_else(|_| {
         if arch_path.is_absolute() {
             arch_path.to_path_buf()
@@ -113,14 +127,8 @@ fn resolve_repo_paths_and_verify(
             canon_root.join(arch_path)
         }
     });
-
-    let top_s = normalize_abs_cmp(&canon_top);
     let root_s = normalize_abs_cmp(&canon_root);
     let arch_s = normalize_abs_cmp(&canon_arch);
-
-    let repo_prefix = strip_prefix_ci(&root_s, &top_s).ok_or_else(|| {
-        StorageError::new("Projektroten ligger utanför Git-repots toplevel.")
-    })?;
     let arch_rel = strip_prefix_ci(&arch_s, &root_s).unwrap_or_else(|| {
         normalize_rel_path(&arch_path.to_string_lossy())
     });
@@ -281,10 +289,31 @@ pub fn load_git_baseline(
     let (repo_prefix, arch_git_path) =
         resolve_repo_paths_and_verify(project_root, arch_path, &valid_ref)?;
     let spec = load_git_arch_spec(project_root, &valid_ref, &repo_prefix, &arch_git_path)?;
-    let matcher = BlockMatcher::new(&spec).map_err(|e| StorageError::new(e.to_string()))?;
+    let snap = scan_git_tree_for_spec(project_root, &valid_ref, &repo_prefix, &spec)?;
+    Ok((valid_ref, spec, snap))
+}
+
+pub(super) fn load_git_snapshot_for_spec(
+    project_root: &Path,
+    spec: &ArchSpec,
+    base_ref: &str,
+) -> Result<(String, ObservedSnapshot), StorageError> {
+    let valid_ref = validate_git_ref(base_ref)?;
+    let (_canon_root, repo_prefix) = resolve_repo_prefix_and_verify(project_root, &valid_ref)?;
+    let snap = scan_git_tree_for_spec(project_root, &valid_ref, &repo_prefix, spec)?;
+    Ok((valid_ref, snap))
+}
+
+fn scan_git_tree_for_spec(
+    project_root: &Path,
+    valid_ref: &str,
+    repo_prefix: &str,
+    spec: &ArchSpec,
+) -> Result<ObservedSnapshot, StorageError> {
+    let matcher = BlockMatcher::new(spec).map_err(|e| StorageError::new(e.to_string()))?;
     let lang_flags = EnabledLangs::from_spec(&spec.meta.languages);
 
-    let tree_raw = run_git_bytes(project_root, &["ls-tree", "-r", "-z", "--name-only", &valid_ref])?;
+    let tree_raw = run_git_bytes(project_root, &["ls-tree", "-r", "-z", "--name-only", valid_ref])?;
     let mut targets: Vec<(String, String, Option<&'static str>)> = Vec::new();
     let mut csproj_targets: Vec<(String, String)> = Vec::new();
     for entry in tree_raw.split(|&b| b == 0).filter(|s| !s.is_empty()) {
@@ -293,7 +322,7 @@ pub fn load_git_baseline(
         };
         let norm_rel = if repo_prefix.is_empty() {
             normalize_rel_path(git_path)
-        } else if let Some(rel) = strip_prefix_ci(git_path, &repo_prefix) {
+        } else if let Some(rel) = strip_prefix_ci(git_path, repo_prefix) {
             normalize_rel_path(&rel)
         } else {
             continue;
@@ -313,26 +342,22 @@ pub fn load_git_baseline(
     }
     targets.sort_by(|a, b| a.0.cmp(&b.0));
 
-    let mut files = batch_scan_git_blobs(project_root, &valid_ref, &targets, &matcher)?;
-    let cs_projects = load_git_cs_projects(project_root, &valid_ref, &csproj_targets)?;
+    let mut files = batch_scan_git_blobs(project_root, valid_ref, &targets, &matcher)?;
+    let cs_projects = load_git_cs_projects(project_root, valid_ref, &csproj_targets)?;
     if !cs_projects.is_empty() {
         apply_cs_projects_to_files(&mut files, &cs_projects);
     }
-    Ok((
-        valid_ref,
-        spec.clone(),
-        ObservedSnapshot {
-            schema_version: 1,
-            scanner_version: OBSERVED_SCANNER_VERSION,
-            project: spec.meta.project,
-            files,
-            docs: Vec::new(),
-            unindexed_docs: Vec::new(),
-            cs_projects,
-            solutions: Vec::new(),
-            test_files: Vec::new(),
-        },
-    ))
+    Ok(ObservedSnapshot {
+        schema_version: 1,
+        scanner_version: OBSERVED_SCANNER_VERSION,
+        project: spec.meta.project.clone(),
+        files,
+        docs: Vec::new(),
+        unindexed_docs: Vec::new(),
+        cs_projects,
+        solutions: Vec::new(),
+        test_files: Vec::new(),
+    })
 }
 
 fn load_git_cs_projects(
