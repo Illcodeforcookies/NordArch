@@ -45,6 +45,7 @@ pub fn generate_initial_arch(discovery: &InitDiscovery, lang_sv: bool) -> ArchSp
             forbid_tag_deps: Vec::new(),
             rejected_paths: Vec::new(),
             allow_duplicate_symbols: Vec::new(),
+            ignored_cycles: Vec::new(),
         },
         zones: vec![ZoneSpec {
             id: "core".to_string(),
@@ -220,6 +221,7 @@ pub fn generate_initial_arch(discovery: &InitDiscovery, lang_sv: bool) -> ArchSp
             forbid_tag_deps: Vec::new(),
             rejected_paths: Vec::new(),
             allow_duplicate_symbols: Vec::new(),
+            ignored_cycles: Vec::new(),
         },
         zones,
         blocks,

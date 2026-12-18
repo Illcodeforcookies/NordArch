@@ -71,6 +71,7 @@ fn base_spec(zones: Vec<ZoneSpec>, blocks: Vec<BlockSpec>) -> ArchSpec {
             forbid_tag_deps: Vec::new(),
             rejected_paths: Vec::new(),
             allow_duplicate_symbols: Vec::new(),
+            ignored_cycles: Vec::new(),
         },
         zones,
         blocks,

@@ -26,6 +26,7 @@ fn sample_spec() -> ArchSpec {
             }],
             rejected_paths: vec![],
             allow_duplicate_symbols: vec![],
+            ignored_cycles: vec![],
         },
         zones: vec![
             ZoneSpec {
@@ -323,6 +324,7 @@ fn ui_model_500_nodes_has_zero_overlaps_and_fast_layout() {
             forbid_tag_deps: vec![],
             rejected_paths: vec![],
             allow_duplicate_symbols: vec![],
+            ignored_cycles: vec![],
         },
         zones,
         blocks,

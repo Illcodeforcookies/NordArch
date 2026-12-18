@@ -226,6 +226,12 @@ const panelHandlers = {
   onOpenLoc(path, line) {
     openInEditor(path, line, appState.lang, showToast);
   },
+  onIgnoreCycle(cycle) {
+    return actions.ignoreCycle(cycle);
+  },
+  onRestoreCycle(cycle) {
+    return actions.restoreCycle(cycle);
+  },
   async onCopyMission(promptText) {
     appState.lastCopiedPrompt = promptText;
     window.__NORDARCH_LAST_PROMPT__ = promptText;

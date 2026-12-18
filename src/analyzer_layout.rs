@@ -253,6 +253,7 @@ pub fn compute_ui_model(
         solutions: Vec::new(),
         flows: spec.flows.clone(),
         git_base_ref: None,
+        ignored_cycles: spec.rules.ignored_cycles.clone(),
         findings: analysis.report.findings.clone(),
     }
 }

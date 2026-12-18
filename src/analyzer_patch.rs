@@ -296,6 +296,31 @@ pub fn apply_allow_duplicate(spec: &ArchSpec, symbol: &str) -> Result<(ArchSpec,
     finalize_patch(next, "allow_duplicate", sym, detail.to_string(), !already)
 }
 
+pub fn apply_ignored_cycle_toggle(
+    spec: &ArchSpec,
+    raw_cycle: &str,
+    ignore: bool,
+) -> Result<(ArchSpec, PatchResult), AnalyzerError> {
+    let key = crate::schema::normalize_cycle_key(raw_cycle).ok_or_else(|| {
+        AnalyzerError::new(format!(
+            "Ogiltig cirkelnyckel '{raw_cycle}': ange relativa filsökvägar avgränsade med ' -> '."
+        ))
+    })?;
+    let mut next = spec.normalized();
+    let before = next.rules.ignored_cycles.clone();
+    if ignore {
+        if !next.rules.ignored_cycles.contains(&key) {
+            next.rules.ignored_cycles.push(key.clone());
+        }
+    } else {
+        next.rules.ignored_cycles.retain(|c| c != &key);
+    }
+    let changed = next.normalized().rules.ignored_cycles != before;
+    let action = if ignore { "cycle_ignore" } else { "cycle_restore" };
+    let detail = if ignore { "ignored" } else { "restored" };
+    finalize_patch(next, action, &key, detail.to_string(), changed)
+}
+
 fn apply_learning_add(
     spec: &ArchSpec,
     block: &str,

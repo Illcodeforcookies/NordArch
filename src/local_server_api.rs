@@ -1,7 +1,7 @@
 use crate::analyzer::{
     apply_block_add, apply_block_update, apply_drift_approve_file, apply_drift_reject_file,
-    apply_matrix_set, apply_proposal, build_trend_report, compute_arch_diff,
-    compute_block_contracts_bundle, compute_refs_report, compute_ui_model,
+    apply_ignored_cycle_toggle, apply_matrix_set, apply_proposal, build_trend_report,
+    compute_arch_diff, compute_block_contracts_bundle, compute_refs_report, compute_ui_model,
     evaluate_architecture_full, evaluate_architecture_with_docs, render_ui_model_svg,
     ArchitectureAnalysis, BlockAddInput, BlockUpdateInput, MatrixSetInput, PatchResult,
 };
@@ -31,6 +31,13 @@ struct DriftApproveBody {
 struct DriftRejectBody {
     proposal_id: Option<String>,
     path: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct CycleIgnoreBody {
+    cycle: String,
+    #[serde(default)]
+    restore: bool,
 }
 
 enum ApiWriteErr {
@@ -198,6 +205,7 @@ pub(super) fn handle_write_post(req: Request, path: &str, config: &UiServerConfi
         "/api/block" => handle_block_add(&body, config),
         "/api/block/update" => handle_block_update(&body, config),
         "/api/matrix" => handle_matrix_set(&body, config),
+        "/api/cycle/ignore" => handle_cycle_ignore(&body, config),
         "/api/drift/approve" => handle_drift_approve(&body, config),
         "/api/drift/reject" => handle_drift_reject(&body, config),
         _ => {
@@ -325,6 +333,11 @@ fn handle_block_update(body: &[u8], config: &UiServerConfig) -> Result<PatchResu
 fn handle_matrix_set(body: &[u8], config: &UiServerConfig) -> Result<PatchResult, ApiWriteErr> {
     let input: MatrixSetInput = parse_json(body)?;
     mutate_with_validation(config, |spec| apply_matrix_set(spec, &input))
+}
+
+fn handle_cycle_ignore(body: &[u8], config: &UiServerConfig) -> Result<PatchResult, ApiWriteErr> {
+    let input: CycleIgnoreBody = parse_json(body)?;
+    mutate_with_validation(config, |spec| apply_ignored_cycle_toggle(spec, &input.cycle, !input.restore))
 }
 
 fn handle_drift_approve(body: &[u8], config: &UiServerConfig) -> Result<PatchResult, ApiWriteErr> {

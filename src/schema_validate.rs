@@ -278,6 +278,18 @@ pub(super) fn validate_allow_duplicate_symbols(items: &[String]) -> Result<(), S
     Ok(())
 }
 
+pub(super) fn validate_ignored_cycles(items: &[String]) -> Result<(), SchemaError> {
+    for item in items {
+        if super::schema_types::normalize_cycle_key(item).is_none() {
+            return Err(SchemaError::new(format!(
+                "Ogiltig cirkel i rules.ignored_cycles '{}': ange säkra relativa sökvägar avgränsade med ' -> ' (t.ex. 'a.rs -> b.rs -> a.rs').",
+                item
+            )));
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn validate_includes(paths: &[String]) -> Result<(), SchemaError> {
     for p in paths {
         if !is_safe_rel_path(p) {

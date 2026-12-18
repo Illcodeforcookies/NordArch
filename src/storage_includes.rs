@@ -103,7 +103,7 @@ where
         .map_err(|e| StorageError::new(e.to_string()))?;
     let merged_after = merged_after.normalized();
 
-    let (block_owner, matrix_owner, zone_owner, flow_owner, doc_owner, tag_owner, rej_owner, dup_owner) =
+    let (block_owner, matrix_owner, zone_owner, flow_owner, doc_owner, tag_owner, rej_owner, dup_owner, cyc_owner) =
         build_ownership_maps(&orig_frags);
 
     let mut next_root = raw_root.clone();
@@ -114,6 +114,7 @@ where
     next_root.rules.forbid_tag_deps.clear();
     next_root.rules.rejected_paths.clear();
     next_root.rules.allow_duplicate_symbols.clear();
+    next_root.rules.ignored_cycles.clear();
     next_root.zones.clear();
     next_root.blocks.clear();
     next_root.flows.clear();
@@ -127,6 +128,7 @@ where
             empty.forbid_tag_deps.clear();
             empty.rejected_paths.clear();
             empty.allow_duplicate_symbols.clear();
+            empty.ignored_cycles.clear();
             empty.zones.clear();
             empty.blocks.clear();
             empty.flows.clear();
@@ -194,6 +196,14 @@ where
             next_root.rules.allow_duplicate_symbols.push(trimmed);
         }
     }
+    for cyc in merged_after.rules.ignored_cycles {
+        let key = crate::schema::normalize_cycle_key(&cyc).unwrap_or_else(|| cyc.trim().to_string());
+        if let Some(&idx) = cyc_owner.get(&key) {
+            next_frags[idx].ignored_cycles.push(key);
+        } else {
+            next_root.rules.ignored_cycles.push(key);
+        }
+    }
 
     // Validera sammanslagningen innan något skrivs till disk.
     merge_arch_includes(next_root.clone(), &next_frags)
@@ -229,6 +239,7 @@ type OwnershipMaps = (
     BTreeMap<crate::schema::ForbidTagRule, usize>,
     BTreeMap<String, usize>,
     BTreeMap<String, usize>,
+    BTreeMap<String, usize>,
 );
 
 fn build_ownership_maps(frags: &[LoadedFragment]) -> OwnershipMaps {
@@ -240,6 +251,7 @@ fn build_ownership_maps(frags: &[LoadedFragment]) -> OwnershipMaps {
     let mut tag_owner = BTreeMap::new();
     let mut rej_owner = BTreeMap::new();
     let mut dup_owner = BTreeMap::new();
+    let mut cyc_owner = BTreeMap::new();
 
     for (idx, frag) in frags.iter().enumerate() {
         let norm = frag.spec.normalized();
@@ -267,6 +279,9 @@ fn build_ownership_maps(frags: &[LoadedFragment]) -> OwnershipMaps {
         for s in norm.allow_duplicate_symbols {
             dup_owner.entry(s).or_insert(idx);
         }
+        for c in norm.ignored_cycles {
+            cyc_owner.entry(c).or_insert(idx);
+        }
     }
 
     (
@@ -278,6 +293,7 @@ fn build_ownership_maps(frags: &[LoadedFragment]) -> OwnershipMaps {
         tag_owner,
         rej_owner,
         dup_owner,
+        cyc_owner,
     )
 }
 

@@ -11,6 +11,27 @@ function statusLabel(health, status, lang) {
   return t(lang, "status.green");
 }
 
+function extractCycleKey(msg) {
+  return String(msg || "").replace(/^(?:Cirkelberoende|Dependency cycle):\s*/i, "").trim();
+}
+
+function renderCycleDismissBtn(finding, readOnly, lang) {
+  if (finding?.rule !== "cycle") return "";
+  const key = extractCycleKey(finding.message);
+  if (!key) return "";
+  const titleKey = readOnly ? "cycle.ignore_ro_title" : "cycle.ignore_title";
+  return `<div class="finding-card-actions"><button type="button" class="ghost-btn finding-dismiss-btn" data-ignore-cycle="${esc(key)}"${readOnly ? " disabled" : ""} title="${esc(t(lang, titleKey))}">${esc(t(lang, "cycle.ignore_btn"))}</button></div>`;
+}
+
+function bindCycleRuleButtons(panelEl, handlers) {
+  panelEl.querySelectorAll("[data-ignore-cycle]").forEach((btn) => {
+    btn.addEventListener("click", () => handlers.onIgnoreCycle(btn.getAttribute("data-ignore-cycle")));
+  });
+  panelEl.querySelectorAll("[data-restore-cycle]").forEach((btn) => {
+    btn.addEventListener("click", () => handlers.onRestoreCycle(btn.getAttribute("data-restore-cycle")));
+  });
+}
+
 function renderQuickActions(model, lang, blockId) {
   const ro = Boolean(model.read_only);
   const disabledAttr = ro ? ` disabled title="${esc(t(lang, "action.readonly_hint"))}"` : "";
@@ -48,6 +69,7 @@ function renderOverviewPanel(panelEl, model, lang, handlers, ghostDiff = null) {
           const msg = localizeFindingMsg(f.rule, f.message, lang);
           return `<div class="finding-card ${f.severity === "red" ? "red" : "yellow"}">
             ${loc}<strong>${esc(findingIcon(f.rule))} ${esc(f.rule)}</strong>: ${esc(msg)}
+            ${renderCycleDismissBtn(f, Boolean(model.read_only), lang)}
           </div>`;
         })
         .join("")
@@ -93,6 +115,24 @@ function renderOverviewPanel(panelEl, model, lang, handlers, ghostDiff = null) {
       </div>`
     : "";
 
+  const ignoredCycles = model.ignored_cycles || [];
+  const ro = Boolean(model.read_only);
+  const ignoredHtml = ignoredCycles.length
+    ? `<div class="section-block">
+        <h3 class="section-title">${esc(t(lang, "cycle.ignored_section", { n: ignoredCycles.length }))}</h3>
+        ${ignoredCycles
+          .map(
+            (cyc) => `<div class="finding-card">
+              <div class="file-path">${esc(cyc)}</div>
+              <div class="finding-card-actions">
+                <button type="button" class="ghost-btn finding-dismiss-btn" data-restore-cycle="${esc(cyc)}"${ro ? " disabled" : ""}>${esc(t(lang, "cycle.restore_btn"))}</button>
+              </div>
+            </div>`
+          )
+          .join("")}
+      </div>`
+    : "";
+
   panelEl.innerHTML = `
     <div class="panel-header">
       <div class="panel-kicker">${esc(t(lang, "overview.kicker"))}</div>
@@ -125,7 +165,9 @@ function renderOverviewPanel(panelEl, model, lang, handlers, ghostDiff = null) {
       <h3 class="section-title">${esc(t(lang, "overview.findings", { n: (model.findings || []).length }))}</h3>
       ${problemHtml}
     </div>
+    ${ignoredHtml}
   `;
+  bindCycleRuleButtons(panelEl, handlers);
   bindQuickActions(panelEl, model, handlers);
   panelEl.querySelectorAll("[data-jump]").forEach((btn) => {
     btn.addEventListener("click", () => handlers.onSelectBlock(btn.getAttribute("data-jump")));
@@ -211,6 +253,7 @@ function renderBlockPanel(panelEl, state, handlers) {
         .map(
           (f) => `<div class="finding-card ${f.severity === "red" ? "red" : "yellow"}">
             <strong>${esc(findingIcon(f.rule))} ${esc(f.rule)}</strong>: ${esc(localizeFindingMsg(f.rule, f.message, lang))}
+            ${renderCycleDismissBtn(f, Boolean(model.read_only), lang)}
           </div>`
         )
         .join("")
@@ -360,6 +403,7 @@ function renderBlockPanel(panelEl, state, handlers) {
   bindContractsFilter(panelEl, primary, contractsBundle, state, lang, handlers);
   bindPanelLocationAndRefEvents(panelEl, handlers);
 
+  bindCycleRuleButtons(panelEl, handlers);
   bindQuickActions(panelEl, model, handlers);
   panelEl.querySelectorAll("[data-jump]").forEach((btn) => {
     btn.addEventListener("click", () => handlers.onSelectBlock(btn.getAttribute("data-jump")));
@@ -411,7 +455,25 @@ export function renderSidePanel(panelEl, state, handlers) {
   panelEl.dataset.viewKey = viewKey;
 
   if (!state.model) {
-    panelEl.innerHTML = `<p class="panel-summary">${esc(t(lang, "panel.loading"))}</p>`;
+    const ignoredCycles = model.ignored_cycles || [];
+  const ro = Boolean(model.read_only);
+  const ignoredHtml = ignoredCycles.length
+    ? `<div class="section-block">
+        <h3 class="section-title">${esc(t(lang, "cycle.ignored_section", { n: ignoredCycles.length }))}</h3>
+        ${ignoredCycles
+          .map(
+            (cyc) => `<div class="finding-card">
+              <div class="file-path">${esc(cyc)}</div>
+              <div class="finding-card-actions">
+                <button type="button" class="ghost-btn finding-dismiss-btn" data-restore-cycle="${esc(cyc)}"${ro ? " disabled" : ""}>${esc(t(lang, "cycle.restore_btn"))}</button>
+              </div>
+            </div>`
+          )
+          .join("")}
+      </div>`
+    : "";
+
+  panelEl.innerHTML = `<p class="panel-summary">${esc(t(lang, "panel.loading"))}</p>`;
     return;
   }
   if (state.showTrend) {

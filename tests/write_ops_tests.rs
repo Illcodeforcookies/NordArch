@@ -1,7 +1,7 @@
 use nordarch::analyzer::{
     apply_block_add, apply_block_update, apply_drift_approve_file, apply_drift_reject_file,
-    apply_matrix_set, apply_proposal, evaluate_architecture, BlockAddInput, BlockUpdateInput,
-    MatrixSetInput, PatchResult,
+    apply_ignored_cycle_toggle, apply_matrix_set, apply_proposal, evaluate_architecture,
+    BlockAddInput, BlockUpdateInput, MatrixSetInput, PatchResult,
 };
 use nordarch::schema::{
     is_valid_id, ArchSpec, BlockSpec, BlockStatus, ObservedFile, ProposalPayload, ProposalSpec,
@@ -343,4 +343,51 @@ fn pure_patch_functions_handle_blocks_drift_matrix_and_proposals() {
     };
     let (after_pb, _) = apply_proposal(&spec, &prop_block).unwrap();
     assert!(after_pb.blocks.iter().any(|b| b.id == "auth"));
+}
+
+#[test]
+fn cycle_ignore_and_restore_canonicalize_filter_cycles_and_reject_unsafe_paths() {
+    let spec = ArchSpec::from_json_str(sample_arch_json()).unwrap();
+    let files = vec![
+        ObservedFile {
+            path: "src/model.py".to_string(),
+            lines: 10,
+            block_id: Some("model".to_string()),
+            imports: vec!["cli".to_string()],
+            ..ObservedFile::default()
+        },
+        ObservedFile {
+            path: "src/cli.py".to_string(),
+            lines: 10,
+            block_id: Some("cli".to_string()),
+            imports: vec!["model".to_string()],
+            ..ObservedFile::default()
+        },
+    ];
+    let before = evaluate_architecture(&spec, &files, false).unwrap();
+    assert_eq!(before.cycles.len(), 1);
+    assert!(before.report.findings.iter().any(|f| f.rule == "cycle"));
+
+    // Roterad form ska kanoniseras likadant som grafanalysatorn och ta bort cykelfyndet.
+    let (ignored_spec, res1) =
+        apply_ignored_cycle_toggle(&spec, "src/model.py -> src/cli.py -> src/model.py", true)
+            .unwrap();
+    assert!(res1.changed);
+    assert_eq!(ignored_spec.rules.ignored_cycles, vec!["src/cli.py -> src/model.py -> src/cli.py"]);
+    let during = evaluate_architecture(&ignored_spec, &files, false).unwrap();
+    assert!(during.cycles.is_empty());
+    assert!(!during.report.findings.iter().any(|f| f.rule == "cycle"));
+
+    // Återställning ska plocka tillbaka flaggan igen.
+    let (restored_spec, res2) =
+        apply_ignored_cycle_toggle(&ignored_spec, "src/cli.py -> src/model.py -> src/cli.py", false)
+            .unwrap();
+    assert!(res2.changed);
+    assert!(restored_spec.rules.ignored_cycles.is_empty());
+    let after = evaluate_architecture(&restored_spec, &files, false).unwrap();
+    assert_eq!(after.cycles.len(), 1);
+
+    // Osäker sökväg ska avvisas.
+    assert!(apply_ignored_cycle_toggle(&spec, "../evil.py -> src/cli.py -> ../evil.py", true).is_err());
+    assert!(apply_ignored_cycle_toggle(&spec, "bare_file.py", true).is_err());
 }

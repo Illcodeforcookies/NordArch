@@ -324,6 +324,17 @@ export function createActionController({ backdrop, modal, getModel, getLang, onM
     }
   }
 
+  async function setIgnoredCycle(cycle, restore) {
+    if (!guardWritable()) return;
+    try {
+      await postJson("/api/cycle/ignore", { cycle, restore });
+      showToast(t(getLang(), restore ? "cycle.restored_toast" : "cycle.ignored_toast"));
+      await onMutated({});
+    } catch (err) {
+      showToast(err.message);
+    }
+  }
+
   backdrop?.addEventListener("click", (ev) => {
     if (ev.target === backdrop) close();
   });
@@ -337,5 +348,7 @@ export function createActionController({ backdrop, modal, getModel, getLang, onM
     rejectDriftFile,
     approveProposal,
     rejectProposal,
+    ignoreCycle: (cycle) => setIgnoredCycle(cycle, false),
+    restoreCycle: (cycle) => setIgnoredCycle(cycle, true),
   };
 }

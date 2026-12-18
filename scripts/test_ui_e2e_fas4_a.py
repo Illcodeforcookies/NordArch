@@ -207,6 +207,18 @@ def main() -> int:
             base.wait_until(lambda: cdp.eval("document.getElementById('action-modal-backdrop').classList.contains('hidden')"))
             base.wait_until(lambda: cdp.eval("window.__NORDARCH_DEBUG__.getSnapshot().selectedBlockIds[0] === 'core_calc'"))
 
+            # 3c. Ta bort falsk/accepterad cirkelflagga med 1 klick i klosskortet -> återställ i systemöversikten
+            base.wait_until(lambda: cdp.eval("document.querySelector('#side-panel [data-ignore-cycle]') !== null"))
+            cdp.click_selector("#side-panel [data-ignore-cycle]")
+            base.wait_until(lambda: cdp.eval("document.querySelector('#side-panel [data-ignore-cycle]') === null"))
+            assert "ignored_cycles" in (proj_a / "docs" / "arch.json").read_text(encoding="utf-8")
+            cdp.eval("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))")
+            base.wait_until(lambda: cdp.eval("document.querySelector('#side-panel [data-restore-cycle]') !== null"))
+            cdp.click_selector("#side-panel [data-restore-cycle]")
+            base.wait_until(lambda: cdp.eval("document.querySelector('#side-panel [data-restore-cycle]') === null"))
+            base.wait_until(lambda: cdp.eval("document.querySelector('#side-panel [data-ignore-cycle]') !== null"))
+            assert "ignored_cycles" not in (proj_a / "docs" / "arch.json").read_text(encoding="utf-8")
+
             # 4. Verifiera alltid-synlig projektväxlare + modal + felhantering + projektbyte via modal till ProjBeta
             base.wait_until(lambda: not cdp.eval("document.getElementById('select-project').classList.contains('hidden')"))
             assert not cdp.eval("document.getElementById('btn-open-project').classList.contains('hidden')"), "#btn-open-project ska vara synlig"

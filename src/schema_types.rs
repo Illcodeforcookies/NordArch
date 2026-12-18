@@ -57,6 +57,8 @@ pub struct ArchIncludeSpec {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub allow_duplicate_symbols: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ignored_cycles: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub zones: Vec<ZoneSpec>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub blocks: Vec<BlockSpec>,
@@ -100,6 +102,8 @@ pub struct RulesSpec {
     pub rejected_paths: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub allow_duplicate_symbols: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ignored_cycles: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -346,4 +350,32 @@ pub fn is_valid_id(raw: &str) -> bool {
         && trimmed
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+}
+
+pub fn normalize_cycle_key(raw: &str) -> Option<String> {
+    let mut segs = Vec::new();
+    for part in raw.split("->") {
+        let trimmed = part.trim();
+        if trimmed.is_empty() || !is_safe_rel_path(trimmed) {
+            return None;
+        }
+        segs.push(normalize_rel_path(trimmed));
+    }
+    if segs.len() < 2 {
+        return None;
+    }
+    if segs.first() == segs.last() {
+        segs.pop();
+    }
+    if segs.is_empty() {
+        return None;
+    }
+    let min_idx = segs
+        .iter()
+        .enumerate()
+        .min_by(|(_, a), (_, b)| a.cmp(b))
+        .map_or(0, |(idx, _)| idx);
+    segs.rotate_left(min_idx);
+    segs.push(segs[0].clone());
+    Some(segs.join(" -> "))
 }

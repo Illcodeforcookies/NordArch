@@ -476,6 +476,8 @@ pub struct UiModel {
     pub solutions: Vec<UiSolution>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub git_base_ref: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ignored_cycles: Vec<String>,
     pub findings: Vec<CheckFinding>,
 }
 

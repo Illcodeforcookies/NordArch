@@ -489,3 +489,5 @@ kbd {
 .legend-code-btn:hover { border-color: var(--accent); background: var(--accent-soft); }
 .legend-code-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .legend-code-id { font-family: var(--mono); font-weight: 700; overflow-wrap: anywhere; }
+.finding-card-actions { display: flex; justify-content: flex-end; margin-top: 6px; }
+.finding-dismiss-btn { padding: 2px 7px; font-size: 10.5px; }

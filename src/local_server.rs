@@ -364,6 +364,7 @@ fn handle_request(
             "/api/block"
             | "/api/block/update"
             | "/api/matrix"
+            | "/api/cycle/ignore"
             | "/api/drift/approve"
             | "/api/drift/reject",
         ) => {

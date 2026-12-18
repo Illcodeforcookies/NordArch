@@ -97,8 +97,8 @@ pub use analyzer_lenses::{
 };
 pub use analyzer_patch::{
     apply_allow_duplicate, apply_block_add, apply_block_update, apply_drift_approve_file,
-    apply_drift_reject_file, apply_matrix_set, apply_proposal, BlockAddInput, BlockUpdateInput,
-    MatrixSetInput, PatchResult,
+    apply_drift_reject_file, apply_ignored_cycle_toggle, apply_matrix_set, apply_proposal,
+    BlockAddInput, BlockUpdateInput, MatrixSetInput, PatchResult,
 };
 pub use analyzer_refs::{
     compute_refs_report, ContractUsage, ContractUsageStatus, RefKind, RefsReport, SymbolDefinition,
@@ -166,7 +166,16 @@ pub fn evaluate_architecture_full(
         .iter()
         .map(|e| (e.from.clone(), e.to.clone()))
         .collect();
-    let cycles = analyzer_graph::find_cycles(&file_pairs);
+    let mut cycles = analyzer_graph::find_cycles(&file_pairs);
+    if !norm_spec.rules.ignored_cycles.is_empty() {
+        let ignored: BTreeSet<&str> = norm_spec
+            .rules
+            .ignored_cycles
+            .iter()
+            .map(String::as_str)
+            .collect();
+        cycles.retain(|c| !ignored.contains(c.join(" -> ").as_str()));
+    }
 
     let file_map: BTreeMap<&str, &ObservedFile> =
         files.iter().map(|f| (f.path.as_str(), f)).collect();

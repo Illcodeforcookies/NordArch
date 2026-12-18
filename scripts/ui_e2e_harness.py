@@ -287,12 +287,19 @@ def wait_until(fn, timeout=8.0, msg="Timeout"):
 
 def navigate_and_wait(cdp: CdpClient, url: str) -> float:
     t0 = time.perf_counter()
+    expected_origin = url.rstrip("/")
     cdp.call("Page.navigate", {"url": url})
-    wait_until(
-        lambda: cdp.eval("Boolean(window.__NORDARCH_DEBUG__ && window.__NORDARCH_DEBUG__.getSnapshot().blocks.length > 0)"),
-        timeout=15.0,
-        msg="UI-modell laddades inte",
-    )
+    try:
+        wait_until(
+            lambda: cdp.eval(
+                f"location.origin === {json.dumps(expected_origin)} && "
+                "Boolean(window.__NORDARCH_DEBUG__ && window.__NORDARCH_DEBUG__.getSnapshot().blocks.length > 0)"
+            ),
+            timeout=30.0,
+            msg="UI-modell laddades inte",
+        )
+    except AssertionError as err:
+        raise AssertionError(f"{err} (cdp.errors={cdp.errors})") from err
     cdp.eval("window.__NORDARCH_DEBUG__.renderNow()")
     return (time.perf_counter() - t0) * 1000.0
 
