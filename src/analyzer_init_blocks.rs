@@ -10,6 +10,32 @@ pub(super) struct DraftBlock {
     pub(super) is_entry_hint: bool,
 }
 
+fn has_entry_token(id: &str) -> bool {
+    id.split(['_', '-']).any(|tok| {
+        matches!(
+            tok,
+            "app"
+                | "desktop"
+                | "ui"
+                | "cli"
+                | "main"
+                | "bin"
+                | "api"
+                | "admin"
+                | "web"
+                | "gui"
+                | "view"
+                | "views"
+                | "server"
+                | "dashboard"
+                | "briefing"
+                | "frontend"
+                | "demo"
+        ) || tok.ends_with("ui")
+            || tok.ends_with("admin")
+    })
+}
+
 pub(super) fn build_draft_blocks(files: &[ObservedFile]) -> Vec<DraftBlock> {
     if files.is_empty() {
         return vec![DraftBlock {
@@ -22,26 +48,35 @@ pub(super) fn build_draft_blocks(files: &[ObservedFile]) -> Vec<DraftBlock> {
         }];
     }
 
-    let mut crate_prefixes: BTreeSet<String> = BTreeSet::new();
-    for f in files {
-        if f.path.ends_with(".rs") {
-            if let Some(prefix) = crate_src_prefix(&f.path) {
-                crate_prefixes.insert(prefix);
-            }
-        }
-    }
-    if crate_prefixes.len() > 1 {
+    let mut drafts = Vec::new();
+    let mut used_ids = BTreeSet::new();
+    let mut remaining: Vec<&ObservedFile> = files.iter().collect();
+
+    // Steg A: Rust workspace crates (grupperas även i blandprojekt med C#/JS)
+    let crate_prefixes: BTreeSet<String> = remaining
+        .iter()
+        .filter(|f| f.path.ends_with(".rs"))
+        .filter_map(|f| crate_src_prefix(&f.path))
+        .collect();
+    let has_non_rs = remaining.iter().any(|f| !f.path.ends_with(".rs"));
+    let group_rust_crates = crate_prefixes.len() > 1
+        || (crate_prefixes.len() == 1
+            && has_non_rs
+            && crate_prefixes.iter().next().is_some_and(|p| p != "src"));
+    if group_rust_crates {
         let mut by_prefix: BTreeMap<String, Vec<&ObservedFile>> = BTreeMap::new();
-        let mut leftovers: Vec<&ObservedFile> = Vec::new();
-        for f in files {
-            if let Some(prefix) = crate_src_prefix(&f.path).filter(|p| crate_prefixes.contains(p)) {
-                by_prefix.entry(prefix).or_default().push(f);
-            } else {
-                leftovers.push(f);
+        let mut next_remaining = Vec::new();
+        for f in remaining {
+            if f.path.ends_with(".rs") {
+                if let Some(prefix) = crate_src_prefix(&f.path).filter(|p| crate_prefixes.contains(p))
+                {
+                    by_prefix.entry(prefix).or_default().push(f);
+                    continue;
+                }
             }
+            next_remaining.push(f);
         }
-        let mut drafts = Vec::new();
-        let mut used_ids = BTreeSet::new();
+        remaining = next_remaining;
         for (prefix, group) in by_prefix {
             let raw_name = prefix
                 .trim_end_matches("/src")
@@ -49,48 +84,39 @@ pub(super) fn build_draft_blocks(files: &[ObservedFile]) -> Vec<DraftBlock> {
                 .next()
                 .unwrap_or("crate");
             let id = unique_slug(raw_name, &mut used_ids);
-            let paths = vec![format!("{prefix}/**/*.rs")];
+            let is_entry = has_entry_token(&id);
             let facade = pick_facade(&group);
             let symbols = collect_top_symbols(&group, facade.as_deref());
-            let is_entry =
-                id.contains("app") || id.contains("cli") || id.contains("main") || id.contains("bin");
             drafts.push(DraftBlock {
                 id,
-                paths,
+                paths: vec![format!("{prefix}/**/*.rs")],
                 facade,
                 symbols,
                 file_count: group.len(),
                 is_entry_hint: is_entry,
             });
         }
-        if !leftovers.is_empty() {
-            append_file_groups(&leftovers, &mut used_ids, &mut drafts);
-        }
-        return drafts;
     }
 
-    let mut cs_dirs: BTreeSet<String> = BTreeSet::new();
-    for f in files {
-        if is_cs_or_axaml_path(&f.path) {
-            if let Some(prefix) = cs_project_prefix(&f.path) {
-                cs_dirs.insert(prefix);
-            }
-        }
-    }
-    if cs_dirs.len() > 1 {
+    // Steg B: C#/Avalonia-projekt (flerprojekt eller tillsammans med andra språk)
+    let cs_dirs: BTreeSet<String> = remaining
+        .iter()
+        .filter(|f| is_cs_or_axaml_path(&f.path))
+        .filter_map(|f| cs_project_prefix(&f.path))
+        .collect();
+    if cs_dirs.len() > 1 || (cs_dirs.len() == 1 && !drafts.is_empty()) {
         let mut by_prefix: BTreeMap<String, Vec<&ObservedFile>> = BTreeMap::new();
-        let mut leftovers: Vec<&ObservedFile> = Vec::new();
-        for f in files {
+        let mut next_remaining = Vec::new();
+        for f in remaining {
             if is_cs_or_axaml_path(&f.path) {
                 if let Some(prefix) = cs_project_prefix(&f.path).filter(|p| cs_dirs.contains(p)) {
                     by_prefix.entry(prefix).or_default().push(f);
                     continue;
                 }
             }
-            leftovers.push(f);
+            next_remaining.push(f);
         }
-        let mut drafts = Vec::new();
-        let mut used_ids = BTreeSet::new();
+        remaining = next_remaining;
         for (prefix, group) in by_prefix {
             let raw_name = prefix.rsplit('/').next().unwrap_or("module");
             let id = unique_slug(raw_name, &mut used_ids);
@@ -103,8 +129,7 @@ pub(super) fn build_draft_blocks(files: &[ObservedFile]) -> Vec<DraftBlock> {
             }
             let facade = pick_facade(&group);
             let symbols = collect_top_symbols(&group, facade.as_deref());
-            let is_entry =
-                id.contains("app") || id.contains("cli") || id.contains("main") || id.contains("api");
+            let is_entry = has_entry_token(&id);
             drafts.push(DraftBlock {
                 id,
                 paths,
@@ -114,16 +139,12 @@ pub(super) fn build_draft_blocks(files: &[ObservedFile]) -> Vec<DraftBlock> {
                 is_entry_hint: is_entry,
             });
         }
-        if !leftovers.is_empty() {
-            append_file_groups(&leftovers, &mut used_ids, &mut drafts);
-        }
-        return drafts;
     }
 
-    let file_refs: Vec<&ObservedFile> = files.iter().collect();
-    let mut drafts = Vec::new();
-    let mut used_ids = BTreeSet::new();
-    append_file_groups(&file_refs, &mut used_ids, &mut drafts);
+    // Steg C: Övriga filer (Python/TS/JS eller ensamma enkelprojekt)
+    if !remaining.is_empty() {
+        append_file_groups(&remaining, &mut used_ids, &mut drafts);
+    }
     drafts
 }
 
@@ -234,10 +255,24 @@ fn cs_project_prefix(path: &str) -> Option<String> {
     if dir.is_empty() {
         return None;
     }
+    if let Some((before, after)) = dir.split_once("/src/") {
+        let proj = after.split('/').next().unwrap_or(after);
+        if !proj.is_empty() {
+            return Some(format!("{before}/src/{proj}"));
+        }
+    }
     if let Some(rest) = dir.strip_prefix("src/") {
         let proj = rest.split('/').next().unwrap_or(rest);
         if !proj.is_empty() {
             return Some(format!("src/{proj}"));
+        }
+    }
+    for container in ["apps/", "tools/", "packages/", "libs/"] {
+        if let Some(rest) = dir.strip_prefix(container) {
+            let proj = rest.split('/').next().unwrap_or(rest);
+            if !proj.is_empty() {
+                return Some(format!("{container}{proj}"));
+            }
         }
     }
     Some(dir.split('/').next().unwrap_or(dir).to_string())

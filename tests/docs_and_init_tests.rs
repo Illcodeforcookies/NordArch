@@ -390,3 +390,34 @@ fn init_promotes_entry_chain_cli_and_dashboard_to_interface_without_zone_violati
     let analysis = evaluate_architecture_with_docs(&spec, &snap.files, &snap.docs, false).unwrap();
     assert_eq!(analysis.report.red_count, 0, "0 zonbrott tillåts efter init: {:?}", analysis.report.findings);
 }
+
+#[test]
+fn init_groups_polyglot_rust_crates_and_nested_csharp_projects_without_file_explosion() {
+    let dir = TempDirGuard::new("init_polyglot_cs_rs");
+    let r = dir.path();
+    write_utf8(&r.join("native/render/src/lib.rs"), "pub fn draw() {}\n");
+    write_utf8(&r.join("native/core/src/lib.rs"), "pub fn step() {}\n");
+    write_utf8(&r.join("apps/AppA/src/AppA.Core/Calc.cs"), "using Shared.Model;\nnamespace AppA.Core { public class Calc {} }\n");
+    write_utf8(&r.join("apps/AppA/src/AppA.App/Main.axaml"), "<Window x:Class=\"AppA.App.Main\" xmlns=\"https://github.com/avaloniaui\"></Window>\n");
+    write_utf8(&r.join("apps/AppA/src/AppA.App/Main.axaml.cs"), "using AppA.Core;\nnamespace AppA.App { public partial class Main { Calc _c = new(); } }\n");
+    write_utf8(&r.join("src/Shared.Model/Entity.cs"), "namespace Shared.Model { public class Entity {} }\n");
+    write_utf8(&r.join("src/Shared.Model/Extra.cs"), "namespace Shared.Model { public class Extra {} }\n");
+    write_utf8(&r.join("tools/Admin/Program.cs"), "using Shared.Model;\nnamespace Admin { public class Program { Entity _e = new(); } }\n");
+    write_utf8(&r.join("website/app.js"), "export function initSite() { return 1; }\n");
+
+    let disc = nordarch::storage::discover_init_inputs(r, Some("PolyApp")).unwrap();
+    let spec = nordarch::analyzer::generate_initial_arch(&disc, true);
+    assert_eq!(
+        spec.blocks.len(),
+        7,
+        "Blandprojekt ska gruppera per crate/csproj i stället för 1 kloss per fil: {:?}",
+        spec.blocks.iter().map(|b| (&b.id, &b.paths)).collect::<Vec<_>>()
+    );
+    let find_b = |id: &str| spec.blocks.iter().find(|b| b.id == id);
+    let appa = find_b("appa_app").expect("saknar appa_app");
+    assert!(appa.paths.iter().any(|p| p == "apps/AppA/src/AppA.App/**/*.axaml"));
+    assert_eq!(appa.zone, "interface");
+    assert_eq!(find_b("admin").map(|b| b.zone.as_str()), Some("interface"));
+    assert_eq!(find_b("appa_core").map(|b| b.zone.as_str()), Some("core"));
+    assert_eq!(find_b("shared_model").map(|b| b.zone.as_str()), Some("foundation"));
+}
