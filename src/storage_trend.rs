@@ -1,5 +1,6 @@
 use super::StorageError;
 use crate::analyzer::{evaluate_architecture_with_docs, trend_point_from_analysis, TrendPoint};
+use crate::schema::{ArchSpec, ObservedSnapshot};
 use std::path::Path;
 use std::process::Command;
 
@@ -64,6 +65,21 @@ fn read_git_log_entries(
     Ok(entries)
 }
 
+fn evaluate_trend_point(
+    entry: &GitLogEntry,
+    spec: &ArchSpec,
+    snap: &ObservedSnapshot,
+) -> Result<TrendPoint, StorageError> {
+    let analysis = evaluate_architecture_with_docs(spec, &snap.files, &snap.docs, false)
+        .map_err(|err| StorageError::new(err.message))?;
+    Ok(trend_point_from_analysis(
+        &entry.commit,
+        &entry.date,
+        &entry.subject,
+        &analysis,
+    ))
+}
+
 pub fn collect_git_trend_points(
     project_root: &Path,
     arch_path: &Path,
@@ -92,20 +108,10 @@ pub fn collect_git_trend_points(
                     continue;
                 }
             };
-        let analysis = match evaluate_architecture_with_docs(&spec, &snap.files, &snap.docs, false)
-        {
-            Ok(a) => a,
-            Err(err) => {
-                last_err = Some(err.message);
-                continue;
-            }
-        };
-        points.push(trend_point_from_analysis(
-            &entry.commit,
-            &entry.date,
-            &entry.subject,
-            &analysis,
-        ));
+        match evaluate_trend_point(entry, &spec, &snap) {
+            Ok(pt) => points.push(pt),
+            Err(err) => last_err = Some(err.message),
+        }
     }
 
     // Dag 1-stöd: om ingen av de senaste commitsen hade docs/arch.json i Git,
@@ -113,36 +119,44 @@ pub fn collect_git_trend_points(
     if points.is_empty() && arch_path.is_file() {
         match super::storage_includes::load_arch_spec_in_root(project_root, arch_path) {
             Ok(fallback_spec) => {
+                let mut repo_prefix: Option<String> = None;
                 for entry in &entries {
-                    let (_resolved, snap) = match super::storage_git::load_git_snapshot_for_spec(
+                    let valid_ref = match super::validate_git_ref(&entry.commit) {
+                        Ok(r) => r,
+                        Err(err) => {
+                            last_err = Some(err.message);
+                            continue;
+                        }
+                    };
+                    if repo_prefix.is_none() {
+                        match super::storage_git::resolve_repo_prefix_and_verify(
+                            project_root,
+                            &valid_ref,
+                        ) {
+                            Ok((_root, prefix)) => repo_prefix = Some(prefix),
+                            Err(err) => {
+                                last_err = Some(err.message);
+                                continue;
+                            }
+                        }
+                    }
+                    let prefix = repo_prefix.as_deref().unwrap_or("");
+                    let snap = match super::storage_git::scan_git_tree_for_spec(
                         project_root,
+                        &valid_ref,
+                        prefix,
                         &fallback_spec,
-                        &entry.commit,
                     ) {
-                        Ok(res) => res,
+                        Ok(s) => s,
                         Err(err) => {
                             last_err = Some(err.message);
                             continue;
                         }
                     };
-                    let analysis = match evaluate_architecture_with_docs(
-                        &fallback_spec,
-                        &snap.files,
-                        &snap.docs,
-                        false,
-                    ) {
-                        Ok(a) => a,
-                        Err(err) => {
-                            last_err = Some(err.message);
-                            continue;
-                        }
-                    };
-                    points.push(trend_point_from_analysis(
-                        &entry.commit,
-                        &entry.date,
-                        &entry.subject,
-                        &analysis,
-                    ));
+                    match evaluate_trend_point(entry, &fallback_spec, &snap) {
+                        Ok(pt) => points.push(pt),
+                        Err(err) => last_err = Some(err.message),
+                    }
                 }
             }
             Err(err) => {

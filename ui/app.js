@@ -12,7 +12,7 @@ import { createSpotlight } from "./spotlight.js";
 
 const byId = (id) => document.getElementById(id);
 const els = {
-  projectName: byId("project-name"), selectProject: byId("select-project"), readonlyBadge: byId("readonly-badge"), healthPill: byId("health-pill"),
+  projectName: byId("project-name"), selectProject: byId("select-project"), btnOpenProject: byId("btn-open-project"), readonlyBadge: byId("readonly-badge"), healthPill: byId("health-pill"),
   btnZoomSystem: byId("btn-zoom-system"), btnZoomCity: byId("btn-zoom-city"),
   countZones: byId("count-zones"), countBlocks: byId("count-blocks"),
   btnProblems: byId("btn-problems"), countProblems: byId("count-problems"),
@@ -232,10 +232,13 @@ const panelHandlers = {
   },
 };
 
+let projectSwitcher = null;
+
 function syncView() {
   applyTheme(appState.theme);
   applyStaticTranslations(appState.lang);
   updateTopbarView(els, appState);
+  projectSwitcher?.refreshLabels();
   mapCanvas.setViewOptions({
     zoomLevel: appState.zoomLevel,
     onlyProblems: appState.onlyProblems,
@@ -430,9 +433,11 @@ els.btnExportSvg?.addEventListener("click", async () => {
 });
 els.btnTheme.addEventListener("click", prefs.toggleTheme);
 els.selectTheme?.addEventListener("change", (ev) => prefs.setTheme(ev.target.value));
-const projectSwitcher = createProjectSwitcher({
+projectSwitcher = createProjectSwitcher({
   selectProject: els.selectProject,
-  projectName: els.projectName,
+  btnOpenProject: els.btnOpenProject,
+  actionBackdrop: els.actionBackdrop,
+  actionModal: els.actionModal,
   appState,
   showToast,
   loadModel,

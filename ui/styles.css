@@ -422,3 +422,16 @@ kbd {
   width: 100%; justify-content: flex-start; text-align: left; word-break: break-all;
   background: transparent; padding: 1px 4px; border-radius: 4px; color: var(--text);
 }
+.project-open-btn { padding: 3px 7px; font-size: 11.5px; }
+.project-list-modal {
+  display: flex; flex-direction: column; gap: 6px; max-height: 220px; overflow-y: auto;
+}
+.project-item-btn {
+  width: 100%; flex-direction: column; align-items: flex-start; gap: 2px;
+  padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border);
+  background: var(--surface-alt); text-align: left;
+}
+.project-item-btn:hover { border-color: var(--accent); background: var(--surface); }
+.project-item-btn.active { border-color: var(--accent); background: var(--accent-soft); }
+.project-item-main { display: flex; align-items: center; gap: 8px; width: 100%; }
+.project-item-path { font-family: var(--mono); font-size: 11px; color: var(--text-muted); word-break: break-all; }

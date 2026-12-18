@@ -107,6 +107,12 @@
   - Utökade `collect_git_trend_points` (`src/storage_trend.rs` + acyklisk intern `load_git_snapshot_for_spec` i `src/storage_git.rs`) så `nordarch trend` och `/api/trend` faller tillbaka skrivskyddat på angiven lokal eller extern `--arch`-fil mot Git-historiken när `0` av de senaste `N` commitsen innehåller `docs/arch.json` (bevarar exakt historiskt beteende så snart minst en commit har `docs/arch.json`).
   - Gjorde `format_brief` (`src/agent_format_brief.rs` via delad `append_fitting_trailer` i `src/agent_format.rs`) rubriksäker och balanserad: nakna sektionsrubriker (`MATRIS`/`KONTRAKT`/`GRANNAR`) lämnas aldrig direkt före `... (+N fler)`, och standardbudgeten (`480` tokens) rymmer nu både `MATRIS` och `KONTRAKT` även på stora klossar som `analyzer`.
 
+- **D20 (2026-12-18) — Etapp 19B: Alltid-synlig projektväxlare med modal, workspace-tester, smartare `init` & snabbare UI-start:**
+  - Gjorde projektväxlaren solklar i `ui/index.html` + `ui/prefs.js` (`#select-project` alltid synlig bredvid `NORDARCH` + knappen `#btn-open-project` och modal för kända syskonmappar eller valfri mapp), medan `src/local_server_projects.rs` deterministiskt upptäcker syskonprojekt med `docs/arch.json` och bevarar skrivskydd & temaval vid byte.
+  - Utökade testskanningen i `src/storage_scan.rs` + `src/analyzer_tests_map.rs` till att även täcka `crates/*/tests/`, `packages/*/tests/`, `src/*/tests/` och syskon-`tests/` med `<crate>/<modul>`-matchning utan falska träffar.
+  - Lade till deterministisk fixpunktsloop i `src/analyzer_init.rs` + utökad gränssnittslista i `src/analyzer_init_blocks.rs` så `cli`, `dashboard` m.fl. i platta paket flyttas till `interface` när alla anropare ligger i `interface` (`0` nya zonbrott).
+  - Halverade dubbel-skanningen vid kall UI-start via engångs `initial_boot` i `src/local_server.rs` (invaliderad på muterande `POST`) samt städade `src/storage_trend.rs` med delad `evaluate_trend_point` och engångsuppslag av `repo_prefix`.
+
 
 
 

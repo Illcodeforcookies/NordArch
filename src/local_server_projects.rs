@@ -63,6 +63,42 @@ pub(super) fn handle_projects_get(req: Request, config: &UiServerConfig) {
         }
     }
 
+    if let Some(parent) = canonical_current.parent() {
+        if let Ok(entries) = std::fs::read_dir(parent) {
+            let mut sibling_dirs: Vec<PathBuf> = entries
+                .flatten()
+                .map(|e| e.path())
+                .filter(|p| p.is_dir())
+                .collect();
+            sibling_dirs.sort();
+            for dir in sibling_dirs {
+                let arch = dir.join("docs").join("arch.json");
+                if !arch.is_file() {
+                    continue;
+                }
+                let canon_dir = canonical_clean_path(&dir);
+                let root_str = canon_dir.to_string_lossy().to_string();
+                let key = normalize_root_key(&root_str);
+                if !seen_keys.insert(key) {
+                    continue;
+                }
+                let name = load_arch_spec_in_root(&canon_dir, &arch)
+                    .map(|s| s.meta.project)
+                    .unwrap_or_else(|_| {
+                        canon_dir
+                            .file_name()
+                            .and_then(|n| n.to_str())
+                            .unwrap_or("Project")
+                            .to_string()
+                    });
+                projects.push(RecentProject {
+                    name,
+                    root: root_str,
+                });
+            }
+        }
+    }
+
     let body = serde_json::json!({
         "current_root": current_root,
         "current_project": current_project,

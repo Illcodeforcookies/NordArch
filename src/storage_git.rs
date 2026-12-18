@@ -87,7 +87,7 @@ fn normalize_abs_cmp(p: &Path) -> String {
     stripped.trim_end_matches('/').to_string()
 }
 
-fn resolve_repo_prefix_and_verify(
+pub(super) fn resolve_repo_prefix_and_verify(
     project_root: &Path,
     git_ref: &str,
 ) -> Result<(PathBuf, String), StorageError> {
@@ -293,18 +293,7 @@ pub fn load_git_baseline(
     Ok((valid_ref, spec, snap))
 }
 
-pub(super) fn load_git_snapshot_for_spec(
-    project_root: &Path,
-    spec: &ArchSpec,
-    base_ref: &str,
-) -> Result<(String, ObservedSnapshot), StorageError> {
-    let valid_ref = validate_git_ref(base_ref)?;
-    let (_canon_root, repo_prefix) = resolve_repo_prefix_and_verify(project_root, &valid_ref)?;
-    let snap = scan_git_tree_for_spec(project_root, &valid_ref, &repo_prefix, spec)?;
-    Ok((valid_ref, snap))
-}
-
-fn scan_git_tree_for_spec(
+pub(super) fn scan_git_tree_for_spec(
     project_root: &Path,
     valid_ref: &str,
     repo_prefix: &str,

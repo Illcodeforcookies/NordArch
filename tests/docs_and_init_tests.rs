@@ -366,3 +366,27 @@ fn init_real_northimprove_and_nordpillar_are_valid_and_strictly_read_only() {
         );
     }
 }
+
+#[test]
+fn init_promotes_entry_chain_cli_and_dashboard_to_interface_without_zone_violations() {
+    let dir = TempDirGuard::new("init_flat_pkg");
+    let r = dir.path();
+    write_utf8(&r.join("src/pkg/__init__.py"), "");
+    write_utf8(&r.join("src/pkg/model.py"), "class Compass:\n    pass\n");
+    write_utf8(&r.join("src/pkg/gates.py"), "from pkg.model import Compass\ndef check():\n    return Compass()\n");
+    write_utf8(&r.join("src/pkg/dashboard.py"), "from pkg.gates import check\ndef render():\n    return check()\n");
+    write_utf8(&r.join("src/pkg/cli.py"), "from pkg.dashboard import render\nfrom pkg.gates import check\ndef run_cli():\n    return render(), check()\n");
+    write_utf8(&r.join("src/pkg/__main__.py"), "from pkg.cli import run_cli\nrun_cli()\n");
+
+    let disc = nordarch::storage::discover_init_inputs(r, Some("FlatPkg")).unwrap();
+    let spec = nordarch::analyzer::generate_initial_arch(&disc, true);
+    let zone_of = |id: &str| spec.blocks.iter().find(|b| b.id == id).map(|b| b.zone.as_str());
+    assert_eq!(zone_of("cli"), Some("interface"), "cli ska placeras i interface: {:?}", spec.blocks);
+    assert_eq!(zone_of("dashboard"), Some("interface"), "dashboard ska placeras i interface: {:?}", spec.blocks);
+    assert_eq!(zone_of("gates"), Some("core"), "gates ska stanna i core: {:?}", spec.blocks);
+    assert_eq!(zone_of("model"), Some("foundation"), "model ska ligga i foundation: {:?}", spec.blocks);
+
+    let snap = load_or_scan_project(r, &spec, None).unwrap();
+    let analysis = evaluate_architecture_with_docs(&spec, &snap.files, &snap.docs, false).unwrap();
+    assert_eq!(analysis.report.red_count, 0, "0 zonbrott tillåts efter init: {:?}", analysis.report.findings);
+}

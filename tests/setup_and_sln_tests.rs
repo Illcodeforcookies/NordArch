@@ -376,5 +376,38 @@ Project(\"BROKEN LINE WITHOUT QUOTES\r\n";
     let sw_v: serde_json::Value = serde_json::from_str(&body_sw).unwrap();
     assert_eq!(sw_v["project"], "ProjB");
     assert_eq!(sw_v["read_only"], true, "skrivskydd måste bevaras vid projektbyte");
+
+    // /api/projects ska automatiskt hitta syskonmappar med docs/arch.json även utan prefs-historik
+    let empty_prefs = dir.path().join("empty_prefs.json");
+    let handle2 = nordarch::local_server::start_ui_server(nordarch::local_server::UiServerConfig {
+        project_root: proj_a.clone(),
+        arch_path: proj_a.join("docs/arch.json"),
+        cache_path: None,
+        layout_read_path: None,
+        layout_write_path: None,
+        proposals_dir: None,
+        user_prefs_path: Some(empty_prefs),
+        arch_write_enabled: false,
+        default_base_ref: None,
+        port: 0,
+    })
+    .unwrap();
+    let p2 = handle2.port();
+    let (st_proj, body_proj) = {
+        use std::io::{Read, Write};
+        let mut s = std::net::TcpStream::connect(("127.0.0.1", p2)).unwrap();
+        s.write_all(format!("GET /api/projects HTTP/1.1\r\nHost: 127.0.0.1:{p2}\r\nConnection: close\r\n\r\n").as_bytes()).unwrap();
+        let mut raw = Vec::new();
+        s.read_to_end(&mut raw).unwrap();
+        let pos = raw.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
+        let st: u16 = String::from_utf8_lossy(&raw[..pos]).lines().next().unwrap().split_whitespace().nth(1).unwrap().parse().unwrap();
+        (st, String::from_utf8(raw[pos + 4..].to_vec()).unwrap())
+    };
+    assert_eq!(st_proj, 200);
+    let pj: serde_json::Value = serde_json::from_str(&body_proj).unwrap();
+    let names: Vec<&str> = pj["projects"].as_array().unwrap().iter().filter_map(|v| v["name"].as_str()).collect();
+    assert!(names.contains(&"ProjA") && names.contains(&"ProjB"), "Saknar syskonprojekt i /api/projects: {names:?}");
+    assert!(!names.contains(&"Empty"), "Mapp utan docs/arch.json får ej listas: {names:?}");
+    handle2.shutdown();
     handle.shutdown();
 }

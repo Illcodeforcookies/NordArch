@@ -6,7 +6,7 @@ use crate::schema::{
     normalize_rel_path, ModuleDecl, ObservedCsProject, ObservedFile, ObservedSolution,
     ObservedTestFile,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::time::UNIX_EPOCH;
 use walkdir::{DirEntry, WalkDir};
@@ -301,29 +301,40 @@ pub(super) fn load_project_test_files(
     lang_flags: &EnabledLangs,
     cached: &BTreeMap<String, ObservedTestFile>,
 ) -> (Vec<ObservedTestFile>, bool) {
-    let mut scan_roots: Vec<std::path::PathBuf> = Vec::new();
+    let mut scan_roots: BTreeSet<std::path::PathBuf> = BTreeSet::new();
     for rel in ["tests", "__tests__"] {
         let dir = project_root.join(rel);
         if dir.is_dir() {
-            scan_roots.push(dir);
+            scan_roots.insert(dir);
         }
     }
     if let Ok(entries) = std::fs::read_dir(project_root) {
-        let mut top_test_dirs = Vec::new();
         for entry in entries.flatten() {
             let p = entry.path();
-            if !p.is_dir() {
-                continue;
+            if p.is_dir() && is_named_test_dir(&p) {
+                scan_roots.insert(p);
             }
-            if let Some(name) = p.file_name().and_then(|n| n.to_str()) {
-                let lower = name.to_ascii_lowercase();
-                if lower.ends_with(".tests") || lower.ends_with(".test") {
-                    top_test_dirs.push(p);
+        }
+    }
+    for container in ["crates", "packages", "src"] {
+        let cdir = project_root.join(container);
+        if let Ok(entries) = std::fs::read_dir(&cdir) {
+            for entry in entries.flatten() {
+                let p = entry.path();
+                if !p.is_dir() {
+                    continue;
+                }
+                if is_named_test_dir(&p) {
+                    scan_roots.insert(p.clone());
+                }
+                for sub in ["tests", "__tests__"] {
+                    let sub_dir = p.join(sub);
+                    if sub_dir.is_dir() {
+                        scan_roots.insert(sub_dir);
+                    }
                 }
             }
         }
-        top_test_dirs.sort();
-        scan_roots.extend(top_test_dirs);
     }
     for r in roots {
         let norm = normalize_rel_path(r);
@@ -333,7 +344,20 @@ pub(super) fn load_project_test_files(
             project_root.join(&norm)
         };
         if dir.is_dir() {
-            scan_roots.push(dir);
+            if matches!(
+                dir.file_name().and_then(|n| n.to_str()),
+                Some("src" | "lib")
+            ) {
+                if let Some(parent) = dir.parent() {
+                    for sub in ["tests", "__tests__"] {
+                        let sib = parent.join(sub);
+                        if sib.is_dir() {
+                            scan_roots.insert(sib);
+                        }
+                    }
+                }
+            }
+            scan_roots.insert(dir);
         }
     }
 
@@ -405,4 +429,15 @@ pub(super) fn load_project_test_files(
         dirty = true;
     }
     (out, dirty)
+}
+
+fn is_named_test_dir(dir: &Path) -> bool {
+    let Some(name) = dir.file_name().and_then(|n| n.to_str()) else {
+        return false;
+    };
+    let lower = name.to_ascii_lowercase();
+    lower == "tests"
+        || lower == "__tests__"
+        || lower.ends_with(".tests")
+        || lower.ends_with(".test")
 }

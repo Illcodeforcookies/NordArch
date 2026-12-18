@@ -102,6 +102,30 @@ pub fn generate_initial_arch(discovery: &InitDiscovery, lang_sv: bool) -> ArchSp
         assigned_zone.insert(d.id.clone(), z);
     }
 
+    // Flytta kända gränssnittsklossar (cli, dashboard m.fl.) upp till interface när alla
+    // deras inkommande anropare redan ligger i interface (garanterar 0 nya zonbrott).
+    for _ in 0..drafts.len() {
+        let mut changed = false;
+        for d in &drafts {
+            if !d.is_entry_hint || assigned_zone.get(&d.id).copied() != Some("core") {
+                continue;
+            }
+            let callers_all_interface = in_deg.get(&d.id).is_some_and(|callers| {
+                !callers.is_empty()
+                    && callers
+                        .iter()
+                        .all(|c| assigned_zone.get(c).copied() == Some("interface"))
+            });
+            if callers_all_interface {
+                assigned_zone.insert(d.id.clone(), "interface");
+                changed = true;
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+
     let used_zones: BTreeSet<&str> = assigned_zone.values().copied().collect();
     let has_foundation = used_zones.contains("foundation");
     let has_core = used_zones.contains("core");

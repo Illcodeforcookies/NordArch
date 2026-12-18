@@ -11,7 +11,7 @@ use std::io::Write;
 use std::path::Path;
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, Mutex, RwLock};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 use tiny_http::{Method, Request, Server};
@@ -87,8 +87,9 @@ impl Drop for UiServerHandle {
 }
 
 pub fn start_ui_server(config: UiServerConfig) -> Result<UiServerHandle, LocalServerError> {
-    // Validera att projektet går att ladda direkt vid start så fel ger snabb återkoppling.
-    let _ = build_ui_model_json(&config)?;
+    // Validera att projektet går att ladda direkt vid start och återanvänd boot-JSON på första GET /.
+    let boot_json = build_ui_model_json(&config)?;
+    let initial_boot = Arc::new(Mutex::new(Some(boot_json)));
     if let Some(prefs_path) = config.user_prefs_path.as_deref() {
         if let Ok(spec) = load_arch_spec_in_root(&config.project_root, &config.arch_path) {
             if let Err(err) = record_recent_project(prefs_path, &spec.meta.project, &config.project_root) {
@@ -115,10 +116,11 @@ pub fn start_ui_server(config: UiServerConfig) -> Result<UiServerHandle, LocalSe
         let thread_server = Arc::clone(&server_arc);
         let thread_stop = Arc::clone(&stop);
         let thread_cfg = Arc::clone(&shared_cfg);
+        let thread_boot = Arc::clone(&initial_boot);
         threads.push(thread::spawn(move || {
             while !thread_stop.load(Ordering::SeqCst) {
                 match thread_server.recv_timeout(Duration::from_millis(250)) {
-                    Ok(Some(req)) => handle_request(req, &thread_cfg),
+                    Ok(Some(req)) => handle_request(req, &thread_cfg, &thread_boot),
                     Ok(None) => {}
                     Err(_) => break,
                 }
@@ -151,10 +153,19 @@ pub fn serve_ui(config: UiServerConfig, open_browser: bool) -> Result<(), LocalS
     }
 }
 
-fn handle_request(req: Request, shared_cfg: &RwLock<UiServerConfig>) {
+fn handle_request(
+    req: Request,
+    shared_cfg: &RwLock<UiServerConfig>,
+    initial_boot: &Mutex<Option<String>>,
+) {
     let raw_url = req.url().to_string();
     let path = raw_url.split('?').next().unwrap_or("/");
     let method = req.method().clone();
+    if method == Method::Post && path != "/api/open" {
+        if let Ok(mut guard) = initial_boot.lock() {
+            *guard = None;
+        }
+    }
     if method == Method::Post && path == "/api/projects/switch" {
         local_server_projects::handle_project_switch_post(req, shared_cfg);
         return;
@@ -170,7 +181,7 @@ fn handle_request(req: Request, shared_cfg: &RwLock<UiServerConfig>) {
 
     match (&method, path) {
         (Method::Get, "/" | "/index.html") => {
-            let html = render_index_html(config);
+            let html = render_index_html(config, initial_boot);
             respond_text(req, 200, "text/html; charset=utf-8", &html);
         }
         (Method::Get, "/styles.css") => {
@@ -319,8 +330,10 @@ fn handle_request(req: Request, shared_cfg: &RwLock<UiServerConfig>) {
     }
 }
 
-fn render_index_html(config: &UiServerConfig) -> String {
-    let boot_tag = match build_ui_model_json(config) {
+fn render_index_html(config: &UiServerConfig, initial_boot: &Mutex<Option<String>>) -> String {
+    let preloaded = initial_boot.lock().ok().and_then(|mut g| g.take());
+    let boot_json = preloaded.map(Ok).unwrap_or_else(|| build_ui_model_json(config));
+    let boot_tag = match boot_json {
         Ok(json) => {
             let safe_json = json.replace("</", r"<\/");
             format!(r#"<script id="nordarch-boot" type="application/json">{safe_json}</script>"#)

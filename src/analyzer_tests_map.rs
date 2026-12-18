@@ -237,6 +237,28 @@ fn collect_file_path_signals(
             module_paths.insert(dir_clean.replace('/', "."));
         }
     }
+
+    // Rust/TS workspace-paket: crates/<crate>/src/<rest> -> <crate>::<rest>
+    if let Some(src_idx) = parts.iter().position(|&p| p == "src") {
+        if src_idx >= 1 && src_idx + 1 < parts.len() {
+            let crate_name = parts[src_idx - 1];
+            let tail = parts[src_idx + 1..].join("/");
+            if !crate_name.is_empty() && !tail.is_empty() {
+                let crate_mod = format!("{crate_name}/{tail}");
+                module_paths.insert(crate_mod.clone());
+                module_paths.insert(crate_mod.replace('/', "."));
+                module_paths.insert(crate_mod.replace('/', "::"));
+                if let Some((dir_tail, _)) = tail.rsplit_once('/') {
+                    if !dir_tail.is_empty() {
+                        let crate_dir = format!("{crate_name}/{dir_tail}");
+                        module_paths.insert(crate_dir.clone());
+                        module_paths.insert(crate_dir.replace('/', "."));
+                        module_paths.insert(crate_dir.replace('/', "::"));
+                    }
+                }
+            }
+        }
+    }
 }
 
 struct ParsedImport {

@@ -174,7 +174,24 @@ fn append_file_groups(
             None
         };
         let symbols = collect_top_symbols(&group, facade.as_deref());
-        let is_entry = matches!(id.as_str(), "main" | "cli" | "app" | "ui" | "server" | "api");
+        let is_entry = matches!(
+            id.as_str(),
+            "main"
+                | "cli"
+                | "app"
+                | "ui"
+                | "server"
+                | "api"
+                | "dashboard"
+                | "briefing"
+                | "web"
+                | "gui"
+                | "view"
+                | "views"
+                | "frontend"
+        ) || id.starts_with("cli_")
+            || id.ends_with("_cli")
+            || id.ends_with("_ui");
         out.push(DraftBlock {
             id,
             paths,

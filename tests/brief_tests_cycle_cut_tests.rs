@@ -1,3 +1,4 @@
+mod common;
 use nordarch::agent_format::{
     estimate_tokens, format_brief, format_check_with_cuts, format_focus, FormatOptions, OutputLang,
     DEFAULT_BRIEF_MAX_TOKENS,
@@ -515,4 +516,33 @@ fn format_brief_never_leaves_orphaned_section_headers_and_balances_large_blocks(
             }
         }
     }
+}
+
+#[test]
+fn storage_and_analyzer_link_rust_workspace_crate_tests_precisely() {
+    let dir = common::TempDirGuard::new("ws_crate_tests");
+    let r = dir.path();
+    common::write_utf8(&r.join("crates/engine_world/src/lib.rs"), "pub mod world;\npub mod recipe;\npub mod terrain;\npub use world::SimulationWorld;\n");
+    common::write_utf8(&r.join("crates/engine_world/src/world.rs"), "pub struct SimulationWorld { pub tick: u32 }\n");
+    common::write_utf8(&r.join("crates/engine_world/src/recipe.rs"), "pub struct WorldRecipe { pub id: u32 }\n");
+    common::write_utf8(&r.join("crates/engine_world/src/terrain.rs"), "pub struct TerrainGrid { pub size: u32 }\n");
+    common::write_utf8(&r.join("crates/engine_world/tests/world_tests.rs"), "use engine_world::SimulationWorld;\n#[test]\nfn t_world() { let _ = SimulationWorld { tick: 0 }; }\n");
+    common::write_utf8(&r.join("crates/engine_world/tests/recipe_tests.rs"), "use engine_world::recipe::WorldRecipe;\n#[test]\nfn t_recipe() { let _ = WorldRecipe { id: 1 }; }\n");
+    let spec = ArchSpec {
+        meta: MetaSpec { project: "WsDemo".into(), languages: vec!["rust".into()], roots: vec!["crates/engine_world/src".into()] },
+        zones: vec![zone("world", 0, &[])],
+        blocks: vec![
+            block("world_core", "world", &["crates/engine_world/src/world.rs", "crates/engine_world/src/lib.rs"], &[], "Kärna"),
+            block("world_recipe", "world", &["crates/engine_world/src/recipe.rs"], &[], "Recept"),
+            block("world_terrain", "world", &["crates/engine_world/src/terrain.rs"], &[], "Terräng"),
+        ],
+        ..base_spec(vec![], vec![])
+    };
+    let snap = nordarch::storage::load_or_scan_project(r, &spec, None).unwrap();
+    assert_eq!(snap.test_files.len(), 2, "Ska hitta båda workspace-testfilerna under crates/*/tests: {:?}", snap.test_files);
+    let analysis = evaluate_architecture_with_docs(&spec, &snap.files, &[], false).unwrap();
+    let mapped = compute_block_tests(&analysis, &snap.test_files);
+    assert!(mapped.get("world_core").is_some_and(|v| v.iter().any(|l| l.path == "crates/engine_world/tests/world_tests.rs")), "{mapped:?}");
+    assert!(mapped.get("world_recipe").is_some_and(|v| v.iter().any(|l| l.path == "crates/engine_world/tests/recipe_tests.rs")), "{mapped:?}");
+    assert!(!mapped.contains_key("world_terrain"), "Orelaterad kloss ska ha 0 träffar: {mapped:?}");
 }

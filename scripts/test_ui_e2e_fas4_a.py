@@ -190,19 +190,52 @@ def main() -> int:
             cdp.eval("window.__NORDARCH_DEBUG__.renderNow()")
             cdp.screenshot(base.SHOTS_DIR / "25_etapp13_nordic_pine.png")
 
-            # 4. Byt projekt via Projektväxlaren till ProjBeta -> temat består trots gammal layout + .sln-beroenden syns!
+            # 4. Verifiera alltid-synlig projektväxlare + modal + felhantering + projektbyte via modal till ProjBeta
             base.wait_until(lambda: not cdp.eval("document.getElementById('select-project').classList.contains('hidden')"))
-            cdp.eval(f"(() => {{ const s = document.getElementById('select-project'); s.value = {json.dumps(str(proj_b))}; s.dispatchEvent(new Event('change', {{ bubbles: true }})); }})()")
+            assert not cdp.eval("document.getElementById('btn-open-project').classList.contains('hidden')"), "#btn-open-project ska vara synlig"
+            has_open_opt = cdp.eval("Array.from(document.getElementById('select-project').options).some(o => o.value === '__open_project__')")
+            assert has_open_opt, "Saknar '__open_project__'-alternativ i #select-project"
+
+            cdp.click_selector("#btn-open-project")
+            base.wait_until(lambda: cdp.eval("document.getElementById('project-switch-form') !== null"))
+            modal_txt = cdp.eval("document.getElementById('action-modal').innerText") or ""
+            assert "ProjAlpha" in modal_txt and "ProjBeta" in modal_txt, f"Modalen saknar kända projekt: {modal_txt}"
+            cdp.eval("window.__NORDARCH_DEBUG__.renderNow()")
+            cdp.screenshot(base.SHOTS_DIR / "26b_etapp19b_project_modal.png")
+
+            # Testa ogiltig projektmapp i modalen -> tydligt fel utan krasch
+            missing_dir = str(tmp_dir / "saknad_mapp")
+            cdp.eval(f"(() => {{ document.getElementById('f-project-root').value = {json.dumps(missing_dir)}; }})()")
+            cdp.click_selector("#btn-project-submit")
+            base.wait_until(lambda: not cdp.eval("document.getElementById('project-form-error').classList.contains('hidden')"))
+
+            # Byt till ProjBeta via klick i projektmodalen
+            cdp.click_selector(f'.project-item-btn[data-project-root={json.dumps(str(proj_b))}]')
             base.wait_until(lambda: (cdp.eval("document.getElementById('project-name').textContent") or "").strip() == "ProjBeta")
             assert cdp.eval("document.documentElement.dataset.theme === 'nordic_pine'"), "Användarsparat tema ska överleva projektets gamla layout"
             panel_b = cdp.eval("document.getElementById('side-panel').innerText") or ""
             assert "NordDemo" in panel_b and "NordApp → NordCore" in panel_b, f"Saknade .sln-beroenden i sidopanelen: {panel_b}"
             cdp.eval("window.__NORDARCH_DEBUG__.renderNow()")
             cdp.screenshot(base.SHOTS_DIR / "26_etapp13_project_switched.png")
-            print("ETAPP 13+14 UI E2E GRÖN! (Obsidian default, Nordic Pine, Projektväxlare, Cirkelklipp & Tester)")
+            print("ETAPP 13+14+19B UI E2E GRÖN! (Obsidian default, Nordic Pine, alltid-synlig Projektväxlare & Modal, Cirkelklipp & Tester)")
         finally:
             srv.terminate()
             srv.wait(timeout=5)
+
+        # 5. Singelprojekt utan syskon ska också visa projektväxlaren + Byt projekt-knappen
+        solo_dir = tmp_dir / "solo_wrap" / "ProjSolo"
+        solo_prefs = tmp_dir / "solo_prefs.json"
+        solo_prefs.write_text(json.dumps({"schema_version": 1, "theme": "dark", "recent_projects": []}), encoding="utf-8")
+        build_project_fixture(solo_dir, "ProjSolo", with_cycle=False)
+        srv_solo, url_solo = start_ui_with_env(["--no-cache"], solo_dir, solo_prefs)
+        try:
+            base.navigate_and_wait(cdp, url_solo)
+            assert not cdp.eval("document.getElementById('select-project').classList.contains('hidden')"), "#select-project ska synas även med 1 projekt"
+            assert not cdp.eval("document.getElementById('btn-open-project').classList.contains('hidden')"), "#btn-open-project ska synas även med 1 projekt"
+        finally:
+            srv_solo.terminate()
+            srv_solo.wait(timeout=5)
+
         assert not cdp.errors, f"Webbläsarfel: {cdp.errors}"
         return 0
     finally:
