@@ -1,6 +1,6 @@
 use super::analyzer_refs::{
-    build_edges_by_target, file_reexports_symbol, find_references_with_index, ContractUsage,
-    ContractUsageStatus,
+    build_edges_by_target, file_reexports_symbol, find_references_fast, ContractUsage,
+    ContractUsageStatus, SymbolRefIndex,
 };
 use super::analyzer_types::ArchitectureAnalysis;
 use crate::schema::{ArchSpec, BlockSpec, BlockStatus, CheckFinding, ObservedFile, Severity};
@@ -42,12 +42,17 @@ const ENTRYPOINT_FILENAMES: &[&str] = &[
     "main.ts",
 ];
 
+pub(super) struct UsagesContext<'a> {
+    edges_by_target: BTreeMap<&'a str, Vec<&'a super::analyzer_types::FileEdge>>,
+    block_zone: BTreeMap<&'a str, &'a str>,
+    ref_index: SymbolRefIndex<'a>,
+}
+
 pub(super) fn compute_contract_usage_for_file(
     analysis: &ArchitectureAnalysis,
     file: &ObservedFile,
     block: Option<&BlockSpec>,
-    edges_by_target: &BTreeMap<&str, Vec<&super::analyzer_types::FileEdge>>,
-    block_zone: &BTreeMap<&str, &str>,
+    ctx: &UsagesContext<'_>,
 ) -> Vec<ContractUsage> {
     if file.contracts.is_empty() {
         return Vec::new();
@@ -59,13 +64,14 @@ pub(super) fn compute_contract_usage_for_file(
 
     let mut out = Vec::with_capacity(file.contracts.len());
     for c in &file.contracts {
-        let refs = find_references_with_index(
+        let refs = find_references_fast(
             analysis,
             &file.path,
             file.block_id.as_deref(),
             &c.name,
-            block_zone,
-            edges_by_target,
+            &ctx.block_zone,
+            &ctx.edges_by_target,
+            &ctx.ref_index,
         );
         let ref_count = refs.len();
         let mut caller_set = BTreeSet::new();
@@ -100,9 +106,9 @@ pub(super) fn compute_contract_usage_for_file(
     out
 }
 
-pub(super) fn compute_usages_context(
-    analysis: &ArchitectureAnalysis,
-) -> (BTreeMap<&str, Vec<&super::analyzer_types::FileEdge>>, BTreeMap<&str, &str>) {
+pub(super) fn compute_usages_context<'a>(
+    analysis: &'a ArchitectureAnalysis,
+) -> UsagesContext<'a> {
     let edges_by_target = build_edges_by_target(&analysis.file_edges);
     let block_zone: BTreeMap<&str, &str> = analysis
         .spec
@@ -110,7 +116,12 @@ pub(super) fn compute_usages_context(
         .iter()
         .map(|b| (b.id.as_str(), b.zone.as_str()))
         .collect();
-    (edges_by_target, block_zone)
+    let ref_index = SymbolRefIndex::build(&analysis.files);
+    UsagesContext {
+        edges_by_target,
+        block_zone,
+        ref_index,
+    }
 }
 
 pub(super) fn check_possible_duplicates(

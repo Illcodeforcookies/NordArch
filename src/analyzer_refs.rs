@@ -1,7 +1,69 @@
 use super::analyzer_types::{AnalyzerError, ArchitectureAnalysis, FileEdge};
 use crate::schema::ObservedFile;
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+
+pub(super) struct SymbolRefIndex<'a> {
+    by_symbol: HashMap<&'a str, Vec<usize>>,
+    path_to_idx: HashMap<&'a str, usize>,
+}
+
+impl<'a> SymbolRefIndex<'a> {
+    pub(super) fn build(files: &'a [ObservedFile]) -> Self {
+        let mut by_symbol: HashMap<&'a str, Vec<usize>> = HashMap::new();
+        let mut path_to_idx: HashMap<&'a str, usize> = HashMap::with_capacity(files.len());
+        let mut add_key = |sym: &'a str, idx: usize| {
+            let list = by_symbol.entry(sym).or_default();
+            if list.last().copied() != Some(idx) {
+                list.push(idx);
+            }
+        };
+
+        for (idx, f) in files.iter().enumerate() {
+            path_to_idx.insert(f.path.as_str(), idx);
+            for r in &f.refs {
+                add_key(r.as_str(), idx);
+            }
+            for re in &f.reexports {
+                if let Some(sym) = re.symbol.as_deref() {
+                    add_key(sym, idx);
+                }
+                if let Some(alias) = re.alias.as_deref() {
+                    add_key(alias, idx);
+                }
+                if re.symbol.is_none() {
+                    if let Some(tail) = re.source.rsplit(['.', ':']).next() {
+                        add_key(tail, idx);
+                    }
+                }
+            }
+            for imp in &f.imports {
+                add_key(imp.as_str(), idx);
+                if let Some(tail) = imp.rsplit("::").next() {
+                    add_key(tail, idx);
+                }
+                if let Some(tail) = imp.rsplit('.').next() {
+                    add_key(tail, idx);
+                }
+            }
+        }
+        Self {
+            by_symbol,
+            path_to_idx,
+        }
+    }
+
+    fn candidates(&self, symbol_name: &str) -> &[usize] {
+        self.by_symbol.get(symbol_name).map(Vec::as_slice).unwrap_or(&[])
+    }
+
+    fn is_cs_family(&self, files: &[ObservedFile], def_path: &str) -> bool {
+        self.path_to_idx
+            .get(def_path)
+            .and_then(|&idx| files.get(idx))
+            .is_some_and(|f| matches!(f.language.as_deref(), Some("csharp" | "axaml")))
+    }
+}
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
 #[serde(rename_all = "snake_case")]
@@ -125,15 +187,17 @@ pub fn compute_refs_report(
     }
 
     let edges_by_target = build_edges_by_target(&analysis.file_edges);
+    let ref_index = SymbolRefIndex::build(&analysis.files);
     let mut ref_map: BTreeMap<String, SymbolReference> = BTreeMap::new();
     for def in &definitions {
-        let refs_for_def = find_references_with_index(
+        let refs_for_def = find_references_fast(
             analysis,
             &def.path,
             def.block_id.as_deref(),
             &def.name,
             &block_zone,
             &edges_by_target,
+            &ref_index,
         );
         for r in refs_for_def {
             ref_map.entry(r.path.clone()).or_insert(r);
@@ -261,28 +325,30 @@ pub(super) fn build_edges_by_target(
     map
 }
 
-pub(super) fn find_references_with_index(
+pub(super) fn find_references_fast(
     analysis: &ArchitectureAnalysis,
     def_path: &str,
     def_block: Option<&str>,
     symbol_name: &str,
     block_zone: &BTreeMap<&str, &str>,
     edges_by_target: &BTreeMap<&str, Vec<&FileEdge>>,
+    ref_index: &SymbolRefIndex<'_>,
 ) -> Vec<SymbolReference> {
+    let candidates = ref_index.candidates(symbol_name);
+    if candidates.is_empty() {
+        return Vec::new();
+    }
     let mut edges_by_from: BTreeMap<&str, Vec<&FileEdge>> = BTreeMap::new();
     if let Some(list) = edges_by_target.get(def_path) {
         for edge in list {
             edges_by_from.entry(edge.from.as_str()).or_default().push(*edge);
         }
     }
-    let def_is_cs_family = analysis
-        .files
-        .iter()
-        .find(|f| f.path == def_path)
-        .is_some_and(|f| matches!(f.language.as_deref(), Some("csharp" | "axaml")));
+    let def_is_cs_family = ref_index.is_cs_family(&analysis.files, def_path);
 
     let mut out = Vec::new();
-    for f in &analysis.files {
+    for &idx in candidates {
+        let f = &analysis.files[idx];
         if f.path == def_path {
             continue;
         }

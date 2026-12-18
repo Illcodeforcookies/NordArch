@@ -133,7 +133,7 @@
       "summary": "Lokal HTTP+JSON-server (127.0.0.1 via tiny_http) som serverar inbäddat UI, layout- och arch-API.",
       "paths": ["src/local_server*.rs"],
       "facade": "src/local_server.rs",
-      "symbols": ["UiServerConfig", "serve_ui", "start_ui_server"]
+      "symbols": ["LocalServerError", "UiServerConfig", "serve_ui", "serve_ui_desktop", "start_ui_server"]
     },
     {
       "id": "main",
@@ -175,7 +175,7 @@
     {
       "id": "decisions",
       "path": "docs/DECISIONS.md",
-      "title": "Beslutslogg (D1–D15)",
+      "title": "Beslutslogg (D1–D21)",
       "summary": "Kronologisk logg över arkitekturvägval, licensspärr mot LGPL och prestandaoptimeringar.",
       "blocks": ["schema", "scanner_py", "scanner_rs", "analyzer"],
       "tags": ["decisions", "license"]

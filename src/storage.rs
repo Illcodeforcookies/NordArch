@@ -143,7 +143,7 @@ pub fn load_or_scan_project(
 
     if cache_dirty {
         if let Some(cp) = cache_path {
-            write_observed_cache_atomic(cp, &snapshot)?;
+            let _ = write_observed_cache_atomic(cp, &snapshot);
         }
     }
 

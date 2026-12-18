@@ -170,8 +170,9 @@ pub(super) fn handle_projects_browse_get(req: Request, raw_url: &str, config: &U
         let has_arch = arch.is_file();
         let is_code_project = !has_arch && looks_like_code_dir(&dir);
         let canon_entry = canonical_clean_path(&dir);
+        let canon_arch = canon_entry.join("docs").join("arch.json");
         let project_name = if has_arch {
-            Some(resolve_dir_project_name(&canon_entry, &arch))
+            Some(resolve_dir_project_name(&canon_entry, &canon_arch))
         } else {
             None
         };

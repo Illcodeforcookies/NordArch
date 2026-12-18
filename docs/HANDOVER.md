@@ -3,15 +3,16 @@
 *Håll den här filen kort (10-sekundersblick) så varje ny session kommer rätt direkt.*
 
 ## Senaste status (2026-12-18)
-- **Nuläge (`2 / 3` — Etapp 19B klar + dubbelgranskad; nästa funktionsetapp följs av 3:1-städrunda):**
-  - **Etapp 19B (Solklar projektväxlare, workspace-tester, smartare `init` & snabbare UI-start):** `#select-project` är nu alltid synlig uppe till vänster bredvid `NORDARCH` tillsammans med knappen `Byt projekt` + modal (auto-upptäcker syskonmappar med `docs/arch.json` och låter användaren klistra in valfri mapp), Rust/TS-workspace-tester under `crates/*/tests/` kopplas precist till sina klossar, `nordarch init` placerar `cli`/`dashboard` i `Gränssnitt` utan zonbrott, och UI-starten återanvänder sin boot-modell utan dubbel skanning.
-  - **Etapp 19A (`711cd66`):** Dag 1-stöd i `nordarch trend` (lokal eller extern `--arch` mot Git-historiken) och rubriksäker, balanserad `format_brief`-budgetering.
-  - **Etapp 17 (`D:\.cargo\bin\nordarch.exe`):** Installerad på `D:\.cargo\bin` (redan på `PATH`, `0` byte på `C:\`).
-- **Senaste verifiering:**
-  - **Release-kvitto (`verify-release.ps1`):** **GODKÄND (6/6)** (`clippy -D warnings` 0 varningar, alla Rust-testsviter gröna, `nordarch check --strict` -> `OK 97 files · 11 blocks · 0 red · 0 yellow`, alla 136 egna filer `<= 600` rader, 0 hemligheter/mojibake i 165 filer, Release CLI `--version` median `8,11 ms`, 0 `possibly_unused`).
-  - **UI E2E-klicktester (`headless Edge 1440×800`):** Samtliga gröna inkl. projektväxlare/modal, singelprojekt-läge, ogiltig-mapp-fel och 500-noders stresstest (`2,10 ms` ramtid).
-  - **Oberoende dubbel granskning (`granska-kod` + `granska-funktion`):** **GODKÄND (`0 P0, 0 P1`)**.
+- **Nuläge (`0 / 3` — Leveransklar efter Etapp 1–19B, skrivskyddade generalprov 18A/18B/18C samt avslutande 3:1-städrunda):**
+  - **Installation (`D:\.cargo\bin\`):** Både `nordarch.exe` (blixtsnabb Agent-CLI & server) och `nordarch-app.exe` (terminalfri Windows-appstartare med automatisk nedstängning) installerade (`0` byte på `C:\`).
+  - **1-klicks förhandsvisning & utforskare:** `Byt projekt`-utforskaren visar enheter/mappar och märker ut både uppsatta projekt (`arch.json`) och övriga kodprojekt (`Förhandsvisning` — 0 filer skapas/ändras), samt förstgångsval av standardwebbläsare (`Edge` appfönster / `Chrome` appfönster / datorns standardwebbläsare).
+  - **Skärpt polyglot-stöd & storskala:** Tre-stegs `init`-gruppering för Rust + C#/Avalonia + TS/JS + Python (`NordCivil` `1 752` källfiler → `30` tydliga klossar utan påtvingat fasadbrus) samt `SymbolRefIndex` för snabb kontrakts- och referensanalys.
+- **Generalprovskvitton (100 % skrivskyddade, `0` ändrade filer i alla målrepon):**
+  - **18A (`NorthImprove`, `24` källfiler):** `init` placerar `cli`/`dashboard`/`briefing` i `Gränssnitt` (`0` röda), UI `112,6 ms`.
+  - **18B (`NordPillar`, `143` källfiler):** `world_core` kopplar `18` workspace-tester, skarp UI `293,6 ms`, `0` krascher/överlapp.
+  - **18C (`NordCivil`, `6 784` totalfiler / `1 752` källfiler, `25` `.csproj`, `MangdaStudio.sln`):** `0` ändrade filer, `30` klossar, `0` överlapp/JS-fel, Dag 1-trend över `6` commits.
+- **Verifiering & granskning:** `scripts/verify-release.ps1` (**GODKÄND 6/6**, `0` varningar, `OK 100 files · 11 blocks · 0 red · 0 yellow`), samtliga 3 UI E2E-skript (`test_ui_e2e_fas4_a.py`, `test_ui_e2e_fas4_b.py`, `test_ui_e2e.py`) gröna och dubbel oberoende granskning (`granska-kod` + `granska-funktion`) **GODKÄND (`0 P0, 0 P1`)**.
 
-## Nästa steg (för produktägaren i vardagen)
-1. Starta om `nordarch ui` i valfritt projekt och byt projekt direkt via `Byt projekt`-knappen eller rullgardinen uppe till vänster.
-2. Välj om **Etapp 18C (`NordCivil` strikt skrivskyddat)** ska köras för att pröva C#/`.sln`/Avalonia skarpt innan utrullning (Etapp 20).
+## Daglig användning (för produktägaren)
+1. **Utan terminal:** Dubbelklicka på `nordarch-app.exe` (eller kör `scripts/install.ps1 -CreateShortcut` en gång för Startmeny-genväg).
+2. **Med terminal / AI-agenter:** Kör `nordarch ui` i valfri kodmapp (öppnar som `Förhandsvisning` om `docs/arch.json` saknas), eller `nordarch setup --write` för att spara karta + AI-hook.

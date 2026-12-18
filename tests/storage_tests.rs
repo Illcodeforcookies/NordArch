@@ -3,8 +3,8 @@ mod common;
 use common::{snapshot_tree, write_utf8, TempDirGuard};
 use nordarch::schema::{ArchSpec, LayoutSpec, ObservedFile, ObservedSnapshot, ZonePos};
 use nordarch::storage::{
-    collect_project_files, load_arch_spec, load_layout_spec, write_layout_atomic,
-    write_observed_cache_atomic,
+    collect_project_files, load_arch_spec, load_layout_spec, load_or_scan_project,
+    write_layout_atomic, write_observed_cache_atomic,
 };
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -176,4 +176,20 @@ fn atomic_layout_and_observed_writes_leave_no_tmp_files() {
     let tree = snapshot_tree(dir.path());
     let leftovers: Vec<&String> = tree.keys().filter(|k| k.ends_with(".tmp")).collect();
     assert!(leftovers.is_empty(), "Inga .tmp-filer får lämnas kvar: {:?}", leftovers);
+}
+
+#[test]
+fn load_or_scan_ignores_unwritable_cache_path() {
+    let dir = TempDirGuard::new("ro_cache");
+    let root = dir.path();
+    write_utf8(&root.join("src/schema.rs"), "pub struct KeepRunning;\n");
+    write_utf8(&root.join("ui/app.js"), "console.log('ok');\n");
+    let blocker = root.join("not_a_dir");
+    write_utf8(&blocker, "blocker");
+    let bad_cache = blocker.join("observed.json");
+
+    let spec = sample_spec();
+    let snap = load_or_scan_project(root, &spec, Some(&bad_cache))
+        .expect("Skanning ska lyckas även när cache_path inte går att skriva");
+    assert_eq!(snap.files.len(), 2);
 }

@@ -416,8 +416,18 @@ fn init_groups_polyglot_rust_crates_and_nested_csharp_projects_without_file_expl
     let find_b = |id: &str| spec.blocks.iter().find(|b| b.id == id);
     let appa = find_b("appa_app").expect("saknar appa_app");
     assert!(appa.paths.iter().any(|p| p == "apps/AppA/src/AppA.App/**/*.axaml"));
+    assert!(appa.facade.is_none(), "C#/.csproj-kloss ska inte få påtvingad autofasad");
+    assert!(find_b("shared_model").unwrap().facade.is_none());
     assert_eq!(appa.zone, "interface");
     assert_eq!(find_b("admin").map(|b| b.zone.as_str()), Some("interface"));
     assert_eq!(find_b("appa_core").map(|b| b.zone.as_str()), Some("core"));
     assert_eq!(find_b("shared_model").map(|b| b.zone.as_str()), Some("foundation"));
+
+    let snap = load_or_scan_project(r, &spec, None).unwrap();
+    let analysis = evaluate_architecture_with_docs(&spec, &snap.files, &snap.docs, false).unwrap();
+    assert!(
+        !analysis.report.findings.iter().any(|f| f.rule == "facade_bypass"),
+        "C#-klossar utan manuell fasad får inte ge falskt facade_bypass-brus: {:?}",
+        analysis.report.findings
+    );
 }

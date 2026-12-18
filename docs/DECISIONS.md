@@ -113,6 +113,12 @@
   - Lade till deterministisk fixpunktsloop i `src/analyzer_init.rs` + utökad gränssnittslista i `src/analyzer_init_blocks.rs` så `cli`, `dashboard` m.fl. i platta paket flyttas till `interface` när alla anropare ligger i `interface` (`0` nya zonbrott).
   - Halverade dubbel-skanningen vid kall UI-start via engångs `initial_boot` i `src/local_server.rs` (invaliderad på muterande `POST`) samt städade `src/storage_trend.rs` med delad `evaluate_trend_point` och engångsuppslag av `repo_prefix`.
 
+- **D21 (2026-12-18) — Vardagsvänlig skrivbordsapp, 1-klicks förhandsvisning, polyglot-gruppering & avslutande 3:1-städning (Etapp 17–18C + 20):**
+  - Lade till skrivskyddad mapputforskare (`/api/projects/browse`, `ui/project_modal.js`) och 1-klicks skrivskyddad in-memory förhandsvisning utan `docs/arch.json` (vid både UI-start i ny mapp och projektbyte via utforskaren, med `0` skrivna filer i målmappen), samt användarval av standardwebbläsare (`UserPrefsSpec.browser` i `src/local_server_browser.rs`, välkomstdialog vid första riktiga starten).
+  - Lade till terminalfri Windows-startare (`src/main_app.rs` → `nordarch-app.exe` via `[[bin]]` i `Cargo.toml` med omsättnings-säker `/api/bye` 3 s efter stängt webbläsarfönster) och uppdaterade `scripts/install.ps1` (samt valfri `-CreateShortcut`).
+  - Rättade polyglot-gruppering i `src/analyzer_init_blocks.rs` till tre-stegs pipeline (`Rust crates` → `C#/.csproj` inkl. `apps/*/src/*` & `tools/*` → övriga filer) med exakt tokenmatchning för ingångsklossar (`has_entry_token`) och `facade: None` för C#-projekt (`1 687 → 30` klossar och `5 389 → 0` falska `facade_bypass` på `NordCivil`).
+  - Införde `SymbolRefIndex` (`src/analyzer_refs.rs`) i `compute_refs_report`, `UsagesContext` (`src/analyzer_tips.rs`) och delad kontext i `compute_block_contracts_bundle` (`src/analyzer_api.rs`) samt genomförde avslutande 3:1-städning och dubbelgranskning (`0 / 3`).
+
 
 
 

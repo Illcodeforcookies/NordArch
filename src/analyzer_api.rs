@@ -1,6 +1,6 @@
 use super::analyzer_query::resolve_target;
 use super::analyzer_refs::{ContractUsage, ContractUsageStatus};
-use super::analyzer_tips::{compute_contract_usage_for_file, compute_usages_context};
+use super::analyzer_tips::{compute_contract_usage_for_file, compute_usages_context, UsagesContext};
 use super::analyzer_types::{AnalyzerError, ArchitectureAnalysis};
 use crate::schema::{ContractItem, ObservedFile};
 use serde::{Deserialize, Serialize};
@@ -49,6 +49,15 @@ pub fn compute_api_report(
     analysis: &ArchitectureAnalysis,
     target: &str,
 ) -> Result<ApiReport, AnalyzerError> {
+    let ctx = compute_usages_context(analysis);
+    compute_api_report_with_ctx(analysis, target, &ctx)
+}
+
+fn compute_api_report_with_ctx(
+    analysis: &ArchitectureAnalysis,
+    target: &str,
+    ctx: &UsagesContext<'_>,
+) -> Result<ApiReport, AnalyzerError> {
     let resolved = resolve_target(analysis, target)?;
     let block = resolved
         .block_id
@@ -81,7 +90,6 @@ pub fn compute_api_report(
             .then_with(|| a.path.cmp(&b.path))
     });
 
-    let (edges_by_target, block_zone) = compute_usages_context(analysis);
     let mut contract_count = 0usize;
     let mut member_count = 0usize;
     let mut possibly_unused_count = 0usize;
@@ -93,8 +101,7 @@ pub fn compute_api_report(
             .block_id
             .as_deref()
             .and_then(|bid| analysis.spec.blocks.iter().find(|b| b.id == bid));
-        let usages =
-            compute_contract_usage_for_file(analysis, f, f_block, &edges_by_target, &block_zone);
+        let usages = compute_contract_usage_for_file(analysis, f, f_block, ctx);
         possibly_unused_count += usages
             .iter()
             .filter(|u| u.status == ContractUsageStatus::PossiblyUnused)
@@ -127,7 +134,8 @@ pub fn compute_block_contracts_bundle(
     target: &str,
     include_neighbors: bool,
 ) -> Result<ContractsBundle, AnalyzerError> {
-    let block = compute_api_report(analysis, target)?;
+    let ctx = compute_usages_context(analysis);
+    let block = compute_api_report_with_ctx(analysis, target, &ctx)?;
     let mut neighbors = Vec::new();
 
     if include_neighbors {
@@ -144,7 +152,7 @@ pub fn compute_block_contracts_bundle(
             let mut seen = BTreeSet::new();
             for nid in deps.into_iter().chain(callers) {
                 if seen.insert(nid.clone()) {
-                    if let Ok(rep) = compute_api_report(analysis, &nid) {
+                    if let Ok(rep) = compute_api_report_with_ctx(analysis, &nid, &ctx) {
                         neighbors.push(rep);
                     }
                 }

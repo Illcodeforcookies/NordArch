@@ -71,6 +71,7 @@ fn find_browser_binary(kind: &str) -> Option<PathBuf> {
     }
     #[cfg(target_os = "macos")]
     {
+        use std::path::Path;
         let path = if kind == "edge" {
             Path::new("/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge")
         } else {

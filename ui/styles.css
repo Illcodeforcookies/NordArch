@@ -272,11 +272,11 @@ kbd {
   display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 8px;
   border-radius: 6px; background: var(--surface-alt); border: 1px solid var(--border); font-family: var(--mono); font-size: 11px;
 }
-.file-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-path { min-width: 0; overflow-wrap: anywhere; word-break: break-word; line-height: 1.35; }
 .file-lines.warn { color: var(--yellow); font-weight: 700; }
 .file-lines.over { color: var(--red); font-weight: 700; }
 
-.finding-card { padding: 7px 9px; border-radius: 7px; border: 1px solid var(--border); font-size: 12px; }
+.finding-card { padding: 7px 9px; border-radius: 7px; border: 1px solid var(--border); font-size: 12px; overflow-wrap: anywhere; word-break: break-word; }
 .finding-card.red { background: var(--red-soft); border-color: var(--red-border); color: var(--red-text); }
 .finding-card.yellow { background: var(--yellow-soft); border-color: var(--yellow-border); color: var(--yellow-text); }
 .finding-card.green { background: var(--green-soft); border-color: var(--green-border); color: var(--green-text); }
@@ -464,7 +464,7 @@ kbd {
 }
 .browse-row-main:hover { border-color: var(--accent); background: var(--accent-soft); }
 .browse-row-main.is-project { border-color: var(--green-border); }
-.browse-row-main.is-preview { border-color: var(--accent); }
+.browse-row-main.is-preview { border-color: var(--border-strong); border-style: dashed; }
 .browse-row-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .browse-row-badges { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; }
 .browse-row-arrow { color: var(--text-muted); font-weight: 700; flex-shrink: 0; }

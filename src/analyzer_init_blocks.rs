@@ -127,8 +127,9 @@ pub(super) fn build_draft_blocks(files: &[ObservedFile]) -> Vec<DraftBlock> {
             {
                 paths.push(format!("{prefix}/**/*.axaml"));
             }
-            let facade = pick_facade(&group);
-            let symbols = collect_top_symbols(&group, facade.as_deref());
+            // Stora C#/.csproj-moduler har många publika typer och saknar en enskild barrel-fasad som standard.
+            let facade = None;
+            let symbols = collect_top_symbols(&group, None);
             let is_entry = has_entry_token(&id);
             drafts.push(DraftBlock {
                 id,

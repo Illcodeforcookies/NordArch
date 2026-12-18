@@ -111,6 +111,7 @@ pub(super) fn build_initial_runtime_state(
                 config.proposals_dir = None;
             }
         }
+        let mut loaded_recent = false;
         if preview_spec.is_none() && base_writable {
             if let Some(recent) = config
                 .user_prefs_path
@@ -131,15 +132,10 @@ pub(super) fn build_initial_runtime_state(
                 config.layout_read_path = Some(layout.clone());
                 config.layout_write_path = Some(layout);
                 config.proposals_dir = Some(root.join(".nordarch").join("proposals"));
-            } else if desktop_app || prompt_browser_setup {
-                preview_spec = Some(build_welcome_spec());
-                open_picker_on_load = true;
-                config.arch_write_enabled = false;
-                config.layout_write_path = None;
-                config.cache_path = None;
-                config.proposals_dir = None;
+                loaded_recent = true;
             }
-        } else if preview_spec.is_none() && (desktop_app || prompt_browser_setup) {
+        }
+        if preview_spec.is_none() && !loaded_recent && (desktop_app || prompt_browser_setup) {
             preview_spec = Some(build_welcome_spec());
             open_picker_on_load = true;
             config.arch_write_enabled = false;
