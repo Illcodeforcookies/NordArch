@@ -108,3 +108,8 @@
 16. **Etapp 16 (Fas 4.4 — sist i ordningen) — Hälsotrend över tid & 1-klicks kartexport (`PNG / SVG`)**
     - Lättviktig, deterministisk hälsotrend (utveckling över tid/Git-historik för cirklar, röda/gula fynd, långa filer och kopplingsgrad) i CLI och enkel tidslinje-vy för både människan och `NorthImprove`-loopen.
     - 1-klicks export av Stadsplanen till ren **PNG / SVG** (UI + CLI) för handover, dokumentation och snabb visning.
+
+### Fas 5 — Utökade språk & lagringsregler (`NordCivil` SQL-sparformat)
+17. **Etapp 20 (Fas 5.1) — Rent Rust-stöd för SQLite 3 & PostgreSQL + C# databas-/injektionsvakt**
+    - Fristående `.sql`-skanner (`scanner_sql` + `analyzer_resolve_sql`) för tabeller, kolumner, vyer, index, triggers, funktioner, CTE:er, migreringar (`ALTER TABLE`) och FK-cirklar.
+    - C#-analys för `Microsoft.Data.Sqlite`, `Npgsql` m.fl. samt inbäddad SQL med automatisk kant till SQL-schema, hård `unsafe_sql`-spärr (fångar interpolering `$"..."`, dynamisk `+`-sammanslagning och `string.Format`, godkänner `@param`/`$1`) och lagringsisoleringsregeln `sql_allowed_tags` (`[sql_boundary]`).

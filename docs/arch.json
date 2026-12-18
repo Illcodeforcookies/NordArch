@@ -86,6 +86,16 @@
       "symbols": ["scan_rust_source"]
     },
     {
+      "id": "scanner_sql",
+      "zone": "analysis",
+      "status": "active",
+      "tags": ["pure"],
+      "summary": "Exakt SQLite 3- & PostgreSQL-skanner i ren Rust för fristående .sql-filer och inbäddad SQL/injektionskontroll i C#.",
+      "paths": ["src/scanner_sql*.rs"],
+      "facade": "src/scanner_sql.rs",
+      "symbols": ["EmbeddedSqlInfo", "analyze_embedded_sql", "scan_sql_source"]
+    },
+    {
       "id": "scanner_ts",
       "zone": "analysis",
       "status": "active",

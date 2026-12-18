@@ -89,7 +89,10 @@ pub(super) fn compute_contract_usage_for_file(
             ContractUsageStatus::Used
         } else if is_facade_file || reexported_by_facade || declared_in_block {
             ContractUsageStatus::Facade
-        } else if is_entry_file || ENTRYPOINT_SYMBOLS.contains(&c.name.as_str()) {
+        } else if is_entry_file
+            || matches!(c.kind, crate::schema::ContractKind::Index | crate::schema::ContractKind::Trigger)
+            || ENTRYPOINT_SYMBOLS.contains(&c.name.as_str())
+        {
             ContractUsageStatus::Entrypoint
         } else {
             ContractUsageStatus::PossiblyUnused

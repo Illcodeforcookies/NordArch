@@ -66,6 +66,7 @@ impl ArchSpec {
         schema_validate::validate_rejected_paths(&self.rules.rejected_paths)?;
         schema_validate::validate_allow_duplicate_symbols(&self.rules.allow_duplicate_symbols)?;
         schema_validate::validate_ignored_cycles(&self.rules.ignored_cycles)?;
+        schema_validate::validate_sql_allowed_tags(&self.rules.sql_allowed_tags)?;
         Ok(())
     }
 
@@ -99,6 +100,7 @@ impl ArchSpec {
                 rejected_paths: normalize_paths(&self.rules.rejected_paths),
                 allow_duplicate_symbols: normalize_trimmed_list(&self.rules.allow_duplicate_symbols),
                 ignored_cycles: normalize_ignored_cycles(&self.rules.ignored_cycles),
+                sql_allowed_tags: normalize_trimmed_list(&self.rules.sql_allowed_tags),
             },
             zones: normalize_zones(&self.zones),
             blocks: normalize_blocks(&self.blocks),
@@ -151,6 +153,7 @@ impl ArchIncludeSpec {
         schema_validate::validate_rejected_paths(&self.rejected_paths)?;
         schema_validate::validate_allow_duplicate_symbols(&self.allow_duplicate_symbols)?;
         schema_validate::validate_ignored_cycles(&self.ignored_cycles)?;
+        schema_validate::validate_sql_allowed_tags(&self.sql_allowed_tags)?;
         Ok(())
     }
 
@@ -162,6 +165,7 @@ impl ArchIncludeSpec {
             rejected_paths: normalize_paths(&self.rejected_paths),
             allow_duplicate_symbols: normalize_trimmed_list(&self.allow_duplicate_symbols),
             ignored_cycles: normalize_ignored_cycles(&self.ignored_cycles),
+            sql_allowed_tags: normalize_trimmed_list(&self.sql_allowed_tags),
             zones: normalize_zones(&self.zones),
             blocks: normalize_blocks(&self.blocks),
             flows: normalize_flows(&self.flows),
@@ -199,6 +203,9 @@ pub fn merge_arch_includes(
         root.rules
             .ignored_cycles
             .extend(frag.ignored_cycles.iter().cloned());
+        root.rules
+            .sql_allowed_tags
+            .extend(frag.sql_allowed_tags.iter().cloned());
         root.zones.extend(frag.zones.iter().cloned());
         root.blocks.extend(frag.blocks.iter().cloned());
         root.flows.extend(frag.flows.iter().cloned());

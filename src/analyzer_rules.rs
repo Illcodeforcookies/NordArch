@@ -227,3 +227,56 @@ pub(super) fn check_edge_rules(
         }
     }
 }
+
+pub(super) fn check_sql_rules(
+    spec: &ArchSpec,
+    files: &[ObservedFile],
+    block_map: &BTreeMap<&str, &BlockSpec>,
+    findings: &mut BTreeSet<CheckFinding>,
+) {
+    for f in files {
+        let mut db_uses: Vec<&str> = Vec::new();
+        for imp in &f.imports {
+            if let Some(rest) = imp.strip_prefix("sql_unsafe::") {
+                let (line_str, kind) = rest.split_once(':').unwrap_or((rest, "concat"));
+                let msg = match kind {
+                    "interp" => format!("Interpolerad sträng ($\"...\") i SQL-fråga på rad {line_str}: använd parametriserad SQL (@param / $1) i stället."),
+                    "format" => format!("string.Format(...) i SQL-fråga på rad {line_str}: använd parametriserad SQL (@param / $1) i stället."),
+                    _ => format!("Dynamisk strängsammanslagning (+) i SQL-fråga på rad {line_str}: använd parametriserad SQL (@param / $1) i stället."),
+                };
+                findings.insert(CheckFinding {
+                    severity: Severity::Red,
+                    rule: "unsafe_sql".to_string(),
+                    message: msg,
+                    path: Some(f.path.clone()),
+                    block_id: f.block_id.clone(),
+                });
+            } else if let Some(driver) = imp.strip_prefix("sql_db_use::") {
+                db_uses.push(driver);
+            }
+        }
+        if db_uses.is_empty() || f.language.as_deref() == Some("sql") || f.path.to_ascii_lowercase().ends_with(".sql") {
+            continue;
+        }
+        let block = f.block_id.as_deref().and_then(|bid| block_map.get(bid));
+        let allowed = if !spec.rules.sql_allowed_tags.is_empty() {
+            block.is_some_and(|b| b.tags.iter().any(|t| spec.rules.sql_allowed_tags.iter().any(|ok| ok == t)))
+        } else {
+            !block.is_some_and(|b| b.tags.iter().any(|t| t == "pure" || t == "ui"))
+        };
+        if !allowed {
+            let reason = if !spec.rules.sql_allowed_tags.is_empty() {
+                format!("utanför tillåtet lagringslager (tillåtna taggar: {})", spec.rules.sql_allowed_tags.join(", "))
+            } else {
+                "ej tillåten i 'pure'/'ui'-kloss".to_string()
+            };
+            findings.insert(CheckFinding {
+                severity: Severity::Red,
+                rule: "sql_boundary".to_string(),
+                message: format!("Databas/SQL-kod ({}) i {}: {reason}", db_uses.join(", "), f.path),
+                path: Some(f.path.clone()),
+                block_id: f.block_id.clone(),
+            });
+        }
+    }
+}

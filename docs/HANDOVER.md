@@ -3,7 +3,8 @@
 *Håll den här filen kort (10-sekundersblick) så varje ny session kommer rätt direkt.*
 
 ## Senaste status (2026-12-18)
-- **Nuläge (`0 / 3` — Leveransklar efter Etapp 1–19B, skrivskyddade generalprov 18A/18B/18C samt avslutande 3:1-städrunda):**
+- **Nuläge (`1 / 3` — Etapp 20 klar: SQLite 3 + PostgreSQL + C# databas-/injektionsvakt, 1-klicks aktivering, teckenförklaring & cirkelundantag):**
+  - **SQL- & databasstöd (`scanner_sql`, `scanner_cs_sql`):** Skannar `.sql`-filer (SQLite 3 & PostgreSQL), kopplar tabellreferenser från C# (`Microsoft.Data.Sqlite`, `Npgsql` m.fl.) till `.sql`-scheman och fångar osäker SQL (`unsafe_sql`: interpolering `$"..."`, `+`-sammanslagning, `string.Format`) samt isoleringsbrott utanför `rules.sql_allowed_tags` (`sql_boundary`).
   - **Installation (`D:\.cargo\bin\`):** Både `nordarch.exe` (blixtsnabb Agent-CLI & server) och `nordarch-app.exe` (terminalfri Windows-appstartare med automatisk nedstängning) installerade (`0` byte på `C:\`).
   - **1-klicks förhandsvisning & utforskare:** `Byt projekt`-utforskaren visar enheter/mappar och märker ut både uppsatta projekt (`arch.json`) och övriga kodprojekt (`Förhandsvisning` — 0 filer skapas/ändras), samt förstgångsval av standardwebbläsare (`Edge` appfönster / `Chrome` appfönster / datorns standardwebbläsare).
   - **Skärpt polyglot-stöd & storskala:** Tre-stegs `init`-gruppering för Rust + C#/Avalonia + TS/JS + Python (`NordCivil` `1 752` källfiler → `30` tydliga klossar utan påtvingat fasadbrus) samt `SymbolRefIndex` för snabb kontrakts- och referensanalys.

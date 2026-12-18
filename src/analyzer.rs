@@ -46,6 +46,8 @@ mod analyzer_resolve_cs;
 mod analyzer_resolve_py;
 #[path = "analyzer_resolve_rs.rs"]
 mod analyzer_resolve_rs;
+#[path = "analyzer_resolve_sql.rs"]
+mod analyzer_resolve_sql;
 #[path = "analyzer_resolve_ts.rs"]
 mod analyzer_resolve_ts;
 #[path = "analyzer_rules.rs"]
@@ -216,6 +218,7 @@ pub fn evaluate_architecture_full(
         &block_map,
         &mut findings,
     );
+    analyzer_rules::check_sql_rules(&norm_spec, &files, &block_map, &mut findings);
 
     let mut ordered_findings: Vec<CheckFinding> = findings.into_iter().collect();
     ordered_findings.sort_by(|a, b| {

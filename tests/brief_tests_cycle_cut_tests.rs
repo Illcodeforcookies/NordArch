@@ -72,6 +72,7 @@ fn base_spec(zones: Vec<ZoneSpec>, blocks: Vec<BlockSpec>) -> ArchSpec {
             rejected_paths: Vec::new(),
             allow_duplicate_symbols: Vec::new(),
             ignored_cycles: Vec::new(),
+            sql_allowed_tags: Vec::new(),
         },
         zones,
         blocks,

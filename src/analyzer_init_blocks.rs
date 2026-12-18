@@ -108,7 +108,7 @@ pub(super) fn build_draft_blocks(files: &[ObservedFile]) -> Vec<DraftBlock> {
         let mut by_prefix: BTreeMap<String, Vec<&ObservedFile>> = BTreeMap::new();
         let mut next_remaining = Vec::new();
         for f in remaining {
-            if is_cs_or_axaml_path(&f.path) {
+            if is_cs_or_axaml_path(&f.path) || f.path.to_ascii_lowercase().ends_with(".sql") {
                 if let Some(prefix) = cs_project_prefix(&f.path).filter(|p| cs_dirs.contains(p)) {
                     by_prefix.entry(prefix).or_default().push(f);
                     continue;
@@ -127,6 +127,12 @@ pub(super) fn build_draft_blocks(files: &[ObservedFile]) -> Vec<DraftBlock> {
             {
                 paths.push(format!("{prefix}/**/*.axaml"));
             }
+            if group
+                .iter()
+                .any(|f| f.path.to_ascii_lowercase().ends_with(".sql"))
+            {
+                paths.push(format!("{prefix}/**/*.sql"));
+            }
             // Stora C#/.csproj-moduler har många publika typer och saknar en enskild barrel-fasad som standard.
             let facade = None;
             let symbols = collect_top_symbols(&group, None);
@@ -140,6 +146,32 @@ pub(super) fn build_draft_blocks(files: &[ObservedFile]) -> Vec<DraftBlock> {
                 is_entry_hint: is_entry,
             });
         }
+    }
+
+    // Steg B2: Fristående SQL-mappar (t.ex. migreringar & scheman grupperade per mapp)
+    let mut sql_by_dir: BTreeMap<String, Vec<&ObservedFile>> = BTreeMap::new();
+    let mut non_sql_remaining = Vec::new();
+    for f in remaining {
+        if f.path.to_ascii_lowercase().ends_with(".sql") {
+            sql_by_dir.entry(parent_dir(&f.path).to_string()).or_default().push(f);
+        } else {
+            non_sql_remaining.push(f);
+        }
+    }
+    remaining = non_sql_remaining;
+    for (dir, group) in sql_by_dir {
+        let raw_name = dir.rsplit('/').next().filter(|s| !s.is_empty()).unwrap_or("sql");
+        let id = unique_slug(raw_name, &mut used_ids);
+        let glob = if dir.is_empty() { "*.sql".to_string() } else { format!("{dir}/**/*.sql") };
+        let symbols = collect_top_symbols(&group, None);
+        drafts.push(DraftBlock {
+            id,
+            paths: vec![glob],
+            facade: None,
+            symbols,
+            file_count: group.len(),
+            is_entry_hint: false,
+        });
     }
 
     // Steg C: Övriga filer (Python/TS/JS eller ensamma enkelprojekt)

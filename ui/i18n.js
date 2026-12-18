@@ -367,7 +367,7 @@ export function statusGlyph(health, status) {
 
 export function findingIcon(rule) {
   if (rule === "cycle") return "↺";
-  if (rule === "zone_dep" || rule === "forbid_tag_dep" || rule === "facade_bypass") return "⊘";
+  if (rule === "zone_dep" || rule === "forbid_tag_dep" || rule === "facade_bypass" || rule === "sql_boundary") return "⊘";
   if (rule === "file_lines_limit" || rule === "file_lines_warn") return "↕";
   return "⚠";
 }
@@ -412,6 +412,20 @@ export function localizeFindingMsg(rule, msg, lang) {
     return msg
       .replace(/^Dokument '/, "Document '")
       .replace("' refererar till saknad fil: ", "' references missing file: ");
+  }
+  if (rule === "unsafe_sql") {
+    return msg
+      .replace(/^Interpolerad sträng \(\$"..."\) i SQL-fråga på rad /, "Interpolated string ($\"...\") in SQL query on line ")
+      .replace(/^Dynamisk strängsammanslagning \(\+\) i SQL-fråga på rad /, "Dynamic string concatenation (+) in SQL query on line ")
+      .replace(/^string\.Format\(\.\.\.\) i SQL-fråga på rad /, "string.Format(...) in SQL query on line ")
+      .replace(": använd parametriserad SQL (@param / $1) i stället.", ": use parameterized SQL (@param / $1) instead.");
+  }
+  if (rule === "sql_boundary") {
+    return msg
+      .replace(/^Databas\/SQL-kod \(/, "Database/SQL code (")
+      .replace(") utanför tillåtet lagringslager (", ") outside allowed storage layer (")
+      .replace("tillåtna taggar: ", "allowed tags: ")
+      .replace("ej tillåten i 'pure'/'ui'-kloss", "not allowed in 'pure'/'ui' block");
   }
   return msg;
 }

@@ -215,12 +215,37 @@ fn verifies_traps_1_to_3_on_isolated_northimprove_copy() {
     write_utf8(&gates_path, &orig_gates);
 }
 
+type DirSnapshot = Vec<(String, bool, u64, Option<std::time::SystemTime>, Vec<u8>)>;
+
+fn snapshot_dir_state(dir: &Path) -> Option<DirSnapshot> {
+    if !dir.exists() {
+        return None;
+    }
+    let mut entries = Vec::new();
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let entry = entry.unwrap();
+        let path = entry.path();
+        let meta = entry.metadata().unwrap();
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let bytes = if meta.is_file() {
+            std::fs::read(&path).unwrap_or_default()
+        } else {
+            Vec::new()
+        };
+        entries.push((name, meta.is_dir(), meta.len(), meta.modified().ok(), bytes));
+    }
+    entries.sort_by(|a, b| a.0.cmp(&b.0));
+    Some(entries)
+}
+
 #[test]
 fn verifies_trap_4_read_only_on_real_nordpillar() {
     let real_root = Path::new(r"D:\Projects\NordPillar");
     if !real_root.join("crates").is_dir() {
         return;
     }
+    let nordarch_dir = real_root.join(".nordarch");
+    let nordarch_before = snapshot_dir_state(&nordarch_dir);
 
     let tmp = TempDirGuard::new("np_trap4");
     let arch_path = tmp.path().join("nordpillar_arch.json");
@@ -315,9 +340,10 @@ fn verifies_trap_4_read_only_on_real_nordpillar() {
             "engine_math och nordpillar_demo får ha 0 falska cirklar: {msg}"
         );
     }
-    assert!(
-        !real_root.join(".nordarch").exists(),
-        "NordPillar-mappen får aldrig få en .nordarch-mapp!"
+    assert_eq!(
+        snapshot_dir_state(&nordarch_dir),
+        nordarch_before,
+        "check --cache får aldrig skapa eller ändra något i NordPillars .nordarch-mapp!"
     );
 
     // Bekräfta ur den sparade cachen att inga rena testfiler (/tests/) lagts in i produktionsgrafen.
@@ -355,5 +381,10 @@ fn verifies_trap_4_read_only_on_real_nordpillar() {
     assert!(
         direct.contains(&"engine_render") && direct.contains(&"engine_studio"),
         "pub use mellan crates i NordPillar måste koppla engine_world till render & studio: {imp_json}"
+    );
+    assert_eq!(
+        snapshot_dir_state(&nordarch_dir),
+        nordarch_before,
+        "impact --cache får aldrig skapa eller ändra något i NordPillars .nordarch-mapp!"
     );
 }

@@ -319,6 +319,7 @@ fn split_rust_crate_blocks_with_pub_use_in_lib_rs_produce_zero_false_cycles() {
             rejected_paths: vec![],
             allow_duplicate_symbols: vec![],
             ignored_cycles: vec![],
+            sql_allowed_tags: vec![],
         },
         zones: vec![ZoneSpec {
             id: "world".to_string(),

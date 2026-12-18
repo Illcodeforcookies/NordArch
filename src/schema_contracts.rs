@@ -15,6 +15,10 @@ pub enum ContractKind {
     Method,
     Property,
     Field,
+    Table,
+    View,
+    Trigger,
+    Index,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
@@ -43,6 +47,7 @@ pub struct ContractItem {
 pub enum CommentStyle {
     Hash,
     Slash,
+    SqlDash,
 }
 
 pub struct LineIndex<'a> {
@@ -153,7 +158,7 @@ pub fn extract_first_doc_line(raw: &str) -> Option<String> {
     let mut in_xml_tag = false;
     for line in raw.lines() {
         let mut s = line.trim();
-        for prefix in ["///", "//!", "//", "/**", "/*", "*", "#"] {
+        for prefix in ["///", "//!", "//", "/**", "/*", "*", "#", "--"] {
             if let Some(rest) = s.strip_prefix(prefix) {
                 s = rest.trim();
                 break;
@@ -209,54 +214,64 @@ pub fn extract_preceding_comment(
 
     let first_above = index.line_text(cur)?.trim();
     match style {
-        CommentStyle::Hash => {
-            if !first_above.starts_with('#') || first_above.starts_with("#[") {
-                return None;
+        CommentStyle::Hash => read_line_comment_doc(index, cur, "#", Some("#[")),
+        CommentStyle::SqlDash => {
+            if first_above.starts_with("--") {
+                read_line_comment_doc(index, cur, "--", None)
+            } else if first_above.ends_with("*/") || first_above.starts_with("/*") {
+                read_block_comment_doc(index, cur)
+            } else {
+                None
             }
-            let mut lines = Vec::new();
-            while cur >= 1 {
-                let t = index.line_text(cur)?.trim();
-                if t.starts_with('#') && !t.starts_with("#[") {
-                    lines.push(t);
-                    cur = cur.saturating_sub(1);
-                } else {
-                    break;
-                }
-            }
-            lines.reverse();
-            extract_first_doc_line(&lines.join("\n"))
         }
         CommentStyle::Slash => {
             if first_above.starts_with("//") {
-                let mut lines = Vec::new();
-                while cur >= 1 {
-                    let t = index.line_text(cur)?.trim();
-                    if t.starts_with("//") {
-                        lines.push(t);
-                        cur = cur.saturating_sub(1);
-                    } else {
-                        break;
-                    }
-                }
-                lines.reverse();
-                return extract_first_doc_line(&lines.join("\n"));
+                read_line_comment_doc(index, cur, "//", None)
+            } else if first_above.ends_with("*/") || first_above.starts_with("/*") {
+                read_block_comment_doc(index, cur)
+            } else {
+                None
             }
-            if first_above.ends_with("*/") || first_above.starts_with("/*") {
-                let mut lines = Vec::new();
-                while cur >= 1 {
-                    let t = index.line_text(cur)?.trim();
-                    lines.push(t);
-                    if t.starts_with("/*") {
-                        break;
-                    }
-                    cur = cur.saturating_sub(1);
-                }
-                lines.reverse();
-                return extract_first_doc_line(&lines.join("\n"));
-            }
-            None
         }
     }
+}
+
+fn read_line_comment_doc(
+    index: &LineIndex<'_>,
+    mut cur: usize,
+    prefix: &str,
+    skip_prefix: Option<&str>,
+) -> Option<String> {
+    let first = index.line_text(cur)?.trim();
+    if !first.starts_with(prefix) || skip_prefix.is_some_and(|sp| first.starts_with(sp)) {
+        return None;
+    }
+    let mut lines = Vec::new();
+    while cur >= 1 {
+        let t = index.line_text(cur)?.trim();
+        if t.starts_with(prefix) && !skip_prefix.is_some_and(|sp| t.starts_with(sp)) {
+            lines.push(t);
+            cur = cur.saturating_sub(1);
+        } else {
+            break;
+        }
+    }
+    lines.reverse();
+    extract_first_doc_line(&lines.join("\n"))
+}
+
+fn read_block_comment_doc(index: &LineIndex<'_>, mut cur: usize) -> Option<String> {
+    let mut lines = Vec::new();
+    while cur >= 1 {
+        let t = index.line_text(cur)?.trim();
+        lines.push(t);
+        if t.starts_with("/*") {
+            break;
+        }
+        cur = cur.saturating_sub(1);
+    }
+    lines.reverse();
+    extract_first_doc_line(&lines.join("\n"))
 }
 
 pub fn normalize_ref_idents<I: IntoIterator<Item = String>>(items: I) -> Vec<String> {

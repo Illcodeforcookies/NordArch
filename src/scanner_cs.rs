@@ -15,6 +15,8 @@ mod scanner_cs_proj;
 mod scanner_cs_refs;
 #[path = "scanner_cs_sln.rs"]
 mod scanner_cs_sln;
+#[path = "scanner_cs_sql.rs"]
+mod scanner_cs_sql;
 
 pub use scanner_cs_axaml::scan_axaml_source;
 pub use scanner_cs_proj::{parse_csproj_usings, CsProjInfo};
@@ -46,7 +48,16 @@ pub fn scan_csharp_source(rel_path: &str, source: &str) -> Result<ScanResult, Sc
     };
     parser.parse_scope(tokens.len(), true);
 
-    let refs = extract_cs_refs_from_imports(&parser.imports);
+    let mut refs = extract_cs_refs_from_imports(&parser.imports);
+    let sql_sig = scanner_cs_sql::scan_cs_sql_signals(clean, &tokens, &parser.imports);
+    parser.imports.extend(sql_sig.imports);
+    for r in sql_sig.refs {
+        if !refs.contains(&r) {
+            refs.push(r);
+        }
+    }
+    refs.sort();
+    refs.dedup();
     let imports = parser
         .imports
         .into_iter()

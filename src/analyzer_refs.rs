@@ -433,5 +433,9 @@ fn contract_kind_str(kind: crate::schema::ContractKind) -> &'static str {
         ContractKind::Method => "method",
         ContractKind::Property => "property",
         ContractKind::Field => "field",
+        ContractKind::Table => "table",
+        ContractKind::View => "view",
+        ContractKind::Trigger => "trigger",
+        ContractKind::Index => "index",
     }
 }

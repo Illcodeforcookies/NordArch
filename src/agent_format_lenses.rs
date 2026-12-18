@@ -352,5 +352,9 @@ fn contract_kind_label(kind: ContractKind) -> &'static str {
         ContractKind::Method => "method",
         ContractKind::Property => "prop",
         ContractKind::Field => "field",
+        ContractKind::Table => "table",
+        ContractKind::View => "view",
+        ContractKind::Trigger => "trigger",
+        ContractKind::Index => "index",
     }
 }

@@ -59,6 +59,8 @@ pub struct ArchIncludeSpec {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ignored_cycles: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sql_allowed_tags: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub zones: Vec<ZoneSpec>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub blocks: Vec<BlockSpec>,
@@ -104,6 +106,8 @@ pub struct RulesSpec {
     pub allow_duplicate_symbols: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ignored_cycles: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sql_allowed_tags: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]

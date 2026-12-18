@@ -103,7 +103,7 @@ where
         .map_err(|e| StorageError::new(e.to_string()))?;
     let merged_after = merged_after.normalized();
 
-    let (block_owner, matrix_owner, zone_owner, flow_owner, doc_owner, tag_owner, rej_owner, dup_owner, cyc_owner) =
+    let (block_owner, matrix_owner, zone_owner, flow_owner, doc_owner, tag_owner, rej_owner, dup_owner, cyc_owner, sql_owner) =
         build_ownership_maps(&orig_frags);
 
     let mut next_root = raw_root.clone();
@@ -115,6 +115,7 @@ where
     next_root.rules.rejected_paths.clear();
     next_root.rules.allow_duplicate_symbols.clear();
     next_root.rules.ignored_cycles.clear();
+    next_root.rules.sql_allowed_tags.clear();
     next_root.zones.clear();
     next_root.blocks.clear();
     next_root.flows.clear();
@@ -129,6 +130,7 @@ where
             empty.rejected_paths.clear();
             empty.allow_duplicate_symbols.clear();
             empty.ignored_cycles.clear();
+            empty.sql_allowed_tags.clear();
             empty.zones.clear();
             empty.blocks.clear();
             empty.flows.clear();
@@ -204,6 +206,14 @@ where
             next_root.rules.ignored_cycles.push(key);
         }
     }
+    for tag in merged_after.rules.sql_allowed_tags {
+        let trimmed = tag.trim().to_string();
+        if let Some(&idx) = sql_owner.get(&trimmed) {
+            next_frags[idx].sql_allowed_tags.push(trimmed);
+        } else {
+            next_root.rules.sql_allowed_tags.push(trimmed);
+        }
+    }
 
     // Validera sammanslagningen innan något skrivs till disk.
     merge_arch_includes(next_root.clone(), &next_frags)
@@ -240,6 +250,7 @@ type OwnershipMaps = (
     BTreeMap<String, usize>,
     BTreeMap<String, usize>,
     BTreeMap<String, usize>,
+    BTreeMap<String, usize>,
 );
 
 fn build_ownership_maps(frags: &[LoadedFragment]) -> OwnershipMaps {
@@ -252,6 +263,7 @@ fn build_ownership_maps(frags: &[LoadedFragment]) -> OwnershipMaps {
     let mut rej_owner = BTreeMap::new();
     let mut dup_owner = BTreeMap::new();
     let mut cyc_owner = BTreeMap::new();
+    let mut sql_owner = BTreeMap::new();
 
     for (idx, frag) in frags.iter().enumerate() {
         let norm = frag.spec.normalized();
@@ -282,6 +294,9 @@ fn build_ownership_maps(frags: &[LoadedFragment]) -> OwnershipMaps {
         for c in norm.ignored_cycles {
             cyc_owner.entry(c).or_insert(idx);
         }
+        for tag in norm.sql_allowed_tags {
+            sql_owner.entry(tag).or_insert(idx);
+        }
     }
 
     (
@@ -294,6 +309,7 @@ fn build_ownership_maps(frags: &[LoadedFragment]) -> OwnershipMaps {
         rej_owner,
         dup_owner,
         cyc_owner,
+        sql_owner,
     )
 }
 

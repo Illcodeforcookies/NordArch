@@ -290,6 +290,17 @@ pub(super) fn validate_ignored_cycles(items: &[String]) -> Result<(), SchemaErro
     Ok(())
 }
 
+pub(super) fn validate_sql_allowed_tags(items: &[String]) -> Result<(), SchemaError> {
+    for tag in items {
+        if tag.trim().is_empty() {
+            return Err(SchemaError::new(
+                "rules.sql_allowed_tags får inte innehålla tomma taggar.",
+            ));
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn validate_includes(paths: &[String]) -> Result<(), SchemaError> {
     for p in paths {
         if !is_safe_rel_path(p) {

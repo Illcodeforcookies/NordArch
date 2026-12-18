@@ -119,6 +119,16 @@
   - Rättade polyglot-gruppering i `src/analyzer_init_blocks.rs` till tre-stegs pipeline (`Rust crates` → `C#/.csproj` inkl. `apps/*/src/*` & `tools/*` → övriga filer) med exakt tokenmatchning för ingångsklossar (`has_entry_token`) och `facade: None` för C#-projekt (`1 687 → 30` klossar och `5 389 → 0` falska `facade_bypass` på `NordCivil`).
   - Införde `SymbolRefIndex` (`src/analyzer_refs.rs`) i `compute_refs_report`, `UsagesContext` (`src/analyzer_tips.rs`) och delad kontext i `compute_block_contracts_bundle` (`src/analyzer_api.rs`) samt genomförde avslutande 3:1-städning och dubbelgranskning (`0 / 3`).
 
+- **D22 (2026-12-18) — 1-klicks projektaktivering & interaktiv teckenförklaring:**
+  - Lade till `GET/POST /api/projects/setup` (`src/local_server_setup.rs`) + knappen `✦ Aktivera projekt` med förhandsgranskning av exakt skapade filer och hård `--root`-spärr, samt `? Teckenförklaring` (`ui/panel_views.js`) som förklarar statussymboler och listar alla 2-bokstavskoder i projektet.
+
+- **D23 (2026-12-18) — Borttagning & återställning av cirkelflaggor (`rules.ignored_cycles`):**
+  - Lade till `POST /api/cycle/ignore` och `apply_ignored_cycle_toggle` med kanonisk cykelnyckel (`schema_types::normalize_cycle_key`) så falska eller accepterade cirklar kan avfärdas med ett klick i UI och återställas under *Borttagna cirkelflaggor*.
+
+- **D24 (2026-12-18) — Etapp 20: Rent Rust-stöd för SQL (SQLite 3 & PostgreSQL) + C# databas- & injektionsvakt:**
+  - Skapade eget analysblock `scanner_sql` (`src/scanner_sql.rs`, `src/scanner_sql_lexer.rs`, `0` nya crates) + `src/scanner_cs_sql.rs` + `src/analyzer_resolve_sql.rs`, höjde `OBSERVED_SCANNER_VERSION = 10` och lade till `Table`/`View`/`Trigger`/`Index` i `ContractKind`.
+  - Ger automatiska tabellkontrakt, migrerings- och FK-beroenden, korskoppling `C# -> .sql`, `unsafe_sql`-vakt mot stränginterpolering/`+`/`string.Format` i SQL (godkänner parametriserade `@param`/`$1` och konstanta literal-rader) samt `rules.sql_allowed_tags` (`sql_boundary`-vakt som håller all SQL/databas åtkomlig enbart i godkänt lagringslager).
+
 
 
 

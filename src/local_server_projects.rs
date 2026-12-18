@@ -63,7 +63,7 @@ fn looks_like_code_dir(dir: &Path) -> bool {
             if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
                 if matches!(
                     ext.to_ascii_lowercase().as_str(),
-                    "sln" | "csproj" | "py" | "rs" | "ts" | "tsx" | "js" | "jsx"
+                    "sln" | "csproj" | "py" | "rs" | "ts" | "tsx" | "js" | "jsx" | "sql"
                 ) {
                     return true;
                 }

@@ -1,6 +1,7 @@
 use super::analyzer_resolve_cs::CsIndex;
 use super::analyzer_resolve_py::PyIndex;
 use super::analyzer_resolve_rs::RsIndex;
+use super::analyzer_resolve_sql::{collect_sql_edges, SqlIndex};
 use super::analyzer_resolve_ts::{has_ts_or_js_ext, TsIndex};
 use super::analyzer_types::{EdgeKind, FileEdge};
 use crate::schema::{ArchSpec, ObservedFile, ReexportRef};
@@ -9,12 +10,16 @@ use std::collections::{BTreeMap, BTreeSet};
 pub(super) fn build_file_edges(spec: &ArchSpec, files: &[ObservedFile]) -> Vec<FileEdge> {
     let file_map: BTreeMap<&str, &ObservedFile> =
         files.iter().map(|f| (f.path.as_str(), f)).collect();
-    let (mut has_py, mut has_rs, mut has_cs, mut has_ts) = (false, false, false, false);
+    let (mut has_py, mut has_rs, mut has_cs, mut has_ts, mut has_sql) = (false, false, false, false, false);
     for f in files {
+        if f.imports.iter().any(|imp| imp.starts_with("sql_ref::")) {
+            has_sql = true;
+        }
         match detect_language(f) {
             Some("python") => has_py = true,
             Some("rust") => has_rs = true,
             Some("csharp") | Some("axaml") => has_cs = true,
+            Some("sql") => has_sql = true,
             Some("typescript") | Some("javascript") => has_ts = true,
             _ => {}
         }
@@ -23,10 +28,14 @@ pub(super) fn build_file_edges(spec: &ArchSpec, files: &[ObservedFile]) -> Vec<F
     let rs_index = has_rs.then(|| RsIndex::build(spec, files));
     let cs_index = has_cs.then(|| CsIndex::build(spec, files));
     let ts_index = has_ts.then(|| TsIndex::build(spec, files));
+    let sql_index = has_sql.then(|| SqlIndex::build(files));
 
     let mut edges: BTreeSet<FileEdge> = BTreeSet::new();
 
     for file in files {
+        if let Some(idx) = &sql_index {
+            collect_sql_edges(file, idx, &mut edges);
+        }
         match detect_language(file) {
             Some("python") => {
                 if let Some(idx) = &py_index {
@@ -83,6 +92,8 @@ fn detect_language(file: &ObservedFile) -> Option<&str> {
         Some("csharp")
     } else if file.path.to_ascii_lowercase().ends_with(".axaml") {
         Some("axaml")
+    } else if file.path.to_ascii_lowercase().ends_with(".sql") {
+        Some("sql")
     } else if has_ts_or_js_ext(&file.path) {
         Some("typescript")
     } else {

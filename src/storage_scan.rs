@@ -1,6 +1,7 @@
 use crate::scanner_cs::{parse_sln_projects, scan_axaml_source, scan_csharp_source};
 use crate::scanner_py::scan_python_source;
 use crate::scanner_rs::scan_rust_source;
+use crate::scanner_sql::scan_sql_source;
 use crate::scanner_ts::scan_ts_source;
 use crate::schema::{
     normalize_rel_path, ModuleDecl, ObservedCsProject, ObservedFile, ObservedSolution,
@@ -56,6 +57,7 @@ pub(super) fn scan_bytes_to_observed(
         "rust" => scan_rust_source(rel_path, source),
         "csharp" => scan_csharp_source(rel_path, source),
         "axaml" => scan_axaml_source(rel_path, source),
+        "sql" => scan_sql_source(rel_path, source),
         "typescript" | "javascript" => scan_ts_source(rel_path, source),
         _ => unreachable!(),
     };
@@ -94,6 +96,7 @@ pub(super) struct EnabledLangs {
     py: bool,
     rs: bool,
     pub(super) cs: bool,
+    sql: bool,
     ts: bool,
     js: bool,
 }
@@ -101,7 +104,7 @@ pub(super) struct EnabledLangs {
 impl EnabledLangs {
     pub(super) fn from_spec(langs: &[String]) -> Self {
         if langs.is_empty() {
-            return Self { py: true, rs: true, cs: true, ts: true, js: true };
+            return Self { py: true, rs: true, cs: true, sql: true, ts: true, js: true };
         }
         let has = |keys: &[&str]| {
             langs.iter().any(|l| keys.iter().any(|k| l.eq_ignore_ascii_case(k)))
@@ -110,6 +113,7 @@ impl EnabledLangs {
             py: has(&["python", "py"]),
             rs: has(&["rust", "rs"]),
             cs: has(&["csharp", "c#", "cs"]),
+            sql: has(&["sql", "sqlite", "postgres", "postgresql"]),
             ts: has(&["typescript", "ts"]),
             js: has(&["javascript", "js"]),
         }
@@ -126,6 +130,8 @@ pub(super) fn detect_enabled_language(rel_path: &str, flags: &EnabledLangs) -> O
         Some("csharp")
     } else if flags.cs && lower.ends_with(".axaml") {
         Some("axaml")
+    } else if flags.sql && lower.ends_with(".sql") {
+        Some("sql")
     } else if flags.ts && has_any_suffix(&lower, &[".ts", ".tsx", ".mts", ".cts"]) {
         Some("typescript")
     } else if flags.js && has_any_suffix(&lower, &[".js", ".jsx", ".mjs", ".cjs"]) {

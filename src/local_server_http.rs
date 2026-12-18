@@ -77,6 +77,7 @@ pub(super) fn build_welcome_spec() -> ArchSpec {
             rejected_paths: Vec::new(),
             allow_duplicate_symbols: Vec::new(),
             ignored_cycles: Vec::new(),
+            sql_allowed_tags: Vec::new(),
         },
         includes: Vec::new(),
         zones: vec![ZoneSpec {
