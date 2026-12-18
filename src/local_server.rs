@@ -22,6 +22,8 @@ mod local_server_api;
 mod local_server_open;
 #[path = "local_server_projects.rs"]
 mod local_server_projects;
+#[path = "local_server_setup.rs"]
+mod local_server_setup;
 #[path = "local_server_browser.rs"]
 mod local_server_browser;
 
@@ -244,6 +246,10 @@ fn handle_request(
         local_server_projects::handle_project_switch_post(req, shared_state);
         return;
     }
+    if method == Method::Post && path == "/api/projects/setup" {
+        local_server_setup::handle_project_setup_post(req, shared_state);
+        return;
+    }
     let state = match shared_state.read() {
         Ok(guard) => guard.clone(),
         Err(_) => {
@@ -296,6 +302,9 @@ fn handle_request(
         }
         (Method::Get, "/api/projects/browse") => {
             local_server_projects::handle_projects_browse_get(req, &raw_url, config);
+        }
+        (Method::Get, "/api/projects/setup") => {
+            local_server_setup::handle_project_setup_get(req, &raw_url, state);
         }
         (Method::Get, "/api/trend") => {
             local_server_api::handle_trend_get(req, &raw_url, state);

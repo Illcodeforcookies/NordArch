@@ -196,6 +196,17 @@ def main() -> int:
             cdp.eval("window.__NORDARCH_DEBUG__.renderNow()")
             cdp.screenshot(base.SHOTS_DIR / "25_etapp13_nordic_pine.png")
 
+            # 3b. Verifiera interaktiv Teckenförklaring + 2-bokstavskoder & klick-hopp till kloss
+            cdp.click_selector("#btn-legend-help")
+            base.wait_until(lambda: cdp.eval("document.getElementById('legend-help-modal') !== null"))
+            legend_txt = cdp.eval("document.getElementById('legend-help-modal').innerText") or ""
+            assert "CC" in legend_txt and "core_calc" in legend_txt, f"Saknar 2-bokstavskod CC i teckenförklaring: {legend_txt}"
+            cdp.eval("window.__NORDARCH_DEBUG__.renderNow()")
+            cdp.screenshot(base.SHOTS_DIR / "26d_etapp19b_legend_modal.png")
+            cdp.click_selector('[data-legend-jump="core_calc"]')
+            base.wait_until(lambda: cdp.eval("document.getElementById('action-modal-backdrop').classList.contains('hidden')"))
+            base.wait_until(lambda: cdp.eval("window.__NORDARCH_DEBUG__.getSnapshot().selectedBlockIds[0] === 'core_calc'"))
+
             # 4. Verifiera alltid-synlig projektväxlare + modal + felhantering + projektbyte via modal till ProjBeta
             base.wait_until(lambda: not cdp.eval("document.getElementById('select-project').classList.contains('hidden')"))
             assert not cdp.eval("document.getElementById('btn-open-project').classList.contains('hidden')"), "#btn-open-project ska vara synlig"
@@ -224,6 +235,21 @@ def main() -> int:
             base.wait_until(lambda: (cdp.eval("document.getElementById('project-name').textContent") or "").strip() == "PreviewOnly")
             assert not cdp.eval("document.getElementById('readonly-badge').classList.contains('hidden')"), "Förhandsvisning måste visa Skrivskyddat"
             assert not (preview_only / "docs").exists(), "Förhandsvisning får inte skapa docs/ i målmappen"
+
+            # 4b. Verifiera 1-klicks Aktivera projekt från förhandsvisning med förhandsplan -> skarpt läge
+            base.wait_until(lambda: not cdp.eval("document.getElementById('btn-activate-project').classList.contains('hidden')"))
+            cdp.click_selector("#btn-activate-project")
+            base.wait_until(lambda: cdp.eval("document.getElementById('btn-activate-confirm') !== null && !document.getElementById('btn-activate-confirm').disabled"))
+            act_txt = cdp.eval("document.getElementById('project-activate-modal').innerText") or ""
+            assert "docs/arch.json" in act_txt and "AGENTS.md" in act_txt, f"Saknar setup-plan i modal: {act_txt}"
+            cdp.eval("window.__NORDARCH_DEBUG__.renderNow()")
+            cdp.screenshot(base.SHOTS_DIR / "26c_etapp19b_activate_modal.png")
+            cdp.click_selector("#btn-activate-confirm")
+            base.wait_until(lambda: cdp.eval("document.getElementById('action-modal-backdrop').classList.contains('hidden')"))
+            base.wait_until(lambda: cdp.eval("document.getElementById('readonly-badge').classList.contains('hidden')"))
+            base.wait_until(lambda: cdp.eval("document.getElementById('btn-activate-project').classList.contains('hidden')"))
+            assert (preview_only / "docs" / "arch.json").is_file(), "Aktivering måste skapa docs/arch.json"
+            assert (preview_only / "AGENTS.md").is_file(), "Aktivering måste skapa AGENTS.md"
 
             # Öppna modalen igen, bläddra ner i utforskare_mapp, upp igen med ↑ Upp, bläddra ner och öppna ProjNested
             cdp.click_selector("#btn-open-project")

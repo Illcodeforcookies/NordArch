@@ -3,6 +3,7 @@ import { esc, t } from "./i18n.js";
 export function createProjectSwitcher({
   selectProject,
   btnOpenProject,
+  btnActivateProject,
   actionBackdrop,
   actionModal,
   appState,
@@ -14,6 +15,7 @@ export function createProjectSwitcher({
   let lastProjectsData = {
     current_root: "",
     projects: [],
+    can_activate: false,
     desktop_app: false,
     available_browsers: [],
     prefs: {},
@@ -208,6 +210,105 @@ export function createProjectSwitcher({
     });
   }
 
+  function resetModelCaches() {
+    appState.contractsCache = {};
+    appState.refsCache = {};
+    appState.trendState = { loading: false, error: null, report: null };
+  }
+
+  async function openActivateModal() {
+    if (!actionBackdrop || !actionModal) return;
+    const lang = appState.lang;
+    actionModal.classList.add("project-modal-wide");
+    actionModal.innerHTML = `<div id="project-activate-modal" class="action-form">
+      <div class="action-head">
+        <h3>${esc(t(lang, "project.activate_modal_title"))}</h3>
+        <button id="btn-activate-close" type="button" class="ghost-btn">✕</button>
+      </div>
+      <p id="project-activate-desc" class="panel-summary">${esc(t(lang, "project.activate_loading"))}</p>
+      <div id="project-activate-actions" class="setup-plan-list"></div>
+      <div id="project-form-error" class="finding-card red hidden"></div>
+      <div class="action-foot">
+        <button id="btn-activate-cancel" type="button" class="ghost-btn">${esc(t(lang, "modal.cancel"))}</button>
+        <button id="btn-activate-confirm" type="button" class="primary-btn" disabled>${esc(t(lang, "project.activate_confirm"))}</button>
+      </div>
+    </div>`;
+    actionBackdrop.classList.remove("hidden");
+    actionModal.querySelector("#btn-activate-close")?.addEventListener("click", closeModal);
+    actionModal.querySelector("#btn-activate-cancel")?.addEventListener("click", closeModal);
+
+    const descEl = actionModal.querySelector("#project-activate-desc");
+    const listEl = actionModal.querySelector("#project-activate-actions");
+    const confirmBtn = actionModal.querySelector("#btn-activate-confirm");
+    try {
+      const res = await fetch(`/api/projects/setup?lang=${encodeURIComponent(lang)}`, { cache: "no-store" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showModalError(data.error || t(lang, "project.activate_err", { msg: res.status }));
+        return;
+      }
+      if (descEl) {
+        descEl.textContent = t(lang, "project.activate_modal_desc", {
+          zones: data.zones ?? 0,
+          blocks: data.blocks ?? 0,
+          docs: data.docs ?? 0,
+        });
+      }
+      if (listEl) {
+        listEl.innerHTML = (data.actions || [])
+          .map((a) => {
+            const st = a.status || "create";
+            const badgeCls = st === "keep" ? "badge" : "badge badge-health green";
+            return `<div class="setup-plan-row">
+              <div class="setup-plan-meta">
+                <span class="${badgeCls}">${esc(t(lang, `project.activate_status.${st}`))}</span>
+                <span class="setup-plan-path">${esc(a.path)}</span>
+              </div>
+              <div class="setup-plan-desc">${esc(a.description || "")}</div>
+            </div>`;
+          })
+          .join("");
+      }
+      if (confirmBtn) confirmBtn.disabled = false;
+    } catch (err) {
+      showModalError(t(lang, "project.activate_err", { msg: err.message }));
+      return;
+    }
+
+    confirmBtn?.addEventListener("click", async () => {
+      confirmBtn.disabled = true;
+      confirmBtn.textContent = t(lang, "project.activate_working");
+      showModalError("");
+      try {
+        const res = await fetch("/api/projects/setup", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ lang }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          confirmBtn.disabled = false;
+          confirmBtn.textContent = t(lang, "project.activate_confirm");
+          showModalError(data.error || t(lang, "project.activate_err", { msg: res.status }));
+          return;
+        }
+        closeModal();
+        resetModelCaches();
+        await loadModel(false);
+        await loadProjectsList(false);
+        await liveCtrl.syncFromServer();
+        showToast(t(lang, "project.activate_done", {
+          name: data.project || "",
+          n: (data.written || []).length,
+        }));
+      } catch (err) {
+        confirmBtn.disabled = false;
+        confirmBtn.textContent = t(lang, "project.activate_confirm");
+        showModalError(t(lang, "project.activate_err", { msg: err.message }));
+      }
+    });
+  }
+
   async function openProjectModal() {
     if (!actionBackdrop || !actionModal) return;
     await loadProjectsList(false);
@@ -378,6 +479,7 @@ export function createProjectSwitcher({
         current_root: data.current_root || "",
         projects: data.projects || [],
         preview: Boolean(data.preview),
+        can_activate: Boolean(data.can_activate),
         desktop_app: Boolean(data.desktop_app),
         open_picker_on_load: Boolean(data.open_picker_on_load),
         needs_browser_choice: Boolean(data.needs_browser_choice),
@@ -385,6 +487,7 @@ export function createProjectSwitcher({
         prefs: data.prefs || {},
       };
       renderSelectOptions(lastProjectsData);
+      btnActivateProject?.classList.toggle("hidden", !lastProjectsData.can_activate);
       attachDesktopExitHook();
       if (triggerInitialModals && !initialModalHandled) {
         initialModalHandled = true;
@@ -406,8 +509,12 @@ export function createProjectSwitcher({
     switchProject(val, false);
   });
   btnOpenProject?.addEventListener("click", openProjectModal);
+  btnActivateProject?.addEventListener("click", openActivateModal);
   actionBackdrop?.addEventListener("click", (ev) => {
-    if (ev.target === actionBackdrop && actionModal?.querySelector("#project-switch-form,#browser-welcome-modal")) {
+    if (
+      ev.target === actionBackdrop &&
+      actionModal?.querySelector("#project-switch-form,#browser-welcome-modal,#project-activate-modal,#legend-help-modal")
+    ) {
       closeModal();
     }
   });

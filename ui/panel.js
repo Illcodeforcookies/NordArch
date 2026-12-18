@@ -56,14 +56,12 @@ function renderOverviewPanel(panelEl, model, lang, handlers, ghostDiff = null) {
   const busBlocks = (model.blocks || [])
     .filter((b) => b.is_bus)
     .sort((a, b) => b.callers.length - a.callers.length || a.id.localeCompare(b.id));
-  const shownBus = busBlocks.slice(0, 8);
-  const extraBus = busBlocks.length > 8 ? `<span class="tag">${esc(t(lang, "overview.bus.more", { n: busBlocks.length - 8 }))}</span>` : "";
-  const busHtml = shownBus.length
-    ? shownBus
+  const busHtml = busBlocks.length
+    ? busBlocks
         .map(
           (b) => `<button type="button" class="link-chip" data-jump="${esc(b.id)}">[${esc(b.port_code || "GP")}] ${esc(b.id)} (${b.callers.length})</button>`
         )
-        .join("") + extraBus
+        .join("")
     : `<span class="panel-summary">${esc(t(lang, "overview.bus.empty"))}</span>`;
 
   const solutions = model.solutions || [];
@@ -116,6 +114,7 @@ function renderOverviewPanel(panelEl, model, lang, handlers, ghostDiff = null) {
     </div>
     <div class="section-block">
       <h3 class="section-title">${esc(t(lang, "overview.bus"))}</h3>
+      <p class="panel-summary">${esc(t(lang, "overview.bus.hint"))}</p>
       <div class="chip-list">${busHtml}</div>
     </div>
     ${renderGhostSummary(ghostDiff, lang)}

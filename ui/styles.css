@@ -474,3 +474,18 @@ kbd {
 .browse-browser-row select { flex: 1; padding: 5px 8px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--surface); color: var(--text); font-size: 12px; }
 .browser-choice-list { display: flex; flex-direction: column; gap: 7px; }
 .browser-choice-btn { gap: 4px; }
+.activate-project-btn { width: auto; padding: 3px 9px; font-size: 11.5px; white-space: nowrap; flex-shrink: 0; }
+.setup-plan-list { display: flex; flex-direction: column; gap: 6px; max-height: 220px; overflow-y: auto; }
+.setup-plan-row { display: flex; flex-direction: column; gap: 3px; padding: 8px 10px; border-radius: 7px; border: 1px solid var(--border); background: var(--surface-alt); }
+.setup-plan-meta { display: flex; align-items: center; gap: 8px; }
+.setup-plan-path { font-family: var(--mono); font-size: 11.5px; word-break: break-all; }
+.setup-plan-desc { font-size: 11.5px; color: var(--text-muted); }
+.legend-help-btn { padding: 1px 8px; font-size: 10.5px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--surface-alt); color: var(--text); }
+.legend-help-btn:hover { border-color: var(--accent); background: var(--accent-soft); }
+.legend-modal-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 6px; }
+.legend-modal-item { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface-alt); font-size: 11.5px; }
+.legend-codes-list { display: flex; flex-direction: column; gap: 5px; max-height: 220px; overflow-y: auto; }
+.legend-code-btn { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 9px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface-alt); text-align: left; font-size: 12px; }
+.legend-code-btn:hover { border-color: var(--accent); background: var(--accent-soft); }
+.legend-code-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.legend-code-id { font-family: var(--mono); font-weight: 700; overflow-wrap: anywhere; }

@@ -276,6 +276,7 @@ pub(super) fn handle_projects_get(req: Request, state: &UiRuntimeState) {
         "current_project": current_project,
         "read_only": !config.arch_write_enabled,
         "preview": state.preview_spec.is_some(),
+        "can_activate": state.base_writable && state.preview_spec.is_some() && !state.open_picker_on_load,
         "desktop_app": state.desktop_app,
         "open_picker_on_load": state.open_picker_on_load,
         "needs_browser_choice": state.prompt_browser_setup && prefs.browser.is_none(),

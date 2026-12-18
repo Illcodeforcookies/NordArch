@@ -6,6 +6,7 @@ import { applyStaticTranslations, applyTheme, normalizeLang, normalizeTheme, t }
 import { createLensHandlers, loadGhostDiffIntoState, renderLensStage, updateTopbarView } from "./lenses.js";
 import { copyLocation, createLiveController, openInEditor } from "./live.js";
 import { renderSidePanel } from "./panel.js";
+import { openLegendModal } from "./panel_views.js";
 import { createPrefsController, safeLocalGet, safeLocalSet } from "./prefs.js";
 import { createProjectSwitcher } from "./project_modal.js";
 import { copyTextToClipboard } from "./prompt.js";
@@ -13,7 +14,7 @@ import { createSpotlight } from "./spotlight.js";
 
 const byId = (id) => document.getElementById(id);
 const els = {
-  projectName: byId("project-name"), selectProject: byId("select-project"), btnOpenProject: byId("btn-open-project"), readonlyBadge: byId("readonly-badge"), healthPill: byId("health-pill"),
+  projectName: byId("project-name"), selectProject: byId("select-project"), btnOpenProject: byId("btn-open-project"), btnActivateProject: byId("btn-activate-project"), readonlyBadge: byId("readonly-badge"), healthPill: byId("health-pill"),
   btnZoomSystem: byId("btn-zoom-system"), btnZoomCity: byId("btn-zoom-city"),
   countZones: byId("count-zones"), countBlocks: byId("count-blocks"),
   btnProblems: byId("btn-problems"), countProblems: byId("count-problems"),
@@ -21,7 +22,7 @@ const els = {
   btnDrift: byId("btn-drift"), countDrift: byId("count-drift"),
   btnDocs: byId("btn-docs"), countDocs: byId("count-docs"), btnTrend: byId("btn-trend"),
   btnExportPng: byId("btn-export-png"), btnExportSvg: byId("btn-export-svg"),
-  btnSearch: byId("btn-search"), btnFit: byId("btn-fit"), btnLive: byId("btn-live"),
+  btnSearch: byId("btn-search"), btnFit: byId("btn-fit"), btnLive: byId("btn-live"), btnLegendHelp: byId("btn-legend-help"),
   btnResetLayout: byId("btn-reset-layout"), btnTheme: byId("btn-theme"), selectTheme: byId("select-theme"),
   btnGhost: byId("btn-ghost"), ghostRefGroup: byId("ghost-ref-group"), ghostBaseInput: byId("ghost-base-input"),
   btnGhostRefresh: byId("btn-ghost-refresh"), ghostBanner: byId("ghost-banner"), ghostBannerText: byId("ghost-banner-text"),
@@ -437,12 +438,21 @@ els.selectTheme?.addEventListener("change", (ev) => prefs.setTheme(ev.target.val
 projectSwitcher = createProjectSwitcher({
   selectProject: els.selectProject,
   btnOpenProject: els.btnOpenProject,
+  btnActivateProject: els.btnActivateProject,
   actionBackdrop: els.actionBackdrop,
   actionModal: els.actionModal,
   appState,
   showToast,
   loadModel,
   liveCtrl,
+});
+els.btnLegendHelp?.addEventListener("click", () => {
+  openLegendModal({
+    actionBackdrop: els.actionBackdrop,
+    actionModal: els.actionModal,
+    appState,
+    onJumpBlock: (id) => selectBlockAndSync(id, { forceCity: true }),
+  });
 });
 for (const btn of els.lensBtns) {
   btn.addEventListener("click", () => {

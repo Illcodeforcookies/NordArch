@@ -1,4 +1,4 @@
-import { esc, normalizeLang, t } from "./i18n.js";
+import { esc, normalizeLang, statusGlyph, t } from "./i18n.js";
 
 function proposalKindTag(prop, lang) {
   const isEn = normalizeLang(lang) === "en";
@@ -210,4 +210,82 @@ export function renderGhostSummary(ghostDiff, lang) {
          ${findingRows}`
     }
   </div>`;
+}
+
+export function openLegendModal({ actionBackdrop, actionModal, appState, onJumpBlock }) {
+  if (!actionBackdrop || !actionModal) return;
+  const lang = appState.lang;
+  const model = appState.model;
+  const zonesById = new Map((model?.zones || []).map((z) => [z.id, z.name]));
+  const codedBlocks = (model?.blocks || [])
+    .filter((b) => Boolean(b.port_code))
+    .sort((a, b) => (b.callers?.length || 0) - (a.callers?.length || 0) || a.id.localeCompare(b.id));
+
+  const legendItems = [
+    ["sym-badge green", "✓", "legend.modal_ok_desc"],
+    ["sym-badge yellow", "▲", "legend.modal_yellow_desc"],
+    ["sym-badge red", "✕", "legend.modal_red_desc"],
+    ["sym-badge rule", "↺", "legend.modal_cycle_desc"],
+    ["sym-badge rule", "⊘", "legend.modal_dep_desc"],
+    ["sym-badge rule", "↕", "legend.modal_lines_desc"],
+    ["port-sample", "🔒", "legend.modal_facade_desc"],
+  ]
+    .map(([cls, glyph, key]) => `<div class="legend-modal-item"><span class="${cls}">${glyph}</span><span>${esc(t(lang, key))}</span></div>`)
+    .join("");
+
+  const codesHtml = codedBlocks.length
+    ? codedBlocks
+        .map((b) => {
+          const zName = zonesById.get(b.zone) || b.zone;
+          const hCls = b.health === "red" ? "red" : b.health === "yellow" ? "yellow" : "green";
+          const callers = (b.callers || []).length;
+          return `<button type="button" class="legend-code-btn" data-legend-jump="${esc(b.id)}">
+            <span class="legend-code-left">
+              <span class="port-sample">${esc(b.port_code)}</span>
+              <span class="sym-badge ${hCls}">${statusGlyph(b.health, b.status)}</span>
+              <span class="legend-code-id">${esc(b.id)}</span>
+              <span class="panel-summary">· ${esc(zName)}</span>
+            </span>
+            <span class="tag">${esc(t(lang, "legend.modal_callers", { n: callers }))}</span>
+          </button>`;
+        })
+        .join("")
+    : `<p class="panel-summary">${esc(t(lang, "legend.modal_codes_empty"))}</p>`;
+
+  const closeLegend = () => {
+    actionBackdrop.classList.add("hidden");
+    actionModal.classList.remove("project-modal-wide");
+    actionModal.innerHTML = "";
+  };
+
+  actionModal.classList.add("project-modal-wide");
+  actionModal.innerHTML = `<div id="legend-help-modal" class="action-form">
+    <div class="action-head">
+      <h3>${esc(t(lang, "legend.modal_title"))}</h3>
+      <button id="btn-legend-modal-close" type="button" class="ghost-btn">✕</button>
+    </div>
+    <div class="form-field">
+      <span>${esc(t(lang, "legend.modal_status_head"))}</span>
+      <div class="legend-modal-grid">${legendItems}</div>
+    </div>
+    <div class="form-field">
+      <span>${esc(t(lang, "legend.modal_codes_head", { n: codedBlocks.length }))}</span>
+      <p class="panel-summary">${esc(t(lang, "legend.modal_codes_desc"))}</p>
+      <div class="legend-codes-list">${codesHtml}</div>
+    </div>
+    <div class="action-foot">
+      <button id="btn-legend-modal-done" type="button" class="primary-btn">${esc(t(lang, "legend.modal_close"))}</button>
+    </div>
+  </div>`;
+  actionBackdrop.classList.remove("hidden");
+
+  actionModal.querySelector("#btn-legend-modal-close")?.addEventListener("click", closeLegend);
+  actionModal.querySelector("#btn-legend-modal-done")?.addEventListener("click", closeLegend);
+  actionModal.querySelectorAll("[data-legend-jump]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const id = btn.getAttribute("data-legend-jump");
+      closeLegend();
+      if (id && onJumpBlock) onJumpBlock(id);
+    });
+  });
 }

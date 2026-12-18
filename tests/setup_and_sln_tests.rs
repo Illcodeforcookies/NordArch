@@ -446,3 +446,64 @@ Project(\"BROKEN LINE WITHOUT QUOTES\r\n";
     handle2.shutdown();
     handle.shutdown();
 }
+
+#[test]
+fn server_setup_api_enforces_readonly_and_activates_preview_project() {
+    use std::io::{Read, Write};
+    let dir = TempDirGuard::new("srv_setup");
+    let proj_a = dir.path().join("A");
+    let code_new = dir.path().join("NewPy");
+    write_utf8(&proj_a.join("docs/arch.json"), r#"{"schema_version":1,"meta":{"project":"ProjA","languages":["python"],"roots":["src"]},"rules":{"max_file_lines":600,"allow_cycles":false,"unmapped_file_mode":"warn_quarantine"},"zones":[{"id":"core","name":"Grund","layer":0,"allowed_deps":[]}],"blocks":[{"id":"m","zone":"core","status":"active","summary":"M","paths":["src/*.py"]}]}"#);
+    write_utf8(&proj_a.join("src/a.py"), "x = 1\n");
+    write_utf8(&code_new.join("src/calc.py"), "def f(): return 1\n");
+    let send = |port: u16, method: &str, path: &str, origin: Option<&str>, body: &str| -> (u16, String) {
+        let mut s = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+        let mut req = format!("{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\nContent-Length: {}\r\n", body.len());
+        if let Some(o) = origin { req.push_str(&format!("Origin: {o}\r\n")); }
+        req.push_str("\r\n");
+        req.push_str(body);
+        s.write_all(req.as_bytes()).unwrap();
+        let mut raw = Vec::new();
+        s.read_to_end(&mut raw).unwrap();
+        let pos = raw.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
+        let st = String::from_utf8_lossy(&raw[..pos]).lines().next().unwrap().split_whitespace().nth(1).unwrap().parse().unwrap();
+        (st, String::from_utf8(raw[pos + 4..].to_vec()).unwrap())
+    };
+    let ro = nordarch::local_server::start_ui_server(nordarch::local_server::UiServerConfig {
+        project_root: code_new.clone(), arch_path: code_new.join("docs/arch.json"), cache_path: None,
+        layout_read_path: None, layout_write_path: None, proposals_dir: None,
+        user_prefs_path: Some(dir.path().join("ro_prefs.json")), arch_write_enabled: false, default_base_ref: None, port: 0,
+    }).unwrap();
+    let ro_ori = format!("http://127.0.0.1:{}", ro.port());
+    let (_, ro_p) = send(ro.port(), "GET", "/api/projects", None, "");
+    assert_eq!(serde_json::from_str::<serde_json::Value>(&ro_p).unwrap()["can_activate"], false);
+    assert_eq!(send(ro.port(), "GET", "/api/projects/setup?lang=sv", Some(&ro_ori), "").0, 403);
+    assert_eq!(send(ro.port(), "POST", "/api/projects/setup", Some(&ro_ori), r#"{"lang":"sv"}"#).0, 403);
+    assert!(!code_new.join("docs").exists());
+    ro.shutdown();
+
+    let prefs = dir.path().join("rw_prefs.json");
+    let rw = nordarch::local_server::start_ui_server(nordarch::local_server::UiServerConfig {
+        project_root: proj_a.clone(), arch_path: proj_a.join("docs/arch.json"), cache_path: None,
+        layout_read_path: None, layout_write_path: None, proposals_dir: None,
+        user_prefs_path: Some(prefs.clone()), arch_write_enabled: true, default_base_ref: None, port: 0,
+    }).unwrap();
+    let ori = format!("http://127.0.0.1:{}", rw.port());
+    assert_eq!(send(rw.port(), "POST", "/api/projects/switch", Some(&ori), &serde_json::json!({"root": code_new.to_string_lossy()}).to_string()).0, 200);
+    let (_, pj1) = send(rw.port(), "GET", "/api/projects", None, "");
+    assert_eq!(serde_json::from_str::<serde_json::Value>(&pj1).unwrap()["can_activate"], true);
+    let (st_g, b_g) = send(rw.port(), "GET", "/api/projects/setup?lang=sv", Some(&ori), "");
+    assert_eq!(st_g, 200, "{b_g}");
+    assert_eq!(serde_json::from_str::<serde_json::Value>(&b_g).unwrap()["actions"].as_array().unwrap().len(), 3);
+    assert!(!code_new.join("docs").exists(), "GET setup får inte skriva filer");
+    assert_eq!(send(rw.port(), "POST", "/api/projects/setup", Some("https://evil.test"), r#"{"lang":"sv"}"#).0, 403);
+    let (st_p, b_p) = send(rw.port(), "POST", "/api/projects/setup", Some(&ori), r#"{"lang":"sv"}"#);
+    assert_eq!(st_p, 200, "{b_p}");
+    assert!(code_new.join("docs/arch.json").is_file() && code_new.join("AGENTS.md").is_file());
+    assert!(code_new.join(".agents/hooks/nordarch-check.ps1").is_file());
+    let (_, pj2) = send(rw.port(), "GET", "/api/projects", None, "");
+    let v2: serde_json::Value = serde_json::from_str(&pj2).unwrap();
+    assert_eq!((&v2["read_only"], &v2["preview"], &v2["can_activate"]), (&serde_json::json!(false), &serde_json::json!(false), &serde_json::json!(false)));
+    assert!(std::fs::read_to_string(&prefs).unwrap().contains("NewPy"));
+    rw.shutdown();
+}
