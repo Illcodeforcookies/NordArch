@@ -7,16 +7,17 @@ use crate::analyzer::{
 };
 use crate::schema::ProposalPayload;
 use crate::storage::{
-    append_block_learning_md, collect_git_trend_points, compute_workspace_fingerprint,
-    delete_proposal, load_arch_spec_in_root, load_git_baseline, load_layout_spec,
-    load_or_scan_project, load_proposal, mutate_arch_atomic_in_root, resolve_default_base_ref,
+    append_block_learning_md, collect_git_trend_points_with_fallback_spec,
+    compute_workspace_fingerprint, compute_workspace_fingerprint_for_spec, delete_proposal,
+    load_git_baseline, load_layout_spec, load_or_scan_project, load_proposal,
+    mutate_arch_atomic_in_root, resolve_default_base_ref,
 };
 use serde::Deserialize;
 use tiny_http::Request;
 
 use super::local_server_http::{
-    is_allowed_origin, query_param, read_json_body, respond_error, respond_json, respond_text,
-    UiServerConfig,
+    is_allowed_origin, query_param, read_json_body, resolve_runtime_spec, respond_error,
+    respond_json, respond_text, UiRuntimeState, UiServerConfig,
 };
 
 #[derive(Deserialize)]
@@ -37,9 +38,9 @@ enum ApiWriteErr {
     Storage(String),
 }
 
-fn load_current_analysis(config: &UiServerConfig) -> Result<ArchitectureAnalysis, String> {
-    let cur_spec = load_arch_spec_in_root(&config.project_root, &config.arch_path)
-        .map_err(|e| e.to_string())?;
+fn load_current_analysis(state: &UiRuntimeState) -> Result<ArchitectureAnalysis, String> {
+    let config = &state.config;
+    let cur_spec = resolve_runtime_spec(state)?;
     let cur_snap = load_or_scan_project(
         &config.project_root,
         &cur_spec,
@@ -50,7 +51,7 @@ fn load_current_analysis(config: &UiServerConfig) -> Result<ArchitectureAnalysis
         .map_err(|e| e.to_string())
 }
 
-pub(super) fn handle_contracts_get(req: Request, raw_url: &str, config: &UiServerConfig) {
+pub(super) fn handle_contracts_get(req: Request, raw_url: &str, state: &UiRuntimeState) {
     let target = query_param(raw_url, "target")
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty());
@@ -60,7 +61,7 @@ pub(super) fn handle_contracts_get(req: Request, raw_url: &str, config: &UiServe
     };
     let include_neighbors = query_param(raw_url, "neighbors")
         .is_some_and(|v| matches!(v.trim(), "1" | "true" | "yes"));
-    let analysis = match load_current_analysis(config) {
+    let analysis = match load_current_analysis(state) {
         Ok(a) => a,
         Err(err) => {
             respond_error(req, 500, &err);
@@ -76,13 +77,26 @@ pub(super) fn handle_contracts_get(req: Request, raw_url: &str, config: &UiServe
     }
 }
 
-pub(super) fn handle_fingerprint_get(req: Request, config: &UiServerConfig) {
-    match compute_workspace_fingerprint(
-        &config.project_root,
-        &config.arch_path,
-        config.layout_read_path.as_deref(),
-        config.proposals_dir.as_deref(),
-    ) {
+pub(super) fn handle_fingerprint_get(req: Request, state: &UiRuntimeState) {
+    let config = &state.config;
+    let fp_res = if let Some(spec) = &state.preview_spec {
+        Ok(compute_workspace_fingerprint_for_spec(
+            &config.project_root,
+            spec,
+            None,
+            &[],
+            config.layout_read_path.as_deref(),
+            None,
+        ))
+    } else {
+        compute_workspace_fingerprint(
+            &config.project_root,
+            &config.arch_path,
+            config.layout_read_path.as_deref(),
+            config.proposals_dir.as_deref(),
+        )
+    };
+    match fp_res {
         Ok(fp) => {
             let body = serde_json::json!({
                 "fingerprint": fp.fingerprint,
@@ -95,7 +109,7 @@ pub(super) fn handle_fingerprint_get(req: Request, config: &UiServerConfig) {
     }
 }
 
-pub(super) fn handle_refs_get(req: Request, raw_url: &str, config: &UiServerConfig) {
+pub(super) fn handle_refs_get(req: Request, raw_url: &str, state: &UiRuntimeState) {
     let symbol = query_param(raw_url, "symbol")
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty());
@@ -110,7 +124,7 @@ pub(super) fn handle_refs_get(req: Request, raw_url: &str, config: &UiServerConf
         Some(bid) if !symbol.contains("::") => format!("{bid}::{symbol}"),
         _ => symbol,
     };
-    let analysis = match load_current_analysis(config) {
+    let analysis = match load_current_analysis(state) {
         Ok(a) => a,
         Err(err) => {
             respond_error(req, 500, &err);
@@ -126,11 +140,23 @@ pub(super) fn handle_refs_get(req: Request, raw_url: &str, config: &UiServerConf
     }
 }
 
-pub(super) fn handle_diff_get(req: Request, raw_url: &str, config: &UiServerConfig) {
+pub(super) fn handle_diff_get(req: Request, raw_url: &str, state: &UiRuntimeState) {
+    let config = &state.config;
     let requested = query_param(raw_url, "base")
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
         .or_else(|| config.default_base_ref.clone());
+
+    if state.preview_spec.is_some() {
+        let body = serde_json::json!({
+            "available": false,
+            "base_ref": requested,
+            "reason": "Förhandsvisning saknar sparad docs/arch.json för Git-diff.",
+        })
+        .to_string();
+        respond_json(req, 200, &body);
+        return;
+    }
 
     let diff_res = (|| -> Result<_, String> {
         let base_ref = match requested.clone() {
@@ -147,7 +173,7 @@ pub(super) fn handle_diff_get(req: Request, raw_url: &str, config: &UiServerConf
             false,
         )
         .map_err(|e| e.to_string())?;
-        let cur_eval = load_current_analysis(config)?;
+        let cur_eval = load_current_analysis(state)?;
         Ok(compute_arch_diff(&resolved_ref, &base_eval, &cur_eval))
     })();
 
@@ -207,18 +233,24 @@ fn guard_and_read_body(req: Request, config: &UiServerConfig) -> Option<(Request
     read_json_body(req)
 }
 
-pub(super) fn handle_trend_get(req: Request, raw_url: &str, config: &UiServerConfig) {
+pub(super) fn handle_trend_get(req: Request, raw_url: &str, state: &UiRuntimeState) {
+    let config = &state.config;
     let limit = query_param(raw_url, "limit")
         .and_then(|v| v.parse::<usize>().ok())
         .unwrap_or(6);
-    let spec = match load_arch_spec_in_root(&config.project_root, &config.arch_path) {
+    let spec = match resolve_runtime_spec(state) {
         Ok(s) => s,
         Err(err) => {
-            respond_error(req, 500, &err.to_string());
+            respond_error(req, 500, &err);
             return;
         }
     };
-    let points = match collect_git_trend_points(&config.project_root, &config.arch_path, limit) {
+    let points = match collect_git_trend_points_with_fallback_spec(
+        &config.project_root,
+        &config.arch_path,
+        state.preview_spec.as_ref(),
+        limit,
+    ) {
         Ok(p) => p,
         Err(err) => {
             respond_error(req, 400, &err.to_string());
@@ -232,15 +264,16 @@ pub(super) fn handle_trend_get(req: Request, raw_url: &str, config: &UiServerCon
     }
 }
 
-pub(super) fn handle_export_svg_get(req: Request, raw_url: &str, config: &UiServerConfig) {
+pub(super) fn handle_export_svg_get(req: Request, raw_url: &str, state: &UiRuntimeState) {
+    let config = &state.config;
     let theme = query_param(raw_url, "theme").unwrap_or_else(|| "dark".to_string());
     let hide_detours = query_param(raw_url, "hide_detours")
         .map(|v| v != "0" && !v.eq_ignore_ascii_case("false"))
         .unwrap_or(true);
-    let spec = match load_arch_spec_in_root(&config.project_root, &config.arch_path) {
+    let spec = match resolve_runtime_spec(state) {
         Ok(s) => s,
         Err(err) => {
-            respond_error(req, 500, &err.to_string());
+            respond_error(req, 500, &err);
             return;
         }
     };

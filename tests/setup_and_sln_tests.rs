@@ -225,6 +225,7 @@ fn user_prefs_load_save_validate_and_record_recent_projects() {
         schema_version: 1,
         theme: Some("nordic_pine".to_string()),
         lang: Some("sv".to_string()),
+        browser: Some("edge".to_string()),
         recent_projects: many,
     };
     save_user_prefs_atomic(&prefs_path, &full).unwrap();
@@ -321,9 +322,11 @@ Project(\"BROKEN LINE WITHOUT QUOTES\r\n";
     let proj_a = dir.path().join("A");
     let proj_b = dir.path().join("B");
     let empty_dir = dir.path().join("Empty");
+    let code_no_arch = dir.path().join("CodePreview");
     let hidden_skip = dir.path().join(".hidden_skip");
     let node_mods = dir.path().join("node_modules");
     std::fs::create_dir_all(&empty_dir).unwrap();
+    write_utf8(&code_no_arch.join("src/helper.py"), "def add_one(x: int) -> int:\n    return x + 1\n");
     std::fs::create_dir_all(&hidden_skip).unwrap();
     std::fs::create_dir_all(&node_mods).unwrap();
     for (p, name) in [(&proj_a, "ProjA"), (&proj_b, "ProjB")] {
@@ -371,17 +374,33 @@ Project(\"BROKEN LINE WITHOUT QUOTES\r\n";
     assert_eq!(st_evil, 403);
     let (st_bad_theme, _) = send(port, "POST", "/api/prefs", Some(&ok_origin), r#"{"theme":"neon_invalid"}"#);
     assert_eq!(st_bad_theme, 400);
-    let (st_ok_prefs, _) = send(port, "POST", "/api/prefs", Some(&ok_origin), r#"{"theme":"nordic_pine"}"#);
+    let (st_ok_prefs, body_ok_prefs) = send(port, "POST", "/api/prefs", Some(&ok_origin), r#"{"theme":"nordic_pine","browser":"edge"}"#);
     assert_eq!(st_ok_prefs, 200);
+    assert_eq!(serde_json::from_str::<serde_json::Value>(&body_ok_prefs).unwrap()["browser"], "edge");
+    let (st_bad_browser, _) = send(port, "POST", "/api/prefs", Some(&ok_origin), r#"{"browser":"netscape"}"#);
+    assert_eq!(st_bad_browser, 400);
     let (st_bad_sw, _) = send(port, "POST", "/api/projects/switch", Some(&ok_origin), &serde_json::json!({"root": empty_dir.to_string_lossy()}).to_string());
     assert_eq!(st_bad_sw, 400);
+    let (st_prev_sw, body_prev_sw) = send(port, "POST", "/api/projects/switch", Some(&ok_origin), &serde_json::json!({"root": code_no_arch.to_string_lossy()}).to_string());
+    assert_eq!(st_prev_sw, 200, "{body_prev_sw}");
+    let prev_v: serde_json::Value = serde_json::from_str(&body_prev_sw).unwrap();
+    assert_eq!(prev_v["preview"], true);
+    assert_eq!(prev_v["read_only"], true);
+    assert!(!code_no_arch.join("docs").exists(), "förhandsvisning får inte skapa docs/");
+    let (st_prev_mod, _) = send(port, "GET", "/api/model", None, "");
+    assert_eq!(st_prev_mod, 200);
+    let (st_prev_fp, _) = send(port, "GET", "/api/fingerprint", None, "");
+    assert_eq!(st_prev_fp, 200);
+    let (st_prev_blk, _) = send(port, "POST", "/api/block", Some(&ok_origin), r#"{"id":"x","zone":"core","summary":"X"}"#);
+    assert_eq!(st_prev_blk, 403);
     let (st_ok_sw, body_sw) = send(port, "POST", "/api/projects/switch", Some(&ok_origin), &serde_json::json!({"root": proj_b.to_string_lossy()}).to_string());
     assert_eq!(st_ok_sw, 200, "{body_sw}");
     let sw_v: serde_json::Value = serde_json::from_str(&body_sw).unwrap();
     assert_eq!(sw_v["project"], "ProjB");
+    assert_eq!(sw_v["preview"], false);
     assert_eq!(sw_v["read_only"], true, "skrivskydd måste bevaras vid projektbyte");
 
-    // Verifiera /api/projects/browse (standard föräldramapp, filtrering av .hidden/node_modules, ?path=..., Origin-spärr och 400 vid saknad mapp)
+    // Verifiera /api/projects/browse (standard föräldramapp, is_code_project, filtrering, ?path=..., Origin-spärr och 400 vid saknad mapp)
     let (st_br_evil, _) = send(port, "GET", "/api/projects/browse", Some("https://evil.test"), "");
     assert_eq!(st_br_evil, 403);
     let (st_br_miss, _) = send(port, "GET", "/api/projects/browse?path=Z%3A%5Csaknad_nordarch_mapp_999", Some(&ok_origin), "");
@@ -392,7 +411,8 @@ Project(\"BROKEN LINE WITHOUT QUOTES\r\n";
     let entries = br_v["entries"].as_array().unwrap();
     assert!(entries.iter().any(|e| e["name"] == "A" && e["has_arch"] == true && e["project_name"] == "ProjA"));
     assert!(entries.iter().any(|e| e["name"] == "B" && e["has_arch"] == true));
-    assert!(entries.iter().any(|e| e["name"] == "Empty" && e["has_arch"] == false));
+    assert!(entries.iter().any(|e| e["name"] == "CodePreview" && e["has_arch"] == false && e["is_code_project"] == true));
+    assert!(entries.iter().any(|e| e["name"] == "Empty" && e["has_arch"] == false && e["is_code_project"] == false));
     assert!(!entries.iter().any(|e| e["name"] == ".hidden_skip" || e["name"] == "node_modules"));
     let enc_empty = empty_dir.to_string_lossy().replace('\\', "/").replace(' ', "%20");
     let (st_br_empty, body_br_empty) = send(port, "GET", &format!("/api/projects/browse?path={enc_empty}"), Some(&ok_origin), "");

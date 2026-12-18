@@ -85,6 +85,15 @@ pub fn collect_git_trend_points(
     arch_path: &Path,
     limit: usize,
 ) -> Result<Vec<TrendPoint>, StorageError> {
+    collect_git_trend_points_with_fallback_spec(project_root, arch_path, None, limit)
+}
+
+pub fn collect_git_trend_points_with_fallback_spec(
+    project_root: &Path,
+    arch_path: &Path,
+    fallback_spec: Option<&ArchSpec>,
+    limit: usize,
+) -> Result<Vec<TrendPoint>, StorageError> {
     let capped = normalize_trend_limit(limit);
     let mut entries = read_git_log_entries(project_root, capped)?;
     if entries.is_empty() {
@@ -115,52 +124,62 @@ pub fn collect_git_trend_points(
     }
 
     // Dag 1-stöd: om ingen av de senaste commitsen hade docs/arch.json i Git,
-    // men en giltig lokal/extern kartfil finns på disk, utvärdera historiken skrivskyddat mot den.
-    if points.is_empty() && arch_path.is_file() {
-        match super::storage_includes::load_arch_spec_in_root(project_root, arch_path) {
-            Ok(fallback_spec) => {
-                let mut repo_prefix: Option<String> = None;
-                for entry in &entries {
-                    let valid_ref = match super::validate_git_ref(&entry.commit) {
-                        Ok(r) => r,
-                        Err(err) => {
-                            last_err = Some(err.message);
-                            continue;
-                        }
-                    };
-                    if repo_prefix.is_none() {
-                        match super::storage_git::resolve_repo_prefix_and_verify(
-                            project_root,
-                            &valid_ref,
-                        ) {
-                            Ok((_root, prefix)) => repo_prefix = Some(prefix),
-                            Err(err) => {
-                                last_err = Some(err.message);
-                                continue;
-                            }
-                        }
-                    }
-                    let prefix = repo_prefix.as_deref().unwrap_or("");
-                    let snap = match super::storage_git::scan_git_tree_for_spec(
-                        project_root,
-                        &valid_ref,
-                        prefix,
-                        &fallback_spec,
-                    ) {
-                        Ok(s) => s,
-                        Err(err) => {
-                            last_err = Some(err.message);
-                            continue;
-                        }
-                    };
-                    match evaluate_trend_point(entry, &fallback_spec, &snap) {
-                        Ok(pt) => points.push(pt),
-                        Err(err) => last_err = Some(err.message),
+    // använd in-memory förhandsvisningskarta eller lokal/extern kartfil på disk.
+    let spec_opt = if points.is_empty() {
+        if let Some(spec) = fallback_spec {
+            Some(spec.clone())
+        } else if arch_path.is_file() {
+            match super::storage_includes::load_arch_spec_in_root(project_root, arch_path) {
+                Ok(s) => Some(s),
+                Err(err) => {
+                    last_err = Some(err.message);
+                    None
+                }
+            }
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+    if let Some(active_spec) = spec_opt {
+        let mut repo_prefix: Option<String> = None;
+        for entry in &entries {
+            let valid_ref = match super::validate_git_ref(&entry.commit) {
+                Ok(r) => r,
+                Err(err) => {
+                    last_err = Some(err.message);
+                    continue;
+                }
+            };
+            if repo_prefix.is_none() {
+                match super::storage_git::resolve_repo_prefix_and_verify(
+                    project_root,
+                    &valid_ref,
+                ) {
+                    Ok((_root, prefix)) => repo_prefix = Some(prefix),
+                    Err(err) => {
+                        last_err = Some(err.message);
+                        continue;
                     }
                 }
             }
-            Err(err) => {
-                last_err = Some(err.message);
+            let prefix = repo_prefix.as_deref().unwrap_or("");
+            let snap = match super::storage_git::scan_git_tree_for_spec(
+                project_root,
+                &valid_ref,
+                prefix,
+                &active_spec,
+            ) {
+                Ok(s) => s,
+                Err(err) => {
+                    last_err = Some(err.message);
+                    continue;
+                }
+            };
+            match evaluate_trend_point(entry, &active_spec, &snap) {
+                Ok(pt) => points.push(pt),
+                Err(err) => last_err = Some(err.message),
             }
         }
     }

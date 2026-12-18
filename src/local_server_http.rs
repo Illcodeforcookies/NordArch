@@ -1,3 +1,6 @@
+use crate::analyzer::generate_initial_arch;
+use crate::schema::{ArchSpec, MetaSpec, RulesSpec, UnmappedFileMode, ZoneSpec};
+use crate::storage::{discover_init_inputs, load_arch_spec_in_root, load_user_prefs};
 use std::fmt;
 use std::io::Read;
 use std::path::PathBuf;
@@ -38,6 +41,122 @@ pub struct UiServerConfig {
     pub arch_write_enabled: bool,
     pub default_base_ref: Option<String>,
     pub port: u16,
+}
+
+#[derive(Debug, Clone)]
+pub(super) struct UiRuntimeState {
+    pub config: UiServerConfig,
+    pub base_writable: bool,
+    pub preview_spec: Option<ArchSpec>,
+    pub prompt_browser_setup: bool,
+    pub desktop_app: bool,
+    pub open_picker_on_load: bool,
+}
+
+pub(super) fn resolve_runtime_spec(state: &UiRuntimeState) -> Result<ArchSpec, String> {
+    if let Some(spec) = &state.preview_spec {
+        return Ok(spec.clone());
+    }
+    load_arch_spec_in_root(&state.config.project_root, &state.config.arch_path)
+        .map_err(|e| e.to_string())
+}
+
+pub(super) fn build_welcome_spec() -> ArchSpec {
+    ArchSpec {
+        schema_version: 1,
+        meta: MetaSpec {
+            project: "NordArch".to_string(),
+            languages: vec!["rust".to_string()],
+            roots: vec![".nordarch_welcome_empty".to_string()],
+        },
+        rules: RulesSpec {
+            max_file_lines: 600,
+            allow_cycles: false,
+            unmapped_file_mode: UnmappedFileMode::WarnQuarantine,
+            forbid_tag_deps: Vec::new(),
+            rejected_paths: Vec::new(),
+            allow_duplicate_symbols: Vec::new(),
+        },
+        includes: Vec::new(),
+        zones: vec![ZoneSpec {
+            id: "welcome".to_string(),
+            name: "Välj projekt".to_string(),
+            layer: 0,
+            allowed_deps: Vec::new(),
+            display: None,
+        }],
+        blocks: Vec::new(),
+        flows: Vec::new(),
+        matrices: Vec::new(),
+        docs: Vec::new(),
+    }
+}
+
+pub(super) fn build_initial_runtime_state(
+    mut config: UiServerConfig,
+    prompt_browser_setup: bool,
+    desktop_app: bool,
+) -> UiRuntimeState {
+    let base_writable = config.arch_write_enabled;
+    let mut preview_spec: Option<ArchSpec> = None;
+    let mut open_picker_on_load = false;
+
+    if !config.arch_path.is_file() {
+        if let Ok(discovery) = discover_init_inputs(&config.project_root, None) {
+            if !discovery.languages.is_empty() {
+                preview_spec = Some(generate_initial_arch(&discovery, true));
+                config.arch_write_enabled = false;
+                config.layout_write_path = None;
+                config.cache_path = None;
+                config.proposals_dir = None;
+            }
+        }
+        if preview_spec.is_none() && base_writable {
+            if let Some(recent) = config
+                .user_prefs_path
+                .as_deref()
+                .and_then(|p| load_user_prefs(p).ok())
+                .and_then(|prefs| {
+                    prefs.recent_projects.into_iter().find(|r| {
+                        let p = PathBuf::from(&r.root);
+                        p.join("docs").join("arch.json").is_file()
+                    })
+                })
+            {
+                let root = PathBuf::from(&recent.root);
+                let layout = root.join("docs").join("arch.layout.json");
+                config.project_root = root.clone();
+                config.arch_path = root.join("docs").join("arch.json");
+                config.cache_path = Some(root.join(".nordarch").join("observed.json"));
+                config.layout_read_path = Some(layout.clone());
+                config.layout_write_path = Some(layout);
+                config.proposals_dir = Some(root.join(".nordarch").join("proposals"));
+            } else if desktop_app || prompt_browser_setup {
+                preview_spec = Some(build_welcome_spec());
+                open_picker_on_load = true;
+                config.arch_write_enabled = false;
+                config.layout_write_path = None;
+                config.cache_path = None;
+                config.proposals_dir = None;
+            }
+        } else if preview_spec.is_none() && (desktop_app || prompt_browser_setup) {
+            preview_spec = Some(build_welcome_spec());
+            open_picker_on_load = true;
+            config.arch_write_enabled = false;
+            config.layout_write_path = None;
+            config.cache_path = None;
+            config.proposals_dir = None;
+        }
+    }
+
+    UiRuntimeState {
+        config,
+        base_writable,
+        preview_spec,
+        prompt_browser_setup,
+        desktop_app,
+        open_picker_on_load,
+    }
 }
 
 pub(super) fn query_param(raw_url: &str, key: &str) -> Option<String> {

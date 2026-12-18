@@ -18,7 +18,8 @@ pub use schema_observed::{
 };
 
 pub use schema_types::{
-    is_safe_rel_path, is_valid_id, is_valid_theme_name, normalize_rel_path, strip_utf8_bom,
+    is_safe_rel_path, is_valid_browser_choice, is_valid_id, is_valid_theme_name,
+    normalize_rel_path, strip_utf8_bom,
     ArchIncludeSpec, ArchSpec, BlockSpec, BlockStatus, CheckFinding, CheckReport, DocSpec,
     FlowSpec, FlowStep, ForbidTagRule, LayoutSpec, MatrixCell, MatrixSpec, MetaSpec,
     ProposalPayload, ProposalSpec, RulesSpec, SchemaError, Severity, UnmappedFileMode, ZonePos,

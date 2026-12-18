@@ -464,8 +464,13 @@ kbd {
 }
 .browse-row-main:hover { border-color: var(--accent); background: var(--accent-soft); }
 .browse-row-main.is-project { border-color: var(--green-border); }
+.browse-row-main.is-preview { border-color: var(--accent); }
 .browse-row-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .browse-row-badges { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; }
 .browse-row-arrow { color: var(--text-muted); font-weight: 700; flex-shrink: 0; }
 .browse-into-btn { padding: 0 9px; font-size: 13px; flex-shrink: 0; }
 .browse-empty, .browse-note { font-size: 11.5px; color: var(--text-muted); padding: 4px 2px; }
+.browse-browser-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11.5px; color: var(--text-muted); }
+.browse-browser-row select { flex: 1; padding: 5px 8px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--surface); color: var(--text); font-size: 12px; }
+.browser-choice-list { display: flex; flex-direction: column; gap: 7px; }
+.browser-choice-btn { gap: 4px; }

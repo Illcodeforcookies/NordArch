@@ -1,7 +1,10 @@
 use super::storage_write::write_bytes_atomic;
 use super::{join_rel_os_path, write_arch_atomic, StorageError};
 use crate::analyzer::{SetupExistingState, SetupPlan, SetupStepStatus};
-use crate::schema::{is_safe_rel_path, is_valid_theme_name, normalize_rel_path, strip_utf8_bom};
+use crate::schema::{
+    is_safe_rel_path, is_valid_browser_choice, is_valid_theme_name, normalize_rel_path,
+    strip_utf8_bom,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -21,6 +24,8 @@ pub struct UserPrefsSpec {
     pub theme: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lang: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub browser: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub recent_projects: Vec<RecentProject>,
 }
@@ -31,6 +36,7 @@ impl Default for UserPrefsSpec {
             schema_version: 1,
             theme: Some("dark".to_string()),
             lang: None,
+            browser: None,
             recent_projects: Vec::new(),
         }
     }
@@ -154,6 +160,13 @@ pub fn save_user_prefs_atomic(path: &Path, prefs: &UserPrefsSpec) -> Result<(), 
             )));
         }
     }
+    if let Some(browser) = &prefs.browser {
+        if !is_valid_browser_choice(browser) {
+            return Err(StorageError::new(format!(
+                "Ogiltigt webbläsarval: '{browser}' (använd 'auto', 'edge', 'chrome' eller 'system')."
+            )));
+        }
+    }
 
     let mut clean_recent = Vec::with_capacity(prefs.recent_projects.len().min(MAX_RECENT_PROJECTS));
     let mut seen_keys = BTreeSet::new();
@@ -189,6 +202,7 @@ pub fn save_user_prefs_atomic(path: &Path, prefs: &UserPrefsSpec) -> Result<(), 
         schema_version: 1,
         theme: prefs.theme.clone(),
         lang: prefs.lang.clone(),
+        browser: prefs.browser.clone(),
         recent_projects: clean_recent,
     };
     let mut json = serde_json::to_string_pretty(&sanitized)

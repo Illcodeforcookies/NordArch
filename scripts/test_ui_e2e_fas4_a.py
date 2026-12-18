@@ -117,10 +117,13 @@ def main() -> int:
     proj_b = tmp_dir / "ProjBeta"
     nested_parent = tmp_dir / "utforskare_mapp"
     proj_nested = nested_parent / "ProjNested"
+    preview_only = tmp_dir / "PreviewOnly"
     prefs_path = tmp_dir / "user_prefs.json"
     build_project_fixture(proj_a, "ProjAlpha", with_cycle=True)
     build_project_fixture(proj_b, "ProjBeta", with_cycle=False)
     build_project_fixture(proj_nested, "ProjNested", with_cycle=False)
+    (preview_only / "src").mkdir(parents=True, exist_ok=True)
+    (preview_only / "src" / "calc.py").write_text("def area(w: int, h: int) -> int:\n    return w * h\n", encoding="utf-8")
     # Ge ProjBeta en befintlig layout med gammalt tema + riktig 2-projekts .sln med ProjectReference
     (proj_b / "docs" / "arch.layout.json").write_text(
         json.dumps({"schema_version": 1, "theme": "default", "zones": {}}, indent=2),
@@ -202,12 +205,30 @@ def main() -> int:
             cdp.click_selector("#btn-open-project")
             base.wait_until(lambda: cdp.eval("document.getElementById('project-switch-form') !== null"))
             base.wait_until(lambda: "utforskare_mapp" in (cdp.eval("document.getElementById('project-browse-list')?.innerText") or ""))
+            base.wait_until(lambda: "PreviewOnly" in (cdp.eval("document.getElementById('project-browse-list')?.innerText") or ""))
             modal_txt = cdp.eval("document.getElementById('action-modal').innerText") or ""
             assert "ProjAlpha" in modal_txt and "ProjBeta" in modal_txt, f"Modalen saknar kända projekt: {modal_txt}"
+            assert "förhandsvisning" in modal_txt.lower() or "preview" in modal_txt.lower(), f"Modalen saknar Förhandsvisning-etikett: {modal_txt}"
             cdp.eval("window.__NORDARCH_DEBUG__.renderNow()")
             cdp.screenshot(base.SHOTS_DIR / "26b_etapp19b_project_modal.png")
 
-            # Bläddra ner i utforskare_mapp, gå upp igen med ↑ Upp, bläddra ner och öppna ProjNested
+            # Spara webbläsarval i modalen
+            cdp.eval("(() => { const s = document.getElementById('select-browser-pref'); s.value = 'system'; s.dispatchEvent(new Event('change', { bubbles: true })); })()")
+            base.wait_until(lambda: prefs_has("system"))
+
+            # Navigera in i PreviewOnly (utan docs/arch.json) och klicka 'Öppna PreviewOnly (förhandsvisning)' med tomt sökvägsfält!
+            sel_preview_into = f'[data-browse-into={json.dumps(str(preview_only.resolve()))}]'
+            cdp.click_selector(sel_preview_into)
+            base.wait_until(lambda: "previewonly" in (cdp.eval("document.getElementById('btn-project-submit')?.textContent") or "").lower())
+            cdp.click_selector("#btn-project-submit")
+            base.wait_until(lambda: (cdp.eval("document.getElementById('project-name').textContent") or "").strip() == "PreviewOnly")
+            assert not cdp.eval("document.getElementById('readonly-badge').classList.contains('hidden')"), "Förhandsvisning måste visa Skrivskyddat"
+            assert not (preview_only / "docs").exists(), "Förhandsvisning får inte skapa docs/ i målmappen"
+
+            # Öppna modalen igen, bläddra ner i utforskare_mapp, upp igen med ↑ Upp, bläddra ner och öppna ProjNested
+            cdp.click_selector("#btn-open-project")
+            base.wait_until(lambda: cdp.eval("document.getElementById('project-switch-form') !== null"))
+            base.wait_until(lambda: "utforskare_mapp" in (cdp.eval("document.getElementById('project-browse-list')?.innerText") or ""))
             cdp.click_selector(f'[data-browse-dir={json.dumps(str(nested_parent.resolve()))}]')
             base.wait_until(lambda: "ProjNested" in (cdp.eval("document.getElementById('project-browse-list')?.innerText") or ""))
             cdp.click_selector("#btn-browse-up")

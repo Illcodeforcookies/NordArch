@@ -3,7 +3,8 @@ param(
     [string]$TargetDir = "D:\.cargo\bin",
     [switch]$SkipBuild,
     [switch]$DryRun,
-    [switch]$NoPathUpdate
+    [switch]$NoPathUpdate,
+    [switch]$CreateShortcut
 )
 
 Set-StrictMode -Version Latest
@@ -26,6 +27,8 @@ if ([string]::IsNullOrWhiteSpace($cleanTargetDir)) {
 
 $sourceExe = Join-Path $repoRoot "target\release\nordarch.exe"
 $targetExe = Join-Path $cleanTargetDir "nordarch.exe"
+$sourceAppExe = Join-Path $repoRoot "target\release\nordarch-app.exe"
+$targetAppExe = Join-Path $cleanTargetDir "nordarch-app.exe"
 
 function Normalize-PathEntry([string]$entry) {
     if ([string]::IsNullOrWhiteSpace($entry)) { return "" }
@@ -68,12 +71,15 @@ if (-not $SkipBuild) {
     Write-Host "Hoppar över bygge (-SkipBuild)." -ForegroundColor Cyan
 }
 
-# 2. Kontrollera och kopiera nordarch.exe
+# 2. Kontrollera och kopiera nordarch.exe samt nordarch-app.exe
 $sourceExists = Test-Path -LiteralPath $sourceExe
+$sourceAppExists = Test-Path -LiteralPath $sourceAppExe
 if ($DryRun) {
     $existsText = if ($sourceExists) { "finns" } else { "saknas ännu" }
+    $appExistsText = if ($sourceAppExists) { "finns" } else { "saknas ännu" }
     Write-Host "[DryRun] Källa: $sourceExe ($existsText)" -ForegroundColor Yellow
-    Write-Host "[DryRun] Skulle skapa mapp (om saknas) och kopiera till: $targetExe" -ForegroundColor Yellow
+    Write-Host "[DryRun] Källa: $sourceAppExe ($appExistsText)" -ForegroundColor Yellow
+    Write-Host "[DryRun] Skulle skapa mapp (om saknas) och kopiera till: $targetExe samt $targetAppExe" -ForegroundColor Yellow
 } else {
     if (-not $sourceExists) {
         throw "Hittade inte release-binären: $sourceExe (kör utan -SkipBuild för att bygga först)."
@@ -83,6 +89,26 @@ if ($DryRun) {
     }
     Copy-Item -LiteralPath $sourceExe -Destination $targetExe -Force
     Write-Host "Kopierade: $targetExe" -ForegroundColor Green
+    if ($sourceAppExists) {
+        Copy-Item -LiteralPath $sourceAppExe -Destination $targetAppExe -Force
+        Write-Host "Kopierade: $targetAppExe" -ForegroundColor Green
+    }
+}
+
+if ($CreateShortcut) {
+    $programsDir = [Environment]::GetFolderPath("Programs")
+    $lnkPath = Join-Path $programsDir "NordArch.lnk"
+    if ($DryRun) {
+        Write-Host "[DryRun] Skulle skapa Startmeny-genväg: $lnkPath -> $targetAppExe" -ForegroundColor Yellow
+    } elseif (Test-Path -LiteralPath $targetAppExe) {
+        $shell = New-Object -ComObject WScript.Shell
+        $sc = $shell.CreateShortcut($lnkPath)
+        $sc.TargetPath = $targetAppExe
+        $sc.WorkingDirectory = $cleanTargetDir
+        $sc.Description = "NordArch — Stadsplan för kodarkitektur"
+        $sc.Save()
+        Write-Host "Skapade Startmeny-genväg: $lnkPath" -ForegroundColor Green
+    }
 }
 
 # 3. Uppdatera användarens PATH idempotent

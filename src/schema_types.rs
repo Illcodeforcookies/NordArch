@@ -256,6 +256,10 @@ pub struct ZonePos {
     pub y: f64,
 }
 
+pub fn is_valid_browser_choice(browser: &str) -> bool {
+    matches!(browser, "auto" | "edge" | "chrome" | "system")
+}
+
 pub fn is_valid_theme_name(theme: &str) -> bool {
     matches!(
         theme,

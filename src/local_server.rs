@@ -8,12 +8,10 @@ use crate::storage::{
     load_proposals, load_user_prefs, record_recent_project, write_layout_atomic,
 };
 use std::io::Write;
-use std::path::Path;
-use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tiny_http::{Method, Request, Server};
 
 #[path = "local_server_http.rs"]
@@ -24,36 +22,45 @@ mod local_server_api;
 mod local_server_open;
 #[path = "local_server_projects.rs"]
 mod local_server_projects;
+#[path = "local_server_browser.rs"]
+mod local_server_browser;
 
 pub use local_server_http::{LocalServerError, UiServerConfig};
-use local_server_http::{is_allowed_origin, read_json_body, respond_error, respond_json, respond_text};
+use local_server_http::{
+    build_initial_runtime_state, is_allowed_origin, read_json_body, resolve_runtime_spec,
+    respond_error, respond_json, respond_text, UiRuntimeState,
+};
 
 const WORKER_THREADS: usize = 4;
 
 const UI_INDEX_HTML: &str = include_str!("../ui/index.html");
-const UI_STYLES_CSS: &str = include_str!("../ui/styles.css");
-const UI_APP_JS: &str = include_str!("../ui/app.js");
-const UI_CANVAS_JS: &str = include_str!("../ui/canvas.js");
-const UI_CANVAS_DRAW_JS: &str = include_str!("../ui/canvas_draw.js");
-const UI_CANVAS_THEME_JS: &str = include_str!("../ui/canvas_theme.js");
-const UI_PANEL_JS: &str = include_str!("../ui/panel.js");
-const UI_PANEL_VIEWS_JS: &str = include_str!("../ui/panel_views.js");
-const UI_PREFS_JS: &str = include_str!("../ui/prefs.js");
-const UI_CONTRACTS_JS: &str = include_str!("../ui/contracts.js");
-const UI_PROMPT_JS: &str = include_str!("../ui/prompt.js");
-const UI_I18N_JS: &str = include_str!("../ui/i18n.js");
-const UI_I18N_LENSES_JS: &str = include_str!("../ui/i18n_lenses.js");
-const UI_LENSES_JS: &str = include_str!("../ui/lenses.js");
-const UI_SPOTLIGHT_JS: &str = include_str!("../ui/spotlight.js");
-const UI_ACTIONS_JS: &str = include_str!("../ui/actions.js");
-const UI_EXPORT_JS: &str = include_str!("../ui/export.js");
-const UI_LIVE_JS: &str = include_str!("../ui/live.js");
+const STATIC_ASSETS: &[(&str, &str, &str)] = &[
+    ("/styles.css", "text/css; charset=utf-8", include_str!("../ui/styles.css")),
+    ("/app.js", "application/javascript; charset=utf-8", include_str!("../ui/app.js")),
+    ("/canvas.js", "application/javascript; charset=utf-8", include_str!("../ui/canvas.js")),
+    ("/canvas_draw.js", "application/javascript; charset=utf-8", include_str!("../ui/canvas_draw.js")),
+    ("/canvas_theme.js", "application/javascript; charset=utf-8", include_str!("../ui/canvas_theme.js")),
+    ("/panel.js", "application/javascript; charset=utf-8", include_str!("../ui/panel.js")),
+    ("/contracts.js", "application/javascript; charset=utf-8", include_str!("../ui/contracts.js")),
+    ("/prompt.js", "application/javascript; charset=utf-8", include_str!("../ui/prompt.js")),
+    ("/i18n.js", "application/javascript; charset=utf-8", include_str!("../ui/i18n.js")),
+    ("/i18n_lenses.js", "application/javascript; charset=utf-8", include_str!("../ui/i18n_lenses.js")),
+    ("/lenses.js", "application/javascript; charset=utf-8", include_str!("../ui/lenses.js")),
+    ("/spotlight.js", "application/javascript; charset=utf-8", include_str!("../ui/spotlight.js")),
+    ("/actions.js", "application/javascript; charset=utf-8", include_str!("../ui/actions.js")),
+    ("/export.js", "application/javascript; charset=utf-8", include_str!("../ui/export.js")),
+    ("/live.js", "application/javascript; charset=utf-8", include_str!("../ui/live.js")),
+    ("/panel_views.js", "application/javascript; charset=utf-8", include_str!("../ui/panel_views.js")),
+    ("/prefs.js", "application/javascript; charset=utf-8", include_str!("../ui/prefs.js")),
+    ("/project_modal.js", "application/javascript; charset=utf-8", include_str!("../ui/project_modal.js")),
+];
 
 pub struct UiServerHandle {
     port: u16,
     stop: Arc<AtomicBool>,
     server: Arc<Server>,
     threads: Vec<JoinHandle<()>>,
+    bye_at: Arc<Mutex<Option<Instant>>>,
 }
 
 impl UiServerHandle {
@@ -87,20 +94,39 @@ impl Drop for UiServerHandle {
 }
 
 pub fn start_ui_server(config: UiServerConfig) -> Result<UiServerHandle, LocalServerError> {
+    start_ui_server_with_opts(config, false, false)
+}
+
+fn start_ui_server_with_opts(
+    config: UiServerConfig,
+    prompt_browser_setup: bool,
+    desktop_app: bool,
+) -> Result<UiServerHandle, LocalServerError> {
+    let runtime = build_initial_runtime_state(config, prompt_browser_setup, desktop_app);
     // Validera att projektet går att ladda direkt vid start och återanvänd boot-JSON på första GET /.
-    let boot_json = build_ui_model_json(&config)?;
+    let boot_json = build_ui_model_json(&runtime)?;
     let initial_boot = Arc::new(Mutex::new(Some(boot_json)));
-    if let Some(prefs_path) = config.user_prefs_path.as_deref() {
-        if let Ok(spec) = load_arch_spec_in_root(&config.project_root, &config.arch_path) {
-            if let Err(err) = record_recent_project(prefs_path, &spec.meta.project, &config.project_root) {
-                eprintln!("Varning: kunde inte uppdatera senaste projekt i {}: {err}", prefs_path.display());
+    if runtime.preview_spec.is_none() {
+        if let Some(prefs_path) = runtime.config.user_prefs_path.as_deref() {
+            if let Ok(spec) =
+                load_arch_spec_in_root(&runtime.config.project_root, &runtime.config.arch_path)
+            {
+                if let Err(err) =
+                    record_recent_project(prefs_path, &spec.meta.project, &runtime.config.project_root)
+                {
+                    eprintln!(
+                        "Varning: kunde inte uppdatera senaste projekt i {}: {err}",
+                        prefs_path.display()
+                    );
+                }
             }
         }
     }
 
-    let addr = ("127.0.0.1", config.port);
+    let port = runtime.config.port;
+    let addr = ("127.0.0.1", port);
     let server = Server::http(addr)
-        .map_err(|e| LocalServerError::new(format!("Kunde inte binda 127.0.0.1:{}: {e}", config.port)))?;
+        .map_err(|e| LocalServerError::new(format!("Kunde inte binda 127.0.0.1:{port}: {e}")))?;
     let bound_port = server
         .server_addr()
         .to_ip()
@@ -109,18 +135,22 @@ pub fn start_ui_server(config: UiServerConfig) -> Result<UiServerHandle, LocalSe
 
     let server_arc = Arc::new(server);
     let stop = Arc::new(AtomicBool::new(false));
-    let shared_cfg = Arc::new(RwLock::new(config));
+    let shared_state = Arc::new(RwLock::new(runtime));
+    let bye_at = Arc::new(Mutex::new(None));
     let mut threads = Vec::with_capacity(WORKER_THREADS);
 
     for _ in 0..WORKER_THREADS {
         let thread_server = Arc::clone(&server_arc);
         let thread_stop = Arc::clone(&stop);
-        let thread_cfg = Arc::clone(&shared_cfg);
+        let thread_state = Arc::clone(&shared_state);
         let thread_boot = Arc::clone(&initial_boot);
+        let thread_bye = Arc::clone(&bye_at);
         threads.push(thread::spawn(move || {
             while !thread_stop.load(Ordering::SeqCst) {
                 match thread_server.recv_timeout(Duration::from_millis(250)) {
-                    Ok(Some(req)) => handle_request(req, &thread_cfg, &thread_boot),
+                    Ok(Some(req)) => {
+                        handle_request(req, &thread_state, &thread_boot, &thread_bye)
+                    }
                     Ok(None) => {}
                     Err(_) => break,
                 }
@@ -133,107 +163,108 @@ pub fn start_ui_server(config: UiServerConfig) -> Result<UiServerHandle, LocalSe
         stop,
         server: server_arc,
         threads,
+        bye_at,
     })
 }
 
 pub fn serve_ui(config: UiServerConfig, open_browser: bool) -> Result<(), LocalServerError> {
-    let handle = start_ui_server(config)?;
+    serve_ui_desktop(config, open_browser, false)
+}
+
+pub fn serve_ui_desktop(
+    config: UiServerConfig,
+    open_browser: bool,
+    desktop_app: bool,
+) -> Result<(), LocalServerError> {
+    let preferred_browser = config
+        .user_prefs_path
+        .as_deref()
+        .and_then(|p| load_user_prefs(p).ok())
+        .and_then(|prefs| prefs.browser);
+    let handle = start_ui_server_with_opts(config, open_browser, desktop_app)?;
     let url = handle.url();
-    println!("NordArch UI: {url}");
-    let _ = std::io::stdout().flush();
+    if !desktop_app {
+        println!("NordArch UI: {url}");
+        let _ = std::io::stdout().flush();
+    }
 
     if open_browser {
-        if let Err(err) = launch_edge_app(&url) {
+        if let Err(err) = local_server_browser::launch_browser(&url, preferred_browser.as_deref()) {
             eprintln!("Varning: {err}. Öppna {url} manuellt i webbläsaren.");
         }
     }
 
     loop {
         thread::sleep(Duration::from_millis(250));
+        if desktop_app {
+            let should_exit = handle
+                .bye_at
+                .lock()
+                .ok()
+                .and_then(|g| *g)
+                .is_some_and(|t| t.elapsed() >= Duration::from_secs(3));
+            if should_exit {
+                handle.shutdown();
+                break;
+            }
+        }
     }
+    Ok(())
 }
 
 fn handle_request(
     req: Request,
-    shared_cfg: &RwLock<UiServerConfig>,
+    shared_state: &RwLock<UiRuntimeState>,
     initial_boot: &Mutex<Option<String>>,
+    bye_at: &Mutex<Option<Instant>>,
 ) {
     let raw_url = req.url().to_string();
     let path = raw_url.split('?').next().unwrap_or("/");
     let method = req.method().clone();
+    if path == "/api/bye" && method == Method::Post {
+        if !is_allowed_origin(&req) {
+            respond_error(req, 403, "Otillåten Origin-header.");
+            return;
+        }
+        if let Ok(mut guard) = bye_at.lock() {
+            *guard = Some(Instant::now());
+        }
+        respond_json(req, 200, r#"{"ok":true}"#);
+        return;
+    }
+    if let Ok(mut guard) = bye_at.lock() {
+        *guard = None;
+    }
     if method == Method::Post && path != "/api/open" {
         if let Ok(mut guard) = initial_boot.lock() {
             *guard = None;
         }
     }
     if method == Method::Post && path == "/api/projects/switch" {
-        local_server_projects::handle_project_switch_post(req, shared_cfg);
+        local_server_projects::handle_project_switch_post(req, shared_state);
         return;
     }
-    let config = match shared_cfg.read() {
+    let state = match shared_state.read() {
         Ok(guard) => guard.clone(),
         Err(_) => {
             respond_error(req, 500, "Kunde inte läsa serverns projekttillstånd.");
             return;
         }
     };
-    let config = &config;
+    let state = &state;
+    let config = &state.config;
+
+    if method == Method::Get {
+        if let Some((_, mime, content)) = STATIC_ASSETS.iter().find(|(p, _, _)| *p == path) {
+            respond_text(req, 200, mime, content);
+            return;
+        }
+    }
 
     match (&method, path) {
         (Method::Get, "/" | "/index.html") => {
-            let html = render_index_html(config, initial_boot);
+            let html = render_index_html(state, initial_boot);
             respond_text(req, 200, "text/html; charset=utf-8", &html);
-        }
-        (Method::Get, "/styles.css") => {
-            respond_text(req, 200, "text/css; charset=utf-8", UI_STYLES_CSS);
-        }
-        (Method::Get, "/app.js") => {
-            respond_text(req, 200, "application/javascript; charset=utf-8", UI_APP_JS);
-        }
-        (Method::Get, "/canvas.js") => {
-            respond_text(req, 200, "application/javascript; charset=utf-8", UI_CANVAS_JS);
-        }
-        (Method::Get, "/canvas_draw.js") => {
-            respond_text(req, 200, "application/javascript; charset=utf-8", UI_CANVAS_DRAW_JS);
-        }
-        (Method::Get, "/canvas_theme.js") => {
-            respond_text(req, 200, "application/javascript; charset=utf-8", UI_CANVAS_THEME_JS);
-        }
-        (Method::Get, "/panel.js") => {
-            respond_text(req, 200, "application/javascript; charset=utf-8", UI_PANEL_JS);
-        }
-        (Method::Get, "/contracts.js") => {
-            respond_text(req, 200, "application/javascript; charset=utf-8", UI_CONTRACTS_JS);
-        }
-        (Method::Get, "/prompt.js") => {
-            respond_text(req, 200, "application/javascript; charset=utf-8", UI_PROMPT_JS);
-        }
-        (Method::Get, "/i18n.js") => {
-            respond_text(req, 200, "application/javascript; charset=utf-8", UI_I18N_JS);
-        }
-        (Method::Get, "/i18n_lenses.js") => {
-            respond_text(req, 200, "application/javascript; charset=utf-8", UI_I18N_LENSES_JS);
-        }
-        (Method::Get, "/lenses.js") => {
-            respond_text(req, 200, "application/javascript; charset=utf-8", UI_LENSES_JS);
-        }
-        (Method::Get, "/spotlight.js") => {
-            respond_text(req, 200, "application/javascript; charset=utf-8", UI_SPOTLIGHT_JS);
-        }
-        (Method::Get, "/actions.js") => {
-            respond_text(req, 200, "application/javascript; charset=utf-8", UI_ACTIONS_JS);
-        }
-        (Method::Get, "/export.js") => {
-            respond_text(req, 200, "application/javascript; charset=utf-8", UI_EXPORT_JS);
-        }
-        (Method::Get, "/live.js") => {
-            respond_text(req, 200, "application/javascript; charset=utf-8", UI_LIVE_JS);
-        }
-        (Method::Get, "/panel_views.js") => {
-            respond_text(req, 200, "application/javascript; charset=utf-8", UI_PANEL_VIEWS_JS);
-        }
-        (Method::Get, "/prefs.js") => {
-            respond_text(req, 200, "application/javascript; charset=utf-8", UI_PREFS_JS);
         }
         (Method::Get, "/api/health") => {
             let body = serde_json::json!({
@@ -244,33 +275,33 @@ fn handle_request(
             .to_string();
             respond_json(req, 200, &body);
         }
-        (Method::Get, "/api/model") => match build_ui_model_json(config) {
+        (Method::Get, "/api/model") => match build_ui_model_json(state) {
             Ok(json) => respond_json(req, 200, &json),
             Err(err) => respond_error(req, 500, &err.message),
         },
         (Method::Get, "/api/diff") => {
-            local_server_api::handle_diff_get(req, &raw_url, config);
+            local_server_api::handle_diff_get(req, &raw_url, state);
         }
         (Method::Get, "/api/contracts") => {
-            local_server_api::handle_contracts_get(req, &raw_url, config);
+            local_server_api::handle_contracts_get(req, &raw_url, state);
         }
         (Method::Get, "/api/fingerprint") => {
-            local_server_api::handle_fingerprint_get(req, config);
+            local_server_api::handle_fingerprint_get(req, state);
         }
         (Method::Get, "/api/refs") => {
-            local_server_api::handle_refs_get(req, &raw_url, config);
+            local_server_api::handle_refs_get(req, &raw_url, state);
         }
         (Method::Get, "/api/projects") => {
-            local_server_projects::handle_projects_get(req, config);
+            local_server_projects::handle_projects_get(req, state);
         }
         (Method::Get, "/api/projects/browse") => {
             local_server_projects::handle_projects_browse_get(req, &raw_url, config);
         }
         (Method::Get, "/api/trend") => {
-            local_server_api::handle_trend_get(req, &raw_url, config);
+            local_server_api::handle_trend_get(req, &raw_url, state);
         }
         (Method::Get, "/api/export.svg") => {
-            local_server_api::handle_export_svg_get(req, &raw_url, config);
+            local_server_api::handle_export_svg_get(req, &raw_url, state);
         }
         (Method::Post, "/api/prefs") => {
             local_server_projects::handle_prefs_post(req, config);
@@ -333,9 +364,9 @@ fn handle_request(
     }
 }
 
-fn render_index_html(config: &UiServerConfig, initial_boot: &Mutex<Option<String>>) -> String {
+fn render_index_html(state: &UiRuntimeState, initial_boot: &Mutex<Option<String>>) -> String {
     let preloaded = initial_boot.lock().ok().and_then(|mut g| g.take());
-    let boot_json = preloaded.map(Ok).unwrap_or_else(|| build_ui_model_json(config));
+    let boot_json = preloaded.map(Ok).unwrap_or_else(|| build_ui_model_json(state));
     let boot_tag = match boot_json {
         Ok(json) => {
             let safe_json = json.replace("</", r"<\/");
@@ -346,9 +377,9 @@ fn render_index_html(config: &UiServerConfig, initial_boot: &Mutex<Option<String
     UI_INDEX_HTML.replace("<!--NORDARCH_BOOT-->", &boot_tag)
 }
 
-fn build_ui_model_json(config: &UiServerConfig) -> Result<String, LocalServerError> {
-    let spec = load_arch_spec_in_root(&config.project_root, &config.arch_path)
-        .map_err(|e| LocalServerError::new(e.to_string()))?;
+fn build_ui_model_json(state: &UiRuntimeState) -> Result<String, LocalServerError> {
+    let config = &state.config;
+    let spec = resolve_runtime_spec(state).map_err(LocalServerError::new)?;
     let snapshot = load_or_scan_project(&config.project_root, &spec, config.cache_path.as_deref())
         .map_err(|e| LocalServerError::new(e.to_string()))?;
     let analysis = evaluate_architecture_full(
@@ -414,26 +445,4 @@ fn parse_and_validate_layout(bytes: &[u8]) -> Result<LayoutSpec, String> {
         }
     }
     Ok(layout)
-}
-
-fn launch_edge_app(url: &str) -> Result<(), String> {
-    let app_arg = format!("--app={url}");
-    let candidates = [
-        r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
-        r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
-        "msedge.exe",
-    ];
-    for candidate in candidates {
-        if candidate.contains('\\') && !Path::new(candidate).exists() {
-            continue;
-        }
-        if Command::new(candidate)
-            .args([&app_arg, "--window-size=1440,860"])
-            .spawn()
-            .is_ok()
-        {
-            return Ok(());
-        }
-    }
-    Err("Hittade inte msedge.exe".to_string())
 }

@@ -140,7 +140,7 @@
       "zone": "interface",
       "status": "active",
       "tags": ["io", "shell"],
-      "summary": "Tunt CLI-skal (0 affärslogik) för nordarch init/setup/check/overview/find/focus/brief/api/refs/impact/path/flow/matrix/diff/trend/export/ui samt block/drift/matrix/proposal-skrivning.",
+      "summary": "Tunt CLI-skal och fönsterstartare (0 affärslogik) för nordarch init/setup/check/overview/find/focus/brief/api/refs/impact/path/flow/matrix/diff/trend/export/ui samt nordarch-app.",
       "paths": ["src/lib.rs", "src/main*.rs"],
       "facade": "src/main.rs",
       "symbols": ["main"]

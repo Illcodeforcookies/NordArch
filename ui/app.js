@@ -6,7 +6,8 @@ import { applyStaticTranslations, applyTheme, normalizeLang, normalizeTheme, t }
 import { createLensHandlers, loadGhostDiffIntoState, renderLensStage, updateTopbarView } from "./lenses.js";
 import { copyLocation, createLiveController, openInEditor } from "./live.js";
 import { renderSidePanel } from "./panel.js";
-import { createPrefsController, createProjectSwitcher, safeLocalGet, safeLocalSet } from "./prefs.js";
+import { createPrefsController, safeLocalGet, safeLocalSet } from "./prefs.js";
+import { createProjectSwitcher } from "./project_modal.js";
 import { copyTextToClipboard } from "./prompt.js";
 import { createSpotlight } from "./spotlight.js";
 
@@ -498,7 +499,7 @@ window.addEventListener("keydown", (ev) => {
 
 loadModel(false)
   .then(() => {
-    projectSwitcher.loadProjectsList();
+    projectSwitcher.loadProjectsList(true);
     liveCtrl.start();
   })
   .catch((err) => {
