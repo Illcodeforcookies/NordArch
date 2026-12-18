@@ -321,7 +321,11 @@ Project(\"BROKEN LINE WITHOUT QUOTES\r\n";
     let proj_a = dir.path().join("A");
     let proj_b = dir.path().join("B");
     let empty_dir = dir.path().join("Empty");
+    let hidden_skip = dir.path().join(".hidden_skip");
+    let node_mods = dir.path().join("node_modules");
     std::fs::create_dir_all(&empty_dir).unwrap();
+    std::fs::create_dir_all(&hidden_skip).unwrap();
+    std::fs::create_dir_all(&node_mods).unwrap();
     for (p, name) in [(&proj_a, "ProjA"), (&proj_b, "ProjB")] {
         write_utf8(
             &p.join("docs/arch.json"),
@@ -346,10 +350,10 @@ Project(\"BROKEN LINE WITHOUT QUOTES\r\n";
     })
     .unwrap();
     let port = handle.port();
-    let send = |method: &str, path: &str, origin: Option<&str>, body: &str| -> (u16, String) {
+    let send = |target_port: u16, method: &str, path: &str, origin: Option<&str>, body: &str| -> (u16, String) {
         use std::io::{Read, Write};
-        let mut s = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
-        let mut req = format!("{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\nContent-Length: {}\r\n", body.len());
+        let mut s = std::net::TcpStream::connect(("127.0.0.1", target_port)).unwrap();
+        let mut req = format!("{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{target_port}\r\nConnection: close\r\nContent-Length: {}\r\n", body.len());
         if let Some(o) = origin {
             req.push_str(&format!("Origin: {o}\r\n"));
         }
@@ -363,19 +367,40 @@ Project(\"BROKEN LINE WITHOUT QUOTES\r\n";
         (st, String::from_utf8(raw[pos + 4..].to_vec()).unwrap())
     };
     let ok_origin = format!("http://127.0.0.1:{port}");
-    let (st_evil, _) = send("POST", "/api/prefs", Some("https://evil.test"), r#"{"theme":"nordic_pine"}"#);
+    let (st_evil, _) = send(port, "POST", "/api/prefs", Some("https://evil.test"), r#"{"theme":"nordic_pine"}"#);
     assert_eq!(st_evil, 403);
-    let (st_bad_theme, _) = send("POST", "/api/prefs", Some(&ok_origin), r#"{"theme":"neon_invalid"}"#);
+    let (st_bad_theme, _) = send(port, "POST", "/api/prefs", Some(&ok_origin), r#"{"theme":"neon_invalid"}"#);
     assert_eq!(st_bad_theme, 400);
-    let (st_ok_prefs, _) = send("POST", "/api/prefs", Some(&ok_origin), r#"{"theme":"nordic_pine"}"#);
+    let (st_ok_prefs, _) = send(port, "POST", "/api/prefs", Some(&ok_origin), r#"{"theme":"nordic_pine"}"#);
     assert_eq!(st_ok_prefs, 200);
-    let (st_bad_sw, _) = send("POST", "/api/projects/switch", Some(&ok_origin), &serde_json::json!({"root": empty_dir.to_string_lossy()}).to_string());
+    let (st_bad_sw, _) = send(port, "POST", "/api/projects/switch", Some(&ok_origin), &serde_json::json!({"root": empty_dir.to_string_lossy()}).to_string());
     assert_eq!(st_bad_sw, 400);
-    let (st_ok_sw, body_sw) = send("POST", "/api/projects/switch", Some(&ok_origin), &serde_json::json!({"root": proj_b.to_string_lossy()}).to_string());
+    let (st_ok_sw, body_sw) = send(port, "POST", "/api/projects/switch", Some(&ok_origin), &serde_json::json!({"root": proj_b.to_string_lossy()}).to_string());
     assert_eq!(st_ok_sw, 200, "{body_sw}");
     let sw_v: serde_json::Value = serde_json::from_str(&body_sw).unwrap();
     assert_eq!(sw_v["project"], "ProjB");
     assert_eq!(sw_v["read_only"], true, "skrivskydd måste bevaras vid projektbyte");
+
+    // Verifiera /api/projects/browse (standard föräldramapp, filtrering av .hidden/node_modules, ?path=..., Origin-spärr och 400 vid saknad mapp)
+    let (st_br_evil, _) = send(port, "GET", "/api/projects/browse", Some("https://evil.test"), "");
+    assert_eq!(st_br_evil, 403);
+    let (st_br_miss, _) = send(port, "GET", "/api/projects/browse?path=Z%3A%5Csaknad_nordarch_mapp_999", Some(&ok_origin), "");
+    assert_eq!(st_br_miss, 400);
+    let (st_br_def, body_br_def) = send(port, "GET", "/api/projects/browse", Some(&ok_origin), "");
+    assert_eq!(st_br_def, 200, "{body_br_def}");
+    let br_v: serde_json::Value = serde_json::from_str(&body_br_def).unwrap();
+    let entries = br_v["entries"].as_array().unwrap();
+    assert!(entries.iter().any(|e| e["name"] == "A" && e["has_arch"] == true && e["project_name"] == "ProjA"));
+    assert!(entries.iter().any(|e| e["name"] == "B" && e["has_arch"] == true));
+    assert!(entries.iter().any(|e| e["name"] == "Empty" && e["has_arch"] == false));
+    assert!(!entries.iter().any(|e| e["name"] == ".hidden_skip" || e["name"] == "node_modules"));
+    let enc_empty = empty_dir.to_string_lossy().replace('\\', "/").replace(' ', "%20");
+    let (st_br_empty, body_br_empty) = send(port, "GET", &format!("/api/projects/browse?path={enc_empty}"), Some(&ok_origin), "");
+    assert_eq!(st_br_empty, 200, "{body_br_empty}");
+    let br_empty_v: serde_json::Value = serde_json::from_str(&body_br_empty).unwrap();
+    assert_eq!(br_empty_v["current_has_arch"], false);
+    assert!(br_empty_v["parent_path"].is_string());
+    assert_eq!(br_empty_v["entries"].as_array().unwrap().len(), 0);
 
     // /api/projects ska automatiskt hitta syskonmappar med docs/arch.json även utan prefs-historik
     let empty_prefs = dir.path().join("empty_prefs.json");
@@ -392,17 +417,7 @@ Project(\"BROKEN LINE WITHOUT QUOTES\r\n";
         port: 0,
     })
     .unwrap();
-    let p2 = handle2.port();
-    let (st_proj, body_proj) = {
-        use std::io::{Read, Write};
-        let mut s = std::net::TcpStream::connect(("127.0.0.1", p2)).unwrap();
-        s.write_all(format!("GET /api/projects HTTP/1.1\r\nHost: 127.0.0.1:{p2}\r\nConnection: close\r\n\r\n").as_bytes()).unwrap();
-        let mut raw = Vec::new();
-        s.read_to_end(&mut raw).unwrap();
-        let pos = raw.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
-        let st: u16 = String::from_utf8_lossy(&raw[..pos]).lines().next().unwrap().split_whitespace().nth(1).unwrap().parse().unwrap();
-        (st, String::from_utf8(raw[pos + 4..].to_vec()).unwrap())
-    };
+    let (st_proj, body_proj) = send(handle2.port(), "GET", "/api/projects", None, "");
     assert_eq!(st_proj, 200);
     let pj: serde_json::Value = serde_json::from_str(&body_proj).unwrap();
     let names: Vec<&str> = pj["projects"].as_array().unwrap().iter().filter_map(|v| v["name"].as_str()).collect();

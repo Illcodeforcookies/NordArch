@@ -263,6 +263,9 @@ fn handle_request(
         (Method::Get, "/api/projects") => {
             local_server_projects::handle_projects_get(req, config);
         }
+        (Method::Get, "/api/projects/browse") => {
+            local_server_projects::handle_projects_browse_get(req, &raw_url, config);
+        }
         (Method::Get, "/api/trend") => {
             local_server_api::handle_trend_get(req, &raw_url, config);
         }

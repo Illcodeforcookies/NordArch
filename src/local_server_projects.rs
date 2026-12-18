@@ -1,12 +1,12 @@
 use super::local_server_http::{
-    is_allowed_origin, read_json_body, respond_error, respond_json, UiServerConfig,
+    is_allowed_origin, query_param, read_json_body, respond_error, respond_json, UiServerConfig,
 };
 use crate::schema::is_valid_theme_name;
 use crate::storage::{
     canonical_clean_path, load_arch_spec_in_root, load_user_prefs, normalize_root_key,
     record_recent_project, save_user_prefs_atomic, RecentProject, UserPrefsSpec,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::RwLock;
@@ -21,6 +21,144 @@ struct PrefsPatchBody {
 #[derive(Deserialize)]
 struct ProjectSwitchBody {
     root: String,
+}
+
+const MAX_BROWSE_ENTRIES: usize = 250;
+
+#[derive(Serialize)]
+struct BrowseDirEntry {
+    name: String,
+    path: String,
+    has_arch: bool,
+    project_name: Option<String>,
+}
+
+fn dir_fallback_name(dir: &Path) -> String {
+    dir.file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("Project")
+        .to_string()
+}
+
+fn resolve_dir_project_name(dir: &Path, arch: &Path) -> String {
+    load_arch_spec_in_root(dir, arch)
+        .map(|s| s.meta.project)
+        .unwrap_or_else(|_| dir_fallback_name(dir))
+}
+
+fn is_skipped_browse_dir(name: &str) -> bool {
+    if name.starts_with('.') {
+        return true;
+    }
+    matches!(
+        name.to_ascii_lowercase().as_str(),
+        "$recycle.bin"
+            | "system volume information"
+            | "node_modules"
+            | "target"
+            | "__pycache__"
+            | "obj"
+            | "bin"
+    )
+}
+
+fn list_drive_roots() -> Vec<String> {
+    #[cfg(windows)]
+    {
+        (b'A'..=b'Z')
+            .map(|letter| format!("{}:\\", letter as char))
+            .filter(|root| Path::new(root).is_dir())
+            .collect()
+    }
+    #[cfg(not(windows))]
+    {
+        vec!["/".to_string()]
+    }
+}
+
+pub(super) fn handle_projects_browse_get(req: Request, raw_url: &str, config: &UiServerConfig) {
+    if !is_allowed_origin(&req) {
+        respond_error(req, 403, "Otillåten Origin-header för mappbläddring.");
+        return;
+    }
+    let raw_path = query_param(raw_url, "path").unwrap_or_default();
+    let canonical_current = canonical_clean_path(&config.project_root);
+    let target_path = if raw_path.trim().is_empty() {
+        canonical_current
+            .parent()
+            .map(Path::to_path_buf)
+            .unwrap_or(canonical_current)
+    } else {
+        PathBuf::from(raw_path.trim())
+    };
+    if !target_path.is_dir() {
+        respond_error(req, 400, &format!("Mappen finns inte: {}", target_path.display()));
+        return;
+    }
+    let canon_dir = canonical_clean_path(&target_path);
+    let read_dir = match std::fs::read_dir(&canon_dir) {
+        Ok(rd) => rd,
+        Err(e) => {
+            respond_error(req, 400, &format!("Kunde inte läsa mappen: {e}"));
+            return;
+        }
+    };
+    let parent_path = canon_dir.parent().map(|p| p.to_string_lossy().to_string());
+    let current_arch = canon_dir.join("docs").join("arch.json");
+    let current_has_arch = current_arch.is_file();
+    let current_project_name = if current_has_arch {
+        load_arch_spec_in_root(&canon_dir, &current_arch)
+            .ok()
+            .map(|s| s.meta.project)
+    } else {
+        None
+    };
+
+    let mut entries: Vec<BrowseDirEntry> = Vec::new();
+    for entry in read_dir.flatten() {
+        let dir = entry.path();
+        if !dir.is_dir() {
+            continue;
+        }
+        let name = entry.file_name().to_string_lossy().to_string();
+        if is_skipped_browse_dir(&name) {
+            continue;
+        }
+        let arch = dir.join("docs").join("arch.json");
+        let has_arch = arch.is_file();
+        let canon_entry = canonical_clean_path(&dir);
+        let project_name = if has_arch {
+            Some(resolve_dir_project_name(&canon_entry, &arch))
+        } else {
+            None
+        };
+        entries.push(BrowseDirEntry {
+            name,
+            path: canon_entry.to_string_lossy().to_string(),
+            has_arch,
+            project_name,
+        });
+    }
+    entries.sort_by(|a, b| {
+        b.has_arch
+            .cmp(&a.has_arch)
+            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+            .then_with(|| a.name.cmp(&b.name))
+    });
+    let truncated = entries.len() > MAX_BROWSE_ENTRIES;
+    entries.truncate(MAX_BROWSE_ENTRIES);
+
+    let body = serde_json::json!({
+        "current_path": canon_dir.to_string_lossy(),
+        "parent_path": parent_path,
+        "current_has_arch": current_has_arch,
+        "current_project_name": current_project_name,
+        "drives": list_drive_roots(),
+        "truncated": truncated,
+        "entries": entries,
+    })
+    .to_string();
+    respond_json(req, 200, &body);
 }
 
 pub(super) fn handle_projects_get(req: Request, config: &UiServerConfig) {
@@ -82,15 +220,7 @@ pub(super) fn handle_projects_get(req: Request, config: &UiServerConfig) {
                 if !seen_keys.insert(key) {
                     continue;
                 }
-                let name = load_arch_spec_in_root(&canon_dir, &arch)
-                    .map(|s| s.meta.project)
-                    .unwrap_or_else(|_| {
-                        canon_dir
-                            .file_name()
-                            .and_then(|n| n.to_str())
-                            .unwrap_or("Project")
-                            .to_string()
-                    });
+                let name = resolve_dir_project_name(&canon_dir, &arch);
                 projects.push(RecentProject {
                     name,
                     root: root_str,

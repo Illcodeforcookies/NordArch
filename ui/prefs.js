@@ -180,6 +180,7 @@ export function createProjectSwitcher({ selectProject, btnOpenProject, actionBac
   function closeModal() {
     if (!actionBackdrop || !actionModal) return;
     actionBackdrop.classList.add("hidden");
+    actionModal.classList.remove("project-modal-wide");
     actionModal.innerHTML = "";
   }
 
@@ -250,6 +251,7 @@ export function createProjectSwitcher({ selectProject, btnOpenProject, actionBac
       })
       .join("");
 
+    actionModal.classList.add("project-modal-wide");
     actionModal.innerHTML = `
       <form id="project-switch-form" class="action-form">
         <div class="action-head">
@@ -259,6 +261,19 @@ export function createProjectSwitcher({ selectProject, btnOpenProject, actionBac
         <div class="form-field">
           <span>${esc(t(lang, "project.modal_known", { n: list.length }))}</span>
           <div class="project-list-modal">${itemsHtml}</div>
+        </div>
+        <div id="project-browser" class="project-browser">
+          <div class="browse-head">
+            <span>${esc(t(lang, "project.browse_label"))}</span>
+            <div id="project-browse-drives" class="browse-drives"></div>
+          </div>
+          <div class="browse-toolbar">
+            <button id="btn-browse-up" type="button" class="ghost-btn browse-up-btn" title="${esc(t(lang, "project.browse_up_title"))}">${esc(t(lang, "project.browse_up"))}</button>
+            <span id="project-browse-path" class="browse-path-text">${esc(t(lang, "project.browse_loading"))}</span>
+            <button id="btn-browse-open-current" type="button" class="primary-btn browse-open-here-btn hidden">${esc(t(lang, "project.browse_open_here"))}</button>
+          </div>
+          <div id="project-browse-list" class="browse-list"></div>
+          <div id="project-browse-note" class="browse-note hidden"></div>
         </div>
         <label class="form-field">
           <span>${esc(t(lang, "project.modal_path_label"))}</span>
@@ -273,9 +288,117 @@ export function createProjectSwitcher({ selectProject, btnOpenProject, actionBac
       </form>
     `;
     actionBackdrop.classList.remove("hidden");
-    actionModal.querySelector("#f-project-root")?.focus();
+    const drivesEl = actionModal.querySelector("#project-browse-drives");
+    const btnUpEl = actionModal.querySelector("#btn-browse-up");
+    const pathEl = actionModal.querySelector("#project-browse-path");
+    const btnOpenHereEl = actionModal.querySelector("#btn-browse-open-current");
+    const listEl = actionModal.querySelector("#project-browse-list");
+    const noteEl = actionModal.querySelector("#project-browse-note");
+    let browseReqSeq = 0;
+    let browseParentPath = "";
+    let browseCurrentPath = "";
+
+    async function browseDir(targetPath = "") {
+      const seq = ++browseReqSeq;
+      if (listEl) listEl.innerHTML = `<div class="browse-empty">${esc(t(lang, "project.browse_loading"))}</div>`;
+      if (noteEl) noteEl.classList.add("hidden");
+      try {
+        const url = targetPath
+          ? `/api/projects/browse?path=${encodeURIComponent(targetPath)}`
+          : "/api/projects/browse";
+        const res = await fetch(url, { cache: "no-store" });
+        const data = await res.json().catch(() => ({}));
+        if (seq !== browseReqSeq) return;
+        if (!res.ok) {
+          if (listEl) {
+            listEl.innerHTML = `<div class="browse-empty">${esc(t(lang, "project.browse_err", { msg: data.error || res.status }))}</div>`;
+          }
+          return;
+        }
+        browseCurrentPath = data.current_path || "";
+        browseParentPath = data.parent_path || "";
+        if (pathEl) pathEl.textContent = browseCurrentPath;
+        if (btnUpEl) btnUpEl.disabled = !browseParentPath;
+        if (btnOpenHereEl) {
+          btnOpenHereEl.classList.toggle("hidden", !data.current_has_arch);
+        }
+        if (drivesEl) {
+          const curUpper = browseCurrentPath.toUpperCase();
+          drivesEl.innerHTML = (data.drives || [])
+            .map((d) => {
+              const active = curUpper.startsWith(d.toUpperCase());
+              return `<button type="button" class="ghost-btn browse-drive-btn${active ? " active" : ""}" data-browse-drive="${esc(d)}">${esc(d)}</button>`;
+            })
+            .join("");
+        }
+        const entries = data.entries || [];
+        if (listEl) {
+          listEl.innerHTML = entries.length
+            ? entries
+                .map((entry) => {
+                  if (entry.has_arch) {
+                    const extra =
+                      entry.project_name && entry.project_name !== entry.name
+                        ? ` · ${entry.project_name}`
+                        : "";
+                    return `<div class="browse-row">
+                      <button type="button" class="browse-row-main is-project" data-browse-open="${esc(entry.path)}">
+                        <span class="browse-row-name">📁 ${esc(entry.name)}${esc(extra)}</span>
+                        <span class="browse-row-badges">
+                          <span class="badge badge-health green">${esc(t(lang, "project.browse_has_arch"))}</span>
+                          <span class="badge">${esc(t(lang, "project.browse_open_badge"))}</span>
+                        </span>
+                      </button>
+                      <button type="button" class="ghost-btn browse-into-btn" data-browse-into="${esc(entry.path)}" title="${esc(t(lang, "project.browse_into_title"))}">›</button>
+                    </div>`;
+                  }
+                  return `<div class="browse-row">
+                    <button type="button" class="browse-row-main" data-browse-dir="${esc(entry.path)}">
+                      <span class="browse-row-name">📁 ${esc(entry.name)}</span>
+                      <span class="browse-row-arrow">›</span>
+                    </button>
+                  </div>`;
+                })
+                .join("")
+            : `<div class="browse-empty">${esc(t(lang, "project.browse_empty"))}</div>`;
+        }
+        if (noteEl) {
+          noteEl.textContent = data.truncated ? t(lang, "project.browse_truncated", { n: entries.length }) : "";
+          noteEl.classList.toggle("hidden", !data.truncated);
+        }
+      } catch (err) {
+        if (seq !== browseReqSeq) return;
+        if (listEl) {
+          listEl.innerHTML = `<div class="browse-empty">${esc(t(lang, "project.browse_err", { msg: err.message }))}</div>`;
+        }
+      }
+    }
+
     actionModal.querySelector("#btn-project-modal-close")?.addEventListener("click", closeModal);
     actionModal.querySelector("#btn-project-modal-cancel")?.addEventListener("click", closeModal);
+    btnUpEl?.addEventListener("click", () => {
+      if (browseParentPath) browseDir(browseParentPath);
+    });
+    btnOpenHereEl?.addEventListener("click", () => {
+      if (browseCurrentPath) switchProject(browseCurrentPath, true);
+    });
+    drivesEl?.addEventListener("click", (ev) => {
+      const btn = ev.target.closest("[data-browse-drive]");
+      if (btn) browseDir(btn.getAttribute("data-browse-drive") || "");
+    });
+    listEl?.addEventListener("click", (ev) => {
+      const openBtn = ev.target.closest("[data-browse-open]");
+      if (openBtn) {
+        const p = openBtn.getAttribute("data-browse-open");
+        if (p) switchProject(p, true);
+        return;
+      }
+      const dirBtn = ev.target.closest("[data-browse-dir],[data-browse-into]");
+      if (dirBtn) {
+        const p = dirBtn.getAttribute("data-browse-dir") || dirBtn.getAttribute("data-browse-into");
+        if (p) browseDir(p);
+      }
+    });
     actionModal.querySelectorAll(".project-item-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         const root = btn.getAttribute("data-project-root");
@@ -287,6 +410,7 @@ export function createProjectSwitcher({ selectProject, btnOpenProject, actionBac
       const rootVal = actionModal.querySelector("#f-project-root")?.value || "";
       switchProject(rootVal, true);
     });
+    await browseDir("");
   }
 
   selectProject?.addEventListener("change", (ev) => {

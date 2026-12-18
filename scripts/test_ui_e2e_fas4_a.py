@@ -115,9 +115,12 @@ def main() -> int:
 
     proj_a = tmp_dir / "ProjAlpha"
     proj_b = tmp_dir / "ProjBeta"
+    nested_parent = tmp_dir / "utforskare_mapp"
+    proj_nested = nested_parent / "ProjNested"
     prefs_path = tmp_dir / "user_prefs.json"
     build_project_fixture(proj_a, "ProjAlpha", with_cycle=True)
     build_project_fixture(proj_b, "ProjBeta", with_cycle=False)
+    build_project_fixture(proj_nested, "ProjNested", with_cycle=False)
     # Ge ProjBeta en befintlig layout med gammalt tema + riktig 2-projekts .sln med ProjectReference
     (proj_b / "docs" / "arch.layout.json").write_text(
         json.dumps({"schema_version": 1, "theme": "default", "zones": {}}, indent=2),
@@ -198,12 +201,26 @@ def main() -> int:
 
             cdp.click_selector("#btn-open-project")
             base.wait_until(lambda: cdp.eval("document.getElementById('project-switch-form') !== null"))
+            base.wait_until(lambda: "utforskare_mapp" in (cdp.eval("document.getElementById('project-browse-list')?.innerText") or ""))
             modal_txt = cdp.eval("document.getElementById('action-modal').innerText") or ""
             assert "ProjAlpha" in modal_txt and "ProjBeta" in modal_txt, f"Modalen saknar kända projekt: {modal_txt}"
             cdp.eval("window.__NORDARCH_DEBUG__.renderNow()")
             cdp.screenshot(base.SHOTS_DIR / "26b_etapp19b_project_modal.png")
 
-            # Testa ogiltig projektmapp i modalen -> tydligt fel utan krasch
+            # Bläddra ner i utforskare_mapp, gå upp igen med ↑ Upp, bläddra ner och öppna ProjNested
+            cdp.click_selector(f'[data-browse-dir={json.dumps(str(nested_parent.resolve()))}]')
+            base.wait_until(lambda: "ProjNested" in (cdp.eval("document.getElementById('project-browse-list')?.innerText") or ""))
+            cdp.click_selector("#btn-browse-up")
+            base.wait_until(lambda: "utforskare_mapp" in (cdp.eval("document.getElementById('project-browse-list')?.innerText") or ""))
+            cdp.click_selector(f'[data-browse-dir={json.dumps(str(nested_parent.resolve()))}]')
+            sel_nested = f'[data-browse-open={json.dumps(str(proj_nested.resolve()))}]'
+            base.wait_until(lambda: cdp.eval(f"document.querySelector({json.dumps(sel_nested)}) !== null"))
+            cdp.click_selector(sel_nested)
+            base.wait_until(lambda: (cdp.eval("document.getElementById('project-name').textContent") or "").strip() == "ProjNested")
+
+            # Öppna modalen igen, testa ogiltig projektmapp -> tydligt fel, byt sedan till ProjBeta
+            cdp.click_selector("#btn-open-project")
+            base.wait_until(lambda: cdp.eval("document.getElementById('project-switch-form') !== null"))
             missing_dir = str(tmp_dir / "saknad_mapp")
             cdp.eval(f"(() => {{ document.getElementById('f-project-root').value = {json.dumps(missing_dir)}; }})()")
             cdp.click_selector("#btn-project-submit")
