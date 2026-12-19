@@ -68,6 +68,7 @@ pub(super) fn build_welcome_spec() -> ArchSpec {
             project: "NordArch".to_string(),
             languages: vec!["rust".to_string()],
             roots: vec![".nordarch_welcome_empty".to_string()],
+            exclude_paths: Vec::new(),
         },
         rules: RulesSpec {
             max_file_lines: 600,

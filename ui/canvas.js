@@ -406,6 +406,8 @@ export function createMapCanvas(canvas, handlers) {
           block_a: c.block_a,
           block_b: c.block_b,
           shared_commits: c.shared_commits,
+          pillW: c.pillW,
+          sameRow: c.sameRow,
           mx: c.geom.mx,
           my: c.geom.my,
         })),

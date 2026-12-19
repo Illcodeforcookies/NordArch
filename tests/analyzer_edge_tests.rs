@@ -310,6 +310,7 @@ fn split_rust_crate_blocks_with_pub_use_in_lib_rs_produce_zero_false_cycles() {
             project: "SplitCrate".to_string(),
             languages: vec!["rust".to_string()],
             roots: vec!["crates/engine_world/src".to_string()],
+            exclude_paths: vec![],
         },
         rules: RulesSpec {
             max_file_lines: 600,

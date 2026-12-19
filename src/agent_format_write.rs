@@ -24,6 +24,10 @@ pub fn format_patch_result(res: &PatchResult, opts: &FormatOptions) -> String {
         ("allow_duplicate", OutputLang::En) => "DUPLICATE ALLOWED",
         ("learning_add", OutputLang::Sv) => "LÄRDOM TILLAGD",
         ("learning_add", OutputLang::En) => "LEARNING ADDED",
+        ("exclude_add", OutputLang::Sv) => "UNDANTAG TILLAGT",
+        ("exclude_add", OutputLang::En) => "EXCLUDE ADDED",
+        ("exclude_remove", OutputLang::Sv) => "UNDANTAG BORTTAGET",
+        ("exclude_remove", OutputLang::En) => "EXCLUDE REMOVED",
         _ => res.action.as_str(),
     };
     let status = if res.changed { l.ok } else { "NOOP" };

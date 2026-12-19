@@ -118,8 +118,26 @@ function renderOverviewPanel(panelEl, model, lang, handlers, ghostDiff = null) {
       </div>`
     : "";
 
-  const ignoredCycles = model.ignored_cycles || [];
   const ro = Boolean(model.read_only);
+  const excludePaths = model.exclude_paths || [];
+  const disAttr = ro ? ` disabled title="${esc(t(lang, "action.readonly_hint"))}"` : "";
+  const excludeRows = excludePaths.length
+    ? excludePaths
+        .map((p) => `<div class="finding-card"><div class="file-row"><span class="file-path" title="${esc(p)}">${esc(p)}</span><button type="button" class="ghost-btn finding-dismiss-btn" data-remove-exclude="${esc(p)}"${disAttr}>${esc(t(lang, "exclude.remove_btn"))}</button></div></div>`)
+        .join("")
+    : `<p class="panel-summary">${esc(t(lang, "exclude.empty"))}</p>`;
+  const excludedHtml = `<div class="section-block">
+    <h3 class="section-title">${esc(t(lang, "exclude.section", { n: excludePaths.length }))}</h3>
+    <p class="panel-summary">${esc(t(lang, "exclude.hint"))}</p>
+    <form id="exclude-add-form" class="exclude-form">
+      <input id="exclude-path-input" type="text" class="drift-block-select" placeholder="${esc(t(lang, "exclude.input_ph"))}"${disAttr} />
+      <button id="btn-exclude-add" type="submit" class="ghost-btn"${disAttr}>${esc(t(lang, "exclude.add_btn"))}</button>
+    </form>
+    <div id="exclude-form-error" class="finding-card red hidden"></div>
+    ${excludeRows}
+  </div>`;
+
+  const ignoredCycles = model.ignored_cycles || [];
   const ignoredHtml = ignoredCycles.length
     ? `<div class="section-block">
         <h3 class="section-title">${esc(t(lang, "cycle.ignored_section", { n: ignoredCycles.length }))}</h3>
@@ -164,6 +182,7 @@ function renderOverviewPanel(panelEl, model, lang, handlers, ghostDiff = null) {
     ${solutionsHtml}
     ${docsHtml}
     ${renderQuickActions(model, lang, "")}
+    ${excludedHtml}
     <div class="section-block">
       <h3 class="section-title">${esc(t(lang, "overview.findings", { n: (model.findings || []).length }))}</h3>
       ${problemHtml}
@@ -172,6 +191,22 @@ function renderOverviewPanel(panelEl, model, lang, handlers, ghostDiff = null) {
   `;
   bindCycleRuleButtons(panelEl, handlers);
   bindQuickActions(panelEl, model, handlers);
+  panelEl.querySelector("#exclude-add-form")?.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const inp = panelEl.querySelector("#exclude-path-input");
+    const errEl = panelEl.querySelector("#exclude-form-error");
+    const pattern = (inp?.value || "").trim();
+    if (!pattern) return;
+    errEl?.classList.add("hidden");
+    const res = await handlers.onAddExcludePath(pattern);
+    if (res && !res.ok && res.error && errEl) {
+      errEl.textContent = res.error;
+      errEl.classList.remove("hidden");
+    }
+  });
+  panelEl.querySelectorAll("[data-remove-exclude]").forEach((btn) => {
+    btn.addEventListener("click", () => handlers.onRemoveExcludePath(btn.getAttribute("data-remove-exclude")));
+  });
   panelEl.querySelectorAll("[data-jump]").forEach((btn) => {
     btn.addEventListener("click", () => handlers.onSelectBlock(btn.getAttribute("data-jump")));
   });

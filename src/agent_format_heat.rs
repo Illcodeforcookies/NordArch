@@ -53,6 +53,19 @@ pub fn format_heat(report: &HeatReport, opts: &FormatOptions) -> String {
     };
 
     let mut lines = vec![header];
+    if report.commit_limit_reached {
+        lines.push(if sv {
+            format!(
+                "OBS: Visar senaste {} commits (säkerhetstak för Git-historik nått).",
+                report.commit_limit
+            )
+        } else {
+            format!(
+                "NOTE: Showing latest {} commits (Git history safety cap reached).",
+                report.commit_limit
+            )
+        });
+    }
     if report.blocks.is_empty() && report.hidden_couplings.is_empty() {
         lines.push(if sv {
             format!(

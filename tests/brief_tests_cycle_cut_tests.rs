@@ -49,7 +49,7 @@ fn obs_test(path: &str, lang: &str, lines: usize, imports: &[&str], refs: &[&str
 fn base_spec(zones: Vec<ZoneSpec>, blocks: Vec<BlockSpec>) -> ArchSpec {
     ArchSpec {
         schema_version: 1, includes: Vec::new(),
-        meta: MetaSpec { project: "DemoApp".to_string(), languages: vec!["rust".to_string()], roots: vec!["src".to_string()] },
+        meta: MetaSpec { project: "DemoApp".to_string(), languages: vec!["rust".to_string()], roots: vec!["src".to_string()], exclude_paths: Vec::new() },
         rules: RulesSpec {
             max_file_lines: 600, allow_cycles: false, unmapped_file_mode: UnmappedFileMode::WarnQuarantine,
             forbid_tag_deps: Vec::new(), rejected_paths: Vec::new(), allow_duplicate_symbols: Vec::new(),
@@ -502,7 +502,7 @@ fn storage_and_analyzer_link_rust_workspace_crate_tests_precisely() {
     common::write_utf8(&r.join("crates/engine_world/tests/world_tests.rs"), "use engine_world::SimulationWorld;\n#[test]\nfn t_world() { let _ = SimulationWorld { tick: 0 }; }\n");
     common::write_utf8(&r.join("crates/engine_world/tests/recipe_tests.rs"), "use engine_world::recipe::WorldRecipe;\n#[test]\nfn t_recipe() { let _ = WorldRecipe { id: 1 }; }\n");
     let spec = ArchSpec {
-        meta: MetaSpec { project: "WsDemo".into(), languages: vec!["rust".into()], roots: vec!["crates/engine_world/src".into()] },
+        meta: MetaSpec { project: "WsDemo".into(), languages: vec!["rust".into()], roots: vec!["crates/engine_world/src".into()], exclude_paths: Vec::new() },
         zones: vec![zone("world", 0, &[])],
         blocks: vec![
             block("world_core", "world", &["crates/engine_world/src/world.rs", "crates/engine_world/src/lib.rs"], &[], "Kärna"),

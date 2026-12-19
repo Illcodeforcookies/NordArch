@@ -62,7 +62,7 @@ fn pure_modules_have_zero_io_or_storage_dependencies() {
 fn ui_i18n_sv_and_en_keys_and_placeholders_match() {
     let mut sv_all = BTreeMap::new();
     let mut en_all = BTreeMap::new();
-    for rel in ["ui/i18n.js", "ui/i18n_lenses.js"] {
+    for rel in ["ui/i18n.js", "ui/i18n_lenses.js", "ui/i18n_heat.js"] {
         let text = std::fs::read_to_string(repo_root().join(rel))
             .unwrap_or_else(|e| panic!("Kunde inte läsa {rel}: {e}"));
         let (sv, en) = parse_js_i18n_sections(&text);

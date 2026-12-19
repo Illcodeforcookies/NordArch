@@ -51,6 +51,7 @@ pub fn check_doc_health(
     unindexed_docs: &[String],
     findings: &mut BTreeSet<CheckFinding>,
 ) {
+    let exclude = super::analyzer_matcher::ExcludeMatcher::from_valid_patterns(&spec.meta.exclude_paths);
     let indexed_docs: BTreeSet<String> = spec
         .docs
         .iter()
@@ -59,7 +60,7 @@ pub fn check_doc_health(
 
     for raw_p in unindexed_docs {
         let p = normalize_rel_path(raw_p);
-        if p.is_empty() || p == "." || indexed_docs.contains(&p) {
+        if p.is_empty() || p == "." || indexed_docs.contains(&p) || exclude.is_excluded(&p) {
             continue;
         }
         findings.insert(CheckFinding {
@@ -107,6 +108,9 @@ pub fn check_doc_health(
                 continue;
             }
             if !starts_with_any_root(&mp, &norm_roots) {
+                continue;
+            }
+            if exclude.is_excluded(&mp) || exclude.is_excluded_dir(&mp) {
                 continue;
             }
             if existing_files.contains(&mp)

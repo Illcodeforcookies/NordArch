@@ -151,6 +151,15 @@
   - Noll nya tredjepartspaket. 3:1-räknare → `1 / 3`.
   - **Paritetssynk (2026-12-19):** Uppdaterade de externa `NorthImprove`-testfixturerna (`tests/scanner_py_tests.rs`, `tests/traps_real_repos_tests.rs`) mot nya moduler som tillkommit i `D:\Projects\NorthImprove` (`handoff_model`, `handoff`, `image_codec`, `eyes`, `incidents`, borttagen `trace`-import i `runner.py`) med bibehållen `--strict`-baslinje och alla 3 fällor oförändrade.
 
+- **D29 (2026-12-19) — Undantagna tredjeparts-/vendored sökvägar (`meta.exclude_paths`):**
+  - Lade till valfritt, bakåtkompatibelt fält `meta.exclude_paths` i `MetaSpec` och `ArchIncludeSpec` (standard `[]`, utelämnas vid tom kanonisk JSON, validerar både sökvägssäkerhet — avvisar `..`/absoluta sökvägar/Windows-enhet/`.`/`**` — och glob-syntax via `globset` redan i `validate_exclude_paths`).
+  - Införde deterministisk `ExcludeMatcher` (`src/analyzer_matcher.rs`, befintlig `globset` med `literal_separator(true)`, 0 nya tredjepartspaket) som även hanterar rena mappnamn, `{a,b}`-alternering och selektiv `WalkDir`-beskärning för `/**` och `/**/*` (utan att beskära undermappar vid enkelnivås-globs som `*.cs`), plus `from_valid_patterns` för säker defensiv hantering.
+  - Filtrerar konsekvent utan tysta `.unwrap_or_default()` i `evaluate_architecture_full`, `check_doc_health` (inga falska `stale_doc_ref` eller `orphan_doc`), `compute_heat_report`, `storage`/`storage_scan` (`.cs`, `.csproj`, `.sln`-sökväg + projekt, testmappar/testfiler, cache), `storage_fingerprint` (returnerar `Result`), `storage_git` (`diff`/`trend`), `storage_learnings` samt bevarar fragmentägarskap i `storage_includes`. Flyttade `is_excluded_dir_entry` och `join_rel_os_path` till `src/storage_scan.rs` så modulgrafen förblir strikt acyklisk.
+  - Bröt ut skrivändpunkterna till `src/local_server_write.rs` och lade till `POST /api/exclude` (HTTP `400` vid ogiltig glob/sökväg, `403` i skrivskyddat `--root`-läge). Exponerat via `nordarch exclude add|remove <pat>` (atomiskt, idempotent NOOP), interaktiv **Undantagna sökvägar**-sektion i Översiktspanelen (även vid `0` poster, med `+ Undanta`, `✕ Ta bort`, toast och inline-fel) samt **1-klicks `Undanta mapp`/`Undanta fil`** i Drift-inkorgen (SV/EN). Verifierat med `8/8` tester i `tests/exclude_paths_tests.rs`; binärer installerade i `D:\.cargo\bin\`.
+
+- **D30 (2026-12-19) — Python 3.12 PEP 701 f-sträng-stöd i `scanner_py`:**
+  - Lade till ren Rust-fallback `src/scanner_py_pep701.rs` (`0` nya tredjepartspaket, 0 overhead när `ast::Suite::parse` redan lyckas) som normaliserar giltiga PEP 701-f-strängar (nästlade f-strängar, återanvända/escapade citattecken, flerradiga kommentarer inne i `{...}`, implicit konkatenering, debug `{x=}` och nästlade format-specs) med exakt bevarat radantal och bevarade symbolreferenser, samt avvisar trasiga f-strängar. Löste stop-hook-felet mot riktiga `NorthImprove/src/northimprove/dashboard.py`. Verifierat med `6/6` i `tests/scanner_py_tests.rs` och `2/2` i `tests/traps_real_repos_tests.rs`.
+
 
 
 

@@ -37,6 +37,7 @@ pub fn generate_initial_arch(discovery: &InitDiscovery, lang_sv: bool) -> ArchSp
             project: discovery.project.clone(),
             languages: discovery.languages.clone(),
             roots: discovery.roots.clone(),
+            exclude_paths: Vec::new(),
         },
         rules: RulesSpec {
             max_file_lines: 600,
@@ -215,6 +216,7 @@ pub fn generate_initial_arch(discovery: &InitDiscovery, lang_sv: bool) -> ArchSp
             project: discovery.project.clone(),
             languages: discovery.languages.clone(),
             roots: discovery.roots.clone(),
+            exclude_paths: Vec::new(),
         },
         rules: RulesSpec {
             max_file_lines: 600,

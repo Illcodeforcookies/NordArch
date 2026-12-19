@@ -1,4 +1,4 @@
-use crate::analyzer::BlockMatcher;
+use crate::analyzer::{BlockMatcher, ExcludeMatcher};
 use crate::scanner_cs::parse_csproj_usings;
 use crate::schema::{
     normalize_rel_path, strip_utf8_bom, ArchSpec, ObservedCsProject, ObservedFile,
@@ -37,10 +37,12 @@ pub use storage_includes::{
 pub use storage_learnings::{
     append_block_learning_md, discover_unindexed_docs, load_block_learnings,
 };
+use storage_learnings::discover_unindexed_docs_with_exclude;
 use storage_scan::{
     apply_cs_projects_to_files, count_bytes_lines, detect_enabled_language, detect_language_by_ext,
-    is_ignored_dir, is_pure_test_path, load_project_test_files, load_solutions_in_root,
-    scan_bytes_to_observed, EnabledLangs, IGNORED_DIRS,
+    is_excluded_dir_entry, is_ignored_dir, is_pure_test_path, join_rel_os_path,
+    load_project_test_files, load_solutions_in_root, scan_bytes_to_observed, EnabledLangs,
+    IGNORED_DIRS,
 };
 pub use storage_setup::{
     apply_setup_plan, canonical_clean_path, default_user_prefs_path, inspect_setup_state,
@@ -74,15 +76,27 @@ pub fn load_or_scan_project(
 ) -> Result<ObservedSnapshot, StorageError> {
     let discovered = discover_project_files(project_root, spec, true)?;
     let matcher = BlockMatcher::new(spec).map_err(|e| StorageError::new(e.to_string()))?;
+    let exclude = ExcludeMatcher::new(spec).map_err(|e| StorageError::new(e.to_string()))?;
     let cache = load_observed_cache(cache_path, &spec.meta.project);
 
     let lang_flags = EnabledLangs::from_spec(&spec.meta.languages);
-    let (cs_projects, cs_proj_dirty) =
-        load_cs_projects(project_root, spec, &discovered, &cache.cs_projects, &lang_flags)?;
-    let solutions = load_solutions_in_root(project_root, &lang_flags);
+    let (cs_projects, cs_proj_dirty) = load_cs_projects(
+        project_root,
+        spec,
+        &discovered,
+        &cache.cs_projects,
+        &lang_flags,
+        &exclude,
+    )?;
+    let solutions = load_solutions_in_root(project_root, &lang_flags, &exclude);
     let solutions_dirty = solutions != cache.solutions;
-    let (test_files, tests_dirty) =
-        load_project_test_files(project_root, &spec.meta.roots, &lang_flags, &cache.test_files);
+    let (test_files, tests_dirty) = load_project_test_files(
+        project_root,
+        &spec.meta.roots,
+        &lang_flags,
+        &exclude,
+        &cache.test_files,
+    );
 
     let mut out_files = Vec::with_capacity(discovered.len());
     let mut cache_dirty = !cache.valid || cs_proj_dirty || solutions_dirty || tests_dirty;
@@ -131,7 +145,7 @@ pub fn load_or_scan_project(
     }
 
     let docs = observe_spec_docs(project_root, spec);
-    let unindexed_docs = discover_unindexed_docs(project_root, spec);
+    let unindexed_docs = discover_unindexed_docs_with_exclude(project_root, spec, &exclude);
     let snapshot = ObservedSnapshot {
         schema_version: 1,
         scanner_version: OBSERVED_SCANNER_VERSION,
@@ -159,13 +173,14 @@ fn load_cs_projects(
     discovered: &BTreeMap<String, DiscoveredFile>,
     cached: &BTreeMap<String, ObservedCsProject>,
     lang_flags: &EnabledLangs,
+    exclude: &ExcludeMatcher,
 ) -> Result<(Vec<ObservedCsProject>, bool), StorageError> {
     if !lang_flags.cs {
         return Ok((Vec::new(), !cached.is_empty()));
     }
     let mut proj_files: BTreeMap<String, (PathBuf, u64, u128)> = BTreeMap::new();
     for (rel, info) in discovered {
-        if rel.to_ascii_lowercase().ends_with(".csproj") {
+        if rel.to_ascii_lowercase().ends_with(".csproj") && !exclude.is_excluded(rel) {
             proj_files.insert(rel.clone(), (info.full_path.clone(), info.size_bytes, info.mtime_ns));
         }
     }
@@ -173,10 +188,10 @@ fn load_cs_projects(
         let mut cur = normalize_rel_path(raw_root);
         while !cur.is_empty() && cur != "." {
             let dir = join_rel_os_path(project_root, &cur);
-            collect_csproj_in_dir(project_root, &dir, &mut proj_files);
+            collect_csproj_in_dir(project_root, &dir, exclude, &mut proj_files);
             cur = cur.rsplit_once('/').map(|(p, _)| p.to_string()).unwrap_or_default();
         }
-        collect_csproj_in_dir(project_root, project_root, &mut proj_files);
+        collect_csproj_in_dir(project_root, project_root, exclude, &mut proj_files);
     }
 
     let mut out = Vec::with_capacity(proj_files.len());
@@ -214,6 +229,7 @@ fn load_cs_projects(
 fn collect_csproj_in_dir(
     project_root: &Path,
     dir: &Path,
+    exclude: &ExcludeMatcher,
     out: &mut BTreeMap<String, (PathBuf, u64, u128)>,
 ) {
     let Ok(entries) = std::fs::read_dir(dir) else {
@@ -235,7 +251,7 @@ fn collect_csproj_in_dir(
             continue;
         };
         let norm_rel = normalize_rel_path(&rel.to_string_lossy());
-        if out.contains_key(&norm_rel) {
+        if exclude.is_excluded(&norm_rel) || out.contains_key(&norm_rel) {
             continue;
         }
         if let Ok(meta) = entry.metadata() {
@@ -288,9 +304,13 @@ fn discover_project_files(
         )));
     }
 
+    let exclude = ExcludeMatcher::new(spec).map_err(|e| StorageError::new(e.to_string()))?;
     let mut discovered: BTreeMap<String, DiscoveredFile> = BTreeMap::new();
     for raw_root in &spec.meta.roots {
         let norm_root = normalize_rel_path(raw_root);
+        if norm_root != "." && exclude.is_excluded_dir(&norm_root) {
+            continue;
+        }
         let root_dir = join_rel_os_path(project_root, &norm_root);
         if !root_dir.is_dir() {
             continue;
@@ -299,7 +319,7 @@ fn discover_project_files(
         let walker = WalkDir::new(&root_dir)
             .follow_links(false)
             .into_iter()
-            .filter_entry(|e| !is_ignored_dir(e));
+            .filter_entry(|e| !is_ignored_dir(e) && !is_excluded_dir_entry(project_root, e, &exclude));
 
         for entry in walker {
             let entry = entry.map_err(|e| {
@@ -322,7 +342,7 @@ fn discover_project_files(
                 })?
                 .to_string_lossy();
             let norm_rel = normalize_rel_path(&rel);
-            if skip_pure_tests && is_pure_test_path(&norm_rel) {
+            if exclude.is_excluded(&norm_rel) || (skip_pure_tests && is_pure_test_path(&norm_rel)) {
                 continue;
             }
 
@@ -349,17 +369,6 @@ fn discover_project_files(
         }
     }
     Ok(discovered)
-}
-
-pub(super) fn join_rel_os_path(base: &Path, norm_rel: &str) -> PathBuf {
-    if norm_rel == "." {
-        return base.to_path_buf();
-    }
-    let mut out = base.to_path_buf();
-    for seg in norm_rel.split('/').filter(|s| !s.is_empty() && *s != ".") {
-        out.push(seg);
-    }
-    out
 }
 
 #[derive(Default)]

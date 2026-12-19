@@ -18,6 +18,8 @@ use tiny_http::{Method, Request, Server};
 mod local_server_http;
 #[path = "local_server_api.rs"]
 mod local_server_api;
+#[path = "local_server_write.rs"]
+mod local_server_write;
 #[path = "local_server_open.rs"]
 mod local_server_open;
 #[path = "local_server_projects.rs"]
@@ -381,10 +383,11 @@ fn handle_request(
             | "/api/matrix"
             | "/api/cycle/ignore"
             | "/api/cleanup/allow"
+            | "/api/exclude"
             | "/api/drift/approve"
             | "/api/drift/reject",
         ) => {
-            local_server_api::handle_write_post(req, path, config);
+            local_server_write::handle_write_post(req, path, config);
         }
         _ => respond_error(req, 404, "Okänd resurs."),
     }

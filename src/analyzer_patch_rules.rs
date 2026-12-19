@@ -146,6 +146,33 @@ pub fn apply_allow_unused_toggle(
     finalize_patch(next, action, &key, detail.to_string(), changed)
 }
 
+pub fn apply_exclude_path_toggle(
+    spec: &ArchSpec,
+    raw_pattern: &str,
+    exclude: bool,
+) -> Result<(ArchSpec, PatchResult), AnalyzerError> {
+    let norm = require_safe_norm_path(raw_pattern, "undantagssökväg")?;
+    if norm == "." || norm == "**" {
+        return Err(AnalyzerError::new(
+            "meta.exclude_paths får inte undanta hela projektroten ('.' eller '**').",
+        ));
+    }
+    let _ = super::ExcludeMatcher::from_patterns(std::slice::from_ref(&norm))?;
+    let mut next = spec.normalized();
+    let before = next.meta.exclude_paths.clone();
+    if exclude {
+        if !next.meta.exclude_paths.contains(&norm) {
+            next.meta.exclude_paths.push(norm.clone());
+        }
+    } else {
+        next.meta.exclude_paths.retain(|p| p != &norm);
+    }
+    let changed = next.normalized().meta.exclude_paths != before;
+    let action = if exclude { "exclude_add" } else { "exclude_remove" };
+    let detail = if exclude { "excluded" } else { "removed" };
+    finalize_patch(next, action, &norm, detail.to_string(), changed)
+}
+
 pub fn apply_ignored_cycle_toggle(
     spec: &ArchSpec,
     raw_cycle: &str,

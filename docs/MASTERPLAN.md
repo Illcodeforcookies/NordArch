@@ -1,6 +1,6 @@
 # NordArch — Masterplan
 
-> **Status:** Leveransklar (Fas 1–4 · Etapp 1–19B · skrivskyddade generalprov 18A/18B/18C + avslutande 3:1-städrunda · `0 / 3`)  
+> **Status:** Leveransklar (Fas 1–6 · Etapp 1–23 + D29 `meta.exclude_paths` klara · skrivskyddade generalprov 18A/18B/18C + 3:1-städrunda · `1 / 3`)  
 > **Röd tråd:** Två gränssnitt mot en enda deterministisk sanning (`docs/arch.json`) — en 10-sekunders Fast Stadsplan för människan utan hårboll, och ett blixtsnabbt Agent-CLI (`< 50 ms`, 0 fasta tokens) som både bygger och vaktar ren arkitektur från minut 1.
 
 ---
@@ -124,3 +124,5 @@
     - Klick direkt på en pil A → B på Stadsplanen visar exakt vilka filer och symboler som skapar beroendet samt 1-klicks **"Kopiera AI-uppdrag: Kapa denna koppling"**. *(3:1-räknare → `3 / 3`, följs av kort 3:1-städrunda.)*
 20. **Etapp 23 (Fas 6.3) — Ändringshetta & dolda Git-kopplingar ("Ändras alltid ihop")**
     - Valbar Git-värmelins (30/90 dagar) på Stadsplanen samt temporal kopplingsanalys mellan byggklossar som ofta ändras tillsammans utan kodpil.
+21. **D29 — Undantagna tredjeparts-/vendored sökvägar (`meta.exclude_paths`)**
+    - Valfritt, bakåtkompatibelt glob-fält i `docs/arch.json` och `includes`-fragment som deterministiskt hoppar över tredjeparts-/genererade mappar i skanning, regler, dokumenthälsa, `cleanup`, `heat`, `diff`, `trend`, fingeravtryck och cache — hanterbart via `nordarch exclude add|remove`, `POST /api/exclude`, Översiktspanelen och 1-klicks **Undanta mapp** i Drift-inkorgen.

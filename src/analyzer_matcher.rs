@@ -73,3 +73,152 @@ impl BlockMatcher {
             .map(|idx| self.rule_blocks[idx].clone())
     }
 }
+
+#[derive(Clone)]
+pub struct ExcludeMatcher {
+    is_empty: bool,
+    file_globs: GlobSet,
+    dir_globs: GlobSet,
+}
+
+impl Default for ExcludeMatcher {
+    fn default() -> Self {
+        Self {
+            is_empty: true,
+            file_globs: GlobSet::empty(),
+            dir_globs: GlobSet::empty(),
+        }
+    }
+}
+
+impl ExcludeMatcher {
+    pub fn new(spec: &ArchSpec) -> Result<Self, AnalyzerError> {
+        Self::from_patterns(&spec.meta.exclude_paths)
+    }
+
+    pub fn from_patterns(patterns: &[String]) -> Result<Self, AnalyzerError> {
+        if patterns.is_empty() {
+            return Ok(Self::default());
+        }
+        let mut file_builder = GlobSetBuilder::new();
+        let mut dir_builder = GlobSetBuilder::new();
+        for pat in patterns {
+            let norm = normalize_rel_path(pat);
+            if norm.is_empty() || norm == "." || norm == "**" {
+                return Err(AnalyzerError::new(format!(
+                    "Ogiltigt undantagsmönster '{pat}' i meta.exclude_paths."
+                )));
+            }
+            add_exclude_pattern(&mut file_builder, &mut dir_builder, &norm, pat)?;
+        }
+        let file_globs = file_builder
+            .build()
+            .map_err(|e| AnalyzerError::new(format!("Kunde inte kompilera exclude_paths: {e}")))?;
+        let dir_globs = dir_builder.build().map_err(|e| {
+            AnalyzerError::new(format!("Kunde inte kompilera exclude_paths för mappar: {e}"))
+        })?;
+        Ok(Self {
+            is_empty: false,
+            file_globs,
+            dir_globs,
+        })
+    }
+
+    pub(crate) fn from_valid_patterns(patterns: &[String]) -> Self {
+        if patterns.is_empty() {
+            return Self::default();
+        }
+        let mut file_builder = GlobSetBuilder::new();
+        let mut dir_builder = GlobSetBuilder::new();
+        let mut added = false;
+        for pat in patterns {
+            let norm = normalize_rel_path(pat);
+            if norm.is_empty() || norm == "." || norm == "**" {
+                continue;
+            }
+            if add_exclude_pattern(&mut file_builder, &mut dir_builder, &norm, pat).is_ok() {
+                added = true;
+            }
+        }
+        if !added {
+            return Self::default();
+        }
+        let (Ok(file_globs), Ok(dir_globs)) = (file_builder.build(), dir_builder.build()) else {
+            return Self::default();
+        };
+        Self {
+            is_empty: false,
+            file_globs,
+            dir_globs,
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.is_empty
+    }
+
+    pub fn is_excluded(&self, rel_path: &str) -> bool {
+        if self.is_empty {
+            return false;
+        }
+        self.file_globs.is_match(normalize_rel_path(rel_path))
+    }
+
+    pub fn is_excluded_dir(&self, rel_dir: &str) -> bool {
+        if self.is_empty {
+            return false;
+        }
+        let norm = normalize_rel_path(rel_dir);
+        if norm == "." {
+            return false;
+        }
+        self.dir_globs.is_match(norm)
+    }
+}
+
+fn add_exclude_pattern(
+    file_builder: &mut GlobSetBuilder,
+    dir_builder: &mut GlobSetBuilder,
+    norm: &str,
+    raw_label: &str,
+) -> Result<(), AnalyzerError> {
+    let file_glob = build_exclude_glob(norm, raw_label)?;
+    let has_glob =
+        norm.contains('*') || norm.contains('?') || norm.contains('[') || norm.contains('{');
+    if !has_glob {
+        let nested = format!("{norm}/**");
+        let g_nested_file = build_exclude_glob(&nested, raw_label)?;
+        let g_dir = build_exclude_glob(norm, raw_label)?;
+        let g_nested_dir = build_exclude_glob(&nested, raw_label)?;
+        file_builder.add(file_glob);
+        file_builder.add(g_nested_file);
+        dir_builder.add(g_dir);
+        dir_builder.add(g_nested_dir);
+        return Ok(());
+    }
+    if let Some(base) = norm
+        .strip_suffix("/**/*")
+        .or_else(|| norm.strip_suffix("/**"))
+    {
+        if !base.is_empty() && base != "." && base != "**" {
+            let nested = format!("{base}/**");
+            let g_base = build_exclude_glob(base, raw_label)?;
+            let g_nested_dir = build_exclude_glob(&nested, raw_label)?;
+            dir_builder.add(g_base);
+            dir_builder.add(g_nested_dir);
+        }
+    }
+    file_builder.add(file_glob);
+    Ok(())
+}
+
+fn build_exclude_glob(pattern: &str, raw_label: &str) -> Result<globset::Glob, AnalyzerError> {
+    GlobBuilder::new(pattern)
+        .literal_separator(true)
+        .build()
+        .map_err(|e| {
+            AnalyzerError::new(format!(
+                "Ogiltigt globmönster '{raw_label}' i meta.exclude_paths: {e}"
+            ))
+        })
+}

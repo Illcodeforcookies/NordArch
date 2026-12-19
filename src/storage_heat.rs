@@ -1,24 +1,26 @@
-use super::storage_git::{resolve_repo_prefix_and_verify, run_git_bytes, strip_prefix_ci};
+use super::storage_git::{resolve_repo_prefix, run_git_bytes, strip_prefix_ci, verify_commit_exists};
 use super::{is_pure_test_path, StorageError, IGNORED_DIRS};
-use crate::analyzer::{GitCommitTouch, GitFileTouch};
+use crate::analyzer::{GitCommitTouch, GitFileTouch, MAX_HEAT_COMMITS};
 use crate::schema::normalize_rel_path;
 use std::path::Path;
 
 pub const MAX_HEAT_DAYS: u32 = 3650;
-const MAX_HEAT_COMMITS: usize = 2000;
 const COMMIT_MARKER: &str = "__NORDARCH_COMMIT__\t";
 
 pub fn collect_git_heat_commits(
     project_root: &Path,
     window_days: u32,
-) -> Result<Vec<GitCommitTouch>, StorageError> {
+) -> Result<(Vec<GitCommitTouch>, bool), StorageError> {
     if window_days == 0 || window_days > MAX_HEAT_DAYS {
         return Err(StorageError::new(format!(
             "Ogiltigt dagfönster för värmeanalys: {window_days} (kräver 1–{MAX_HEAT_DAYS})."
         )));
     }
-    let (_canon_root, repo_prefix) = resolve_repo_prefix_and_verify(project_root, "HEAD")?;
-    let limit_arg = MAX_HEAT_COMMITS.to_string();
+    let (_canon_root, repo_prefix) = resolve_repo_prefix(project_root)?;
+    if !verify_commit_exists(project_root, "HEAD") {
+        return Ok((Vec::new(), false));
+    }
+    let limit_arg = (MAX_HEAT_COMMITS + 1).to_string();
     let since_arg = format!("--since={window_days}.days.ago");
     let raw = run_git_bytes(
         project_root,
@@ -34,7 +36,12 @@ pub fn collect_git_heat_commits(
         ],
     )?;
     let text = String::from_utf8_lossy(&raw);
-    Ok(parse_git_numstat_log(&text, &repo_prefix))
+    let mut commits = parse_git_numstat_log(&text, &repo_prefix);
+    let limit_reached = commits.len() > MAX_HEAT_COMMITS;
+    if limit_reached {
+        commits.truncate(MAX_HEAT_COMMITS);
+    }
+    Ok((commits, limit_reached))
 }
 
 fn parse_git_numstat_log(text: &str, repo_prefix: &str) -> Vec<GitCommitTouch> {
