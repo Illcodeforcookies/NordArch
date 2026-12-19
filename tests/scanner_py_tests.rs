@@ -291,7 +291,7 @@ fn scans_real_northimprove_read_only_with_zero_parse_errors() {
         git_ops_reexport_sources
     );
 
-    // Paritetskontroll mot centrala moduler i NorthImprove/tests/test_architecture.py
+    // Paritetskontroll mot centrala moduler i NorthImprove/tests/test_architecture.py (synkad 2026-12-19)
     let expected_sets: &[(&str, &[&str])] = &[
         ("validation.py", &[]),
         ("model.py", &["northimprove.compass_model", "northimprove.validation"]),
@@ -304,12 +304,13 @@ fn scans_real_northimprove_read_only_with_zero_parse_errors() {
                 "northimprove.git_ops",
                 "northimprove.model",
                 "northimprove.storage",
-                "northimprove.trace",
             ],
         ),
         (
             "briefing.py",
             &[
+                "northimprove.eyes",
+                "northimprove.incidents",
                 "northimprove.memory",
                 "northimprove.model",
                 "northimprove.scorecard",

@@ -1,3 +1,4 @@
+import { HEAT_DICT } from "./i18n_heat.js";
 import { LENS_DICT } from "./i18n_lenses.js";
 
 const DICT = {
@@ -323,8 +324,8 @@ const DICT = {
   },
 };
 
-DICT.sv = { ...DICT.sv, ...LENS_DICT.sv };
-DICT.en = { ...DICT.en, ...LENS_DICT.en };
+DICT.sv = { ...DICT.sv, ...LENS_DICT.sv, ...HEAT_DICT.sv };
+DICT.en = { ...DICT.en, ...LENS_DICT.en, ...HEAT_DICT.en };
 
 export function normalizeLang(raw) {
   return raw === "en" ? "en" : "sv";
@@ -454,5 +455,9 @@ export function applyStaticTranslations(lang) {
   document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => {
     const key = el.getAttribute("data-i18n-placeholder");
     if (key) el.setAttribute("placeholder", t(norm, key));
+  });
+  document.querySelectorAll("[data-i18n-aria-label]").forEach((el) => {
+    const key = el.getAttribute("data-i18n-aria-label");
+    if (key) el.setAttribute("aria-label", t(norm, key));
   });
 }

@@ -2,8 +2,9 @@ use nordarch::agent_format::{
     format_patch_result, format_proposal_written, FormatOptions, OutputLang, DEFAULT_MAX_TOKENS,
 };
 use nordarch::analyzer::{
-    apply_block_add, apply_block_update, apply_drift_approve_file, apply_drift_reject_file,
-    apply_matrix_set, apply_proposal, BlockAddInput, BlockUpdateInput, MatrixSetInput, PatchResult,
+    apply_allow_unused_toggle, apply_block_add, apply_block_update, apply_drift_approve_file,
+    apply_drift_reject_file, apply_matrix_set, apply_proposal, BlockAddInput, BlockUpdateInput,
+    MatrixSetInput, PatchResult,
 };
 use nordarch::schema::{is_valid_id, BlockSpec, BlockStatus, ProposalPayload, ProposalSpec};
 use nordarch::storage::{
@@ -228,6 +229,21 @@ pub(crate) fn run_write_command(args: &[String]) -> Result<i32, String> {
                 "{}",
                 format_proposal_written(&proposal, &written_path.display().to_string(), &opts)
             );
+            Ok(0)
+        }
+        ("cleanup", "allow") | ("cleanup", "restore") => {
+            let allow = sub == "allow";
+            let key = positional
+                .first()
+                .cloned()
+                .or(f.path.clone())
+                .or(f.id.clone())
+                .ok_or_else(|| format!("Ange <nyckel> för `cleanup {sub}`."))?;
+            let res = mutate_arch_atomic_in_root(&project_root, &arch_path, |spec| {
+                apply_allow_unused_toggle(spec, &key, allow).map_err(|e| e.to_string())
+            })
+            .map_err(|e| e.to_string())?;
+            println!("{}", format_patch_result(&res, &opts));
             Ok(0)
         }
         _ => Err(format!(

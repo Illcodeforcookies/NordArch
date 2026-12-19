@@ -1,5 +1,9 @@
 #[path = "agent_format_brief.rs"]
 mod agent_format_brief;
+#[path = "agent_format_cleanup.rs"]
+mod agent_format_cleanup;
+#[path = "agent_format_heat.rs"]
+mod agent_format_heat;
 #[path = "agent_format_i18n.rs"]
 mod agent_format_i18n;
 #[path = "agent_format_lenses.rs"]
@@ -12,8 +16,12 @@ mod agent_format_trend;
 mod agent_format_write;
 
 pub use agent_format_brief::{format_brief, DEFAULT_BRIEF_MAX_TOKENS};
+pub use agent_format_cleanup::format_cleanup;
+pub use agent_format_heat::format_heat;
 pub use agent_format_i18n::OutputLang;
-pub use agent_format_lenses::{format_api, format_diff, format_flow, format_matrix, format_refs};
+pub use agent_format_lenses::{
+    format_api, format_diff, format_edge_detail, format_flow, format_matrix, format_refs,
+};
 pub use agent_format_setup::format_setup;
 pub use agent_format_trend::format_trend;
 pub use agent_format_write::{format_patch_result, format_proposal_written};
@@ -389,6 +397,31 @@ pub(super) fn append_fitting_trailer(prefix: &str, remaining: usize, hint: &str,
         if estimate_tokens(&combined) <= budget { return Some(combined); }
     }
     None
+}
+
+pub(super) fn apply_section_token_budget(lines: &[String], max_tokens: usize, hint: &str, sv: bool) -> String {
+    let budget = max_tokens.max(1);
+    let full = lines.join("\n");
+    if estimate_tokens(&full) <= budget { return full; }
+    let more = if sv { "fler" } else { "more" };
+    let mut kept: Vec<String> = Vec::new();
+    for (idx, line) in lines.iter().enumerate() {
+        let remaining = lines.len().saturating_sub(idx + 1);
+        let mut candidate = kept.clone();
+        candidate.push(line.clone());
+        if remaining > 0 { candidate.push(format!("... (+{remaining} {more}; {hint})")); }
+        if estimate_tokens(&candidate.join("\n")) <= budget { kept.push(line.clone()); } else { break; }
+    }
+    while kept.len() > 1 && kept.last().is_some_and(|l| l.ends_with("):") && !l.starts_with("- ")) {
+        kept.pop();
+    }
+    if !kept.is_empty() {
+        let remaining = lines.len().saturating_sub(kept.len());
+        let prefix = kept.join("\n");
+        if remaining == 0 { return prefix; }
+        if let Some(fitted) = append_fitting_trailer(&prefix, remaining, hint, more, budget) { return fitted; }
+    }
+    apply_token_budget(lines, max_tokens, hint, more)
 }
 
 pub(super) fn apply_token_budget(lines: &[String], max_tokens: usize, hint: &str, more: &str) -> String {

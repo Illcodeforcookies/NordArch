@@ -1,3 +1,4 @@
+import { closeOverlayPanels } from "./app_events.js";
 import { esc, t } from "./i18n.js";
 
 export function createProjectSwitcher({
@@ -113,14 +114,13 @@ export function createProjectSwitcher({
         return false;
       }
       if (fromModal) closeModal();
+      closeOverlayPanels(appState);
       Object.assign(appState, {
         selectedBlockIds: [],
         selectedZoneId: null,
         spotlightPrimary: null,
-        showDrift: false,
-        showDocs: false,
-        showTrend: false,
         trendState: { loading: false, error: null, report: null },
+        heatState: { loading: false, error: null, available: true, reasonCode: null, reason: null, report: null },
         showGhost: false,
         ghostDiff: null,
         ghostError: null,

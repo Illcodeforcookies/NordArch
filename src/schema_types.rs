@@ -57,6 +57,8 @@ pub struct ArchIncludeSpec {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub allow_duplicate_symbols: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub allow_unused: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ignored_cycles: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sql_allowed_tags: Vec<String>,
@@ -104,6 +106,8 @@ pub struct RulesSpec {
     pub rejected_paths: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub allow_duplicate_symbols: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub allow_unused: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ignored_cycles: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -382,4 +386,28 @@ pub fn normalize_cycle_key(raw: &str) -> Option<String> {
     segs.rotate_left(min_idx);
     segs.push(segs[0].clone());
     Some(segs.join(" -> "))
+}
+
+pub fn normalize_allow_unused_key(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.chars().any(char::is_whitespace) {
+        return None;
+    }
+    if let Some((block, sym)) = trimmed.split_once("::") {
+        if !is_valid_id(block)
+            || sym.is_empty()
+            || sym.contains('/')
+            || sym.contains('\\')
+        {
+            return None;
+        }
+        return Some(format!("{block}::{sym}"));
+    }
+    if trimmed.contains('/') || trimmed.contains('\\') || trimmed.contains('.') {
+        if !is_safe_rel_path(trimmed) {
+            return None;
+        }
+        return Some(normalize_rel_path(trimmed));
+    }
+    Some(trimmed.to_string())
 }

@@ -6,17 +6,23 @@
   <title>NordArch — Fast Stadsplan</title>
   <link rel="stylesheet" href="/styles.css" />
   <link rel="modulepreload" href="/i18n.js" />
+  <link rel="modulepreload" href="/i18n_heat.js" />
   <link rel="modulepreload" href="/i18n_lenses.js" />
   <link rel="modulepreload" href="/lenses.js" />
   <link rel="modulepreload" href="/app.js" />
+  <link rel="modulepreload" href="/app_events.js" />
   <link rel="modulepreload" href="/canvas.js" />
   <link rel="modulepreload" href="/canvas_draw.js" />
+  <link rel="modulepreload" href="/canvas_heat.js" />
   <link rel="modulepreload" href="/canvas_theme.js" />
   <link rel="modulepreload" href="/panel.js" />
   <link rel="modulepreload" href="/panel_views.js" />
   <link rel="modulepreload" href="/prefs.js" />
   <link rel="modulepreload" href="/project_modal.js" />
   <link rel="modulepreload" href="/contracts.js" />
+  <link rel="modulepreload" href="/cleanup.js" />
+  <link rel="modulepreload" href="/edge_inspector.js" />
+  <link rel="modulepreload" href="/heat.js" />
   <link rel="modulepreload" href="/prompt.js" />
   <link rel="modulepreload" href="/spotlight.js" />
   <link rel="modulepreload" href="/actions.js" />
@@ -100,6 +106,18 @@
           <button id="btn-trend" type="button" class="toggle-btn" aria-pressed="false" data-i18n-title="btn.trend.title" title="Visa arkitektur-hälsotrend över Git-historik">
             <span data-i18n="btn.trend">Trend</span>
           </button>
+
+          <button id="btn-cleanup" type="button" class="toggle-btn" aria-pressed="false" data-i18n-title="btn.cleanup.title" title="Visa samlad städkoll för troligen oanvända filer, publika delar och utgående klossar">
+            <span data-i18n="btn.cleanup">Städkoll</span> <span id="count-cleanup" class="pill-num hidden">0</span>
+          </button>
+
+          <button id="btn-heat" type="button" class="toggle-btn" aria-pressed="false" data-i18n-title="btn.heat.title" title="Visa ändringshetta och dolda Git-kopplingar på Stadsplanen">
+            <span data-i18n="btn.heat">Hetta</span> <span id="count-heat" class="pill-num hidden">0</span>
+          </button>
+          <div id="heat-window-group" class="segmented heat-window-group hidden" role="group" data-i18n-aria-label="heat.window_aria" aria-label="Tidsfönster för ändringshetta">
+            <button id="btn-heat-30" type="button" class="seg-btn active">30d</button>
+            <button id="btn-heat-90" type="button" class="seg-btn">90d</button>
+          </div>
 
           <button id="btn-ghost" type="button" class="toggle-btn" aria-pressed="false" data-i18n-title="btn.ghost.title" title="Jämför arbetskopian mot Git-baslinje">
             <span data-i18n="btn.ghost">Spöklager</span>

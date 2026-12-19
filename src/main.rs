@@ -1,21 +1,25 @@
 use nordarch::agent_format::{
-    format_api, format_brief, format_check_with_cuts, format_diff, format_find, format_flow,
-    format_focus, format_impact, format_init, format_matrix, format_overview, format_path,
-    format_refs, format_setup, format_trend, FormatOptions, OutputLang, DEFAULT_BRIEF_MAX_TOKENS,
+    format_api, format_brief, format_check_with_cuts, format_cleanup, format_diff,
+    format_edge_detail, format_find, format_flow, format_focus, format_heat, format_impact,
+    format_init, format_matrix, format_overview, format_path, format_refs, format_setup,
+    format_trend, FormatOptions, OutputLang, DEFAULT_BRIEF_MAX_TOKENS,
 };
 use nordarch::analyzer::{
     attach_brief_learnings, attach_focus_tests, build_trend_report, check_path, compute_api_report,
-    compute_arch_diff, compute_brief_report, compute_cycle_cuts, compute_flow_report,
-    compute_focus, compute_impact, compute_matrix_report, compute_overview, compute_refs_report,
-    compute_ui_model, evaluate_architecture_full, evaluate_architecture_with_docs, find_matches,
-    generate_initial_arch, plan_project_setup, render_ui_model_svg,
+    compute_arch_diff, compute_brief_report, compute_cleanup_report, compute_cycle_cuts,
+    compute_edge_detail, compute_flow_report, compute_focus, compute_heat_report, compute_impact,
+    compute_matrix_report, compute_overview, compute_refs_report, compute_ui_model,
+    evaluate_architecture_full, evaluate_architecture_with_docs, find_matches,
+    generate_initial_arch, plan_project_setup, render_ui_model_svg, DEFAULT_HEAT_DAYS,
+    DEFAULT_MIN_SHARED_COMMITS,
 };
 use nordarch::local_server::{serve_ui, UiServerConfig};
 use nordarch::schema::{is_valid_theme_name, Severity};
 use nordarch::storage::{
-    apply_setup_plan, collect_git_trend_points, default_user_prefs_path, discover_init_inputs,
-    inspect_setup_state, load_arch_spec_in_root, load_block_learnings, load_git_baseline,
-    load_layout_spec, load_or_scan_project, resolve_default_base_ref, write_arch_atomic,
+    apply_setup_plan, collect_git_heat_commits, collect_git_trend_points, default_user_prefs_path,
+    discover_init_inputs, inspect_setup_state, load_arch_spec_in_root, load_block_learnings,
+    load_git_baseline, load_layout_spec, load_or_scan_project, resolve_default_base_ref,
+    write_arch_atomic,
 };
 use std::env;
 use std::path::{Path, PathBuf};
@@ -48,7 +52,9 @@ fn main() {
     }
 
     let is_write_cmd = matches!(args[0].as_str(), "block" | "drift" | "proposal")
-        || (args[0] == "matrix" && args.get(1).map(String::as_str) == Some("set"));
+        || (args[0] == "matrix" && args.get(1).map(String::as_str) == Some("set"))
+        || (args[0] == "cleanup"
+            && matches!(args.get(1).map(String::as_str), Some("allow" | "restore")));
     if is_write_cmd {
         match main_write::run_write_command(&args) {
             Ok(code) => {
@@ -101,11 +107,14 @@ enum CommandKind {
     Brief(String),
     Api(String),
     Refs(String),
+    Cleanup(Option<String>),
     Impact(String),
     Path(String, String),
+    Why(String, String),
     Flow(Option<String>),
     Matrix(Option<String>),
     Diff,
+    Heat,
     Trend,
     Export,
     Ui,
@@ -149,6 +158,12 @@ fn parse_command(cmd: &str, rest: &[String]) -> Result<CommandKind, String> {
             ensure_arg_count(rest, 1, "refs <symbol>")?;
             Ok(CommandKind::Refs(rest[0].clone()))
         }
+        "cleanup" => {
+            if rest.len() > 1 {
+                return Err("Fel antal argument för `cleanup [kloss]`.".to_string());
+            }
+            Ok(CommandKind::Cleanup(rest.first().cloned()))
+        }
         "impact" => {
             ensure_arg_count(rest, 1, "impact <kloss|fil>")?;
             Ok(CommandKind::Impact(rest[0].clone()))
@@ -156,6 +171,10 @@ fn parse_command(cmd: &str, rest: &[String]) -> Result<CommandKind, String> {
         "path" => {
             ensure_arg_count(rest, 2, "path <A> <B>")?;
             Ok(CommandKind::Path(rest[0].clone(), rest[1].clone()))
+        }
+        "why" => {
+            ensure_arg_count(rest, 2, "why <A> <B>")?;
+            Ok(CommandKind::Why(rest[0].clone(), rest[1].clone()))
         }
         "flow" => {
             if rest.len() > 1 {
@@ -172,6 +191,10 @@ fn parse_command(cmd: &str, rest: &[String]) -> Result<CommandKind, String> {
         "diff" => {
             ensure_arg_count(rest, 0, "diff")?;
             Ok(CommandKind::Diff)
+        }
+        "heat" => {
+            ensure_arg_count(rest, 0, "heat")?;
+            Ok(CommandKind::Heat)
         }
         "trend" => {
             ensure_arg_count(rest, 0, "trend")?;
@@ -411,6 +434,16 @@ fn run_cli(args: &[String]) -> Result<i32, String> {
             println!("{}", format_refs(&report, &fmt_opts));
             Ok(0)
         }
+        CommandKind::Cleanup(block_filter) => {
+            let report = compute_cleanup_report(
+                &analysis,
+                flags.zone.as_deref(),
+                block_filter.as_deref(),
+            )
+            .map_err(|e| e.to_string())?;
+            println!("{}", format_cleanup(&report, &fmt_opts));
+            Ok(0)
+        }
         CommandKind::Impact(target) => {
             let report = compute_impact(&analysis, &target, flags.depth)
                 .map_err(|e| e.to_string())?;
@@ -421,6 +454,28 @@ fn run_cli(args: &[String]) -> Result<i32, String> {
             let decision = check_path(&analysis, &from, &to)
                 .map_err(|e| e.to_string())?;
             println!("{}", format_path(&decision, &fmt_opts));
+            Ok(0)
+        }
+        CommandKind::Why(from, to) => {
+            let report = compute_edge_detail(&analysis, &from, &to)
+                .map_err(|e| e.to_string())?;
+            println!("{}", format_edge_detail(&report, &fmt_opts));
+            Ok(0)
+        }
+        CommandKind::Heat => {
+            let days = flags.days.unwrap_or(DEFAULT_HEAT_DAYS);
+            let min_commits = flags.min_commits.unwrap_or(DEFAULT_MIN_SHARED_COMMITS);
+            let commits = collect_git_heat_commits(&project_root, days)
+                .map_err(|e| e.to_string())?;
+            let report = compute_heat_report(
+                &analysis,
+                &commits,
+                days,
+                min_commits,
+                flags.zone.as_deref(),
+            )
+            .map_err(|e| e.to_string())?;
+            println!("{}", format_heat(&report, &fmt_opts));
             Ok(0)
         }
         CommandKind::Flow(flow_id) => {

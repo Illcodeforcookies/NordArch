@@ -187,7 +187,7 @@ fn score_cycle_edge(
     }
 }
 
-fn collect_referenced_symbols(
+pub(super) fn collect_referenced_symbols(
     u_file: Option<&ObservedFile>,
     v_file: Option<&ObservedFile>,
 ) -> BTreeSet<String> {

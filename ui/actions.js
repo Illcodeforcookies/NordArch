@@ -335,6 +335,17 @@ export function createActionController({ backdrop, modal, getModel, getLang, onM
     }
   }
 
+  async function setAllowUnused(key, restore) {
+    if (!guardWritable()) return;
+    try {
+      await postJson("/api/cleanup/allow", { key, restore });
+      showToast(t(getLang(), restore ? "cleanup.restored_toast" : "cleanup.allowed_toast"));
+      await onMutated({});
+    } catch (err) {
+      showToast(err.message);
+    }
+  }
+
   backdrop?.addEventListener("click", (ev) => {
     if (ev.target === backdrop) close();
   });
@@ -350,5 +361,7 @@ export function createActionController({ backdrop, modal, getModel, getLang, onM
     rejectProposal,
     ignoreCycle: (cycle) => setIgnoredCycle(cycle, false),
     restoreCycle: (cycle) => setIgnoredCycle(cycle, true),
+    allowUnused: (key) => setAllowUnused(key, false),
+    restoreUnused: (key) => setAllowUnused(key, true),
   };
 }

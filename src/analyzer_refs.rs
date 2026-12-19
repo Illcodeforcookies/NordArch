@@ -80,6 +80,7 @@ pub enum ContractUsageStatus {
     Used,
     Facade,
     Entrypoint,
+    Allowed,
     PossiblyUnused,
 }
 
@@ -418,7 +419,7 @@ fn file_imports_symbol(file: &ObservedFile, sym: &str) -> bool {
     })
 }
 
-fn contract_kind_str(kind: crate::schema::ContractKind) -> &'static str {
+pub(super) fn contract_kind_str(kind: crate::schema::ContractKind) -> &'static str {
     use crate::schema::ContractKind;
     match kind {
         ContractKind::Function => "function",

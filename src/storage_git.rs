@@ -62,7 +62,7 @@ fn verify_commit_exists(project_root: &Path, git_ref: &str) -> bool {
         .is_ok_and(|s| s.success())
 }
 
-fn run_git_bytes(project_root: &Path, args: &[&str]) -> Result<Vec<u8>, StorageError> {
+pub(super) fn run_git_bytes(project_root: &Path, args: &[&str]) -> Result<Vec<u8>, StorageError> {
     let out = Command::new("git")
         .args(["-c", "core.quotepath=false"])
         .arg("-C")
@@ -136,15 +136,16 @@ fn resolve_repo_paths_and_verify(
     Ok((repo_prefix, arch_git))
 }
 
-fn strip_prefix_ci(full: &str, prefix: &str) -> Option<String> {
+pub(super) fn strip_prefix_ci(full: &str, prefix: &str) -> Option<String> {
     if full.eq_ignore_ascii_case(prefix) {
         return Some(String::new());
     }
     let with_slash = format!("{prefix}/");
-    if full.len() > with_slash.len()
-        && full[..with_slash.len()].eq_ignore_ascii_case(&with_slash)
+    if full
+        .get(..with_slash.len())
+        .is_some_and(|head| head.eq_ignore_ascii_case(&with_slash))
     {
-        return Some(full[with_slash.len()..].to_string());
+        return full.get(with_slash.len()..).map(str::to_string);
     }
     None
 }

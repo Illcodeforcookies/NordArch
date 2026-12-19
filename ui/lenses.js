@@ -416,6 +416,25 @@ export function updateTopbarView(els, appState) {
   els.btnDocs.setAttribute("aria-pressed", String(appState.showDocs));
   els.btnTrend?.classList.toggle("active", appState.showTrend);
   els.btnTrend?.setAttribute("aria-pressed", String(appState.showTrend));
+  els.btnCleanup?.classList.toggle("active", appState.showCleanup);
+  els.btnCleanup?.setAttribute("aria-pressed", String(appState.showCleanup));
+  if (els.countCleanup) {
+    const rep = appState.cleanupState?.report;
+    const total = rep ? (rep.unused_file_count || 0) + (rep.unused_symbol_count || 0) + (rep.deprecated_block_count || 0) : 0;
+    els.countCleanup.textContent = String(total);
+    els.countCleanup.classList.toggle("hidden", !rep);
+  }
+  els.btnHeat?.classList.toggle("active", appState.showHeat);
+  els.btnHeat?.setAttribute("aria-pressed", String(appState.showHeat));
+  els.heatWindowGroup?.classList.toggle("hidden", !appState.showHeat);
+  els.btnHeat30?.classList.toggle("active", appState.heatDays !== 90);
+  els.btnHeat90?.classList.toggle("active", appState.heatDays === 90);
+  if (els.countHeat) {
+    const hRep = appState.heatState?.available ? appState.heatState?.report : null;
+    const hCount = hRep ? (hRep.hidden_couplings || []).length : 0;
+    els.countHeat.textContent = String(hCount);
+    els.countHeat.classList.toggle("hidden", !hRep);
+  }
   els.btnTheme.classList.toggle("active", appState.theme === "colorblind");
   els.btnTheme.setAttribute("aria-pressed", String(appState.theme === "colorblind"));
   if (els.selectTheme) els.selectTheme.value = appState.theme;
@@ -442,6 +461,25 @@ export function updateTopbarView(els, appState) {
   if (appState.spotlightPrimary) {
     els.stageBanner.classList.remove("hidden");
     els.stageBannerText.textContent = t(lang, "banner.spotlight", { id: appState.spotlightPrimary });
+  } else if (appState.showHeat && appState.selectedHeatPair) {
+    els.stageBanner.classList.remove("hidden");
+    els.stageBannerText.textContent = t(lang, "banner.heat_pair", {
+      a: appState.selectedHeatPair.block_a,
+      b: appState.selectedHeatPair.block_b,
+    });
+  } else if (appState.showHeat && appState.heatState?.available && appState.heatState?.report) {
+    const hLen = (appState.heatState.report.hidden_couplings || []).length;
+    els.stageBanner.classList.remove("hidden");
+    els.stageBannerText.textContent = t(lang, hLen === 1 ? "banner.heat_one" : "banner.heat_many", {
+      days: appState.heatState.report.window_days,
+      n: hLen,
+    });
+  } else if (appState.selectedEdge) {
+    els.stageBanner.classList.remove("hidden");
+    els.stageBannerText.textContent = t(lang, "banner.edge", {
+      from: appState.selectedEdge.from,
+      to: appState.selectedEdge.to,
+    });
   } else if (appState.selectedZoneId) {
     const z = m.zones.find((item) => item.id === appState.selectedZoneId);
     els.stageBanner.classList.remove("hidden");

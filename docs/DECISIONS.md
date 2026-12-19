@@ -129,6 +129,28 @@
   - Skapade eget analysblock `scanner_sql` (`src/scanner_sql.rs`, `src/scanner_sql_lexer.rs`, `0` nya crates) + `src/scanner_cs_sql.rs` + `src/analyzer_resolve_sql.rs`, höjde `OBSERVED_SCANNER_VERSION = 10` och lade till `Table`/`View`/`Trigger`/`Index` i `ContractKind`.
   - Ger automatiska tabellkontrakt, migrerings- och FK-beroenden, korskoppling `C# -> .sql`, `unsafe_sql`-vakt mot stränginterpolering/`+`/`string.Format` i SQL (godkänner parametriserade `@param`/`$1` och konstanta literal-rader) samt `rules.sql_allowed_tags` (`sql_boundary`-vakt som håller all SQL/databas åtkomlig enbart i godkänt lagringslager).
 
+- **D25 (2026-12-19) — Etapp 21 (Fas 6.1): Samlad Städ- & Död-kod-koll (`cleanup`) & `rules.allow_unused`:**
+  - Lade in Fas 6 (Etapp 21–23: Städkoll, Klickbara pilar, Ändringshetta & dolda Git-kopplingar) i `docs/MASTERPLAN.md` och implementerade Etapp 21 utan nya tredjepartspaket och alltid som mjuka tips (exit 0, 0 falska röda fel).
+  - Ny ren analysmodul `src/analyzer_cleanup.rs` samlar troligen oanvända filer, troligen oanvända publika symboler (deduplicerade mot redan flaggade oanvända filer) och utgående (`deprecated`) klossar (`ready_to_delete` när 0 anropare återstår), med undantag för fasader, startpunkter (inkl. `fn main`), tester, `.sql`, `.axaml`, `.html`/`.css` och `planned`-klossar.
+  - Införde `rules.allow_unused` (relativ filsökväg, `kloss::symbol` eller global symbol, inkl. `includes`-fragmentägarskap via `IncludeOwnershipMaps`) synkat i både `nordarch cleanup`, `nordarch api` (`ContractUsageStatus::Allowed`) och UI:ts Kontraktsflik, plus atomisk `nordarch cleanup allow|restore`, `GET /api/cleanup`, `POST /api/cleanup/allow` (HTTP `403` i skrivskyddat `--root`-läge) och ny `ui/cleanup.js`-panel med 1-klicks **Kopiera städuppdrag till AI**.
+
+- **D26 (2026-12-19) — Etapp 22 (Fas 6.2): Klickbara pilar (`nordarch why` & `GET /api/edge`):**
+  - Ny ren analysmodul `src/analyzer_edge_why.rs` återanvänder `collect_referenced_symbols` från `analyzer_cycle_cut.rs` samt regelkontrollerna (`check_zone_dep`, `check_forbid_tag_deps`, `check_facade_bypass`) för att exakt förklara varje pil `A -> B` med filkopplingar, re-exportkedjor, symboler (`kind` + radnummer i målfil), regelbrott och cirkelstatus.
+  - Exponerat via `nordarch why <A> <B>` (`--json`, `--max-tokens`, `SV/EN`), skrivskyddad `GET /api/edge?from=<A>&to=<B>`, Bezier-träffyta i `ui/canvas.js`/`canvas_draw.js` (med klossar och zon-headers alltid prioriterade före pilar samt mjuk dimning av orelaterade klossar/pilar) och ny `ui/edge_inspector.js`-panel med 1-klicks **"Kopiera AI-uppdrag: Kapa denna koppling"**.
+  - Noll nya tredjepartspaket och 0 oanvända JS-exporter (`nordarch cleanup` fortsatt `0/0/0`). 3:1-räknaren når `3 / 3` → följs av en kort 3:1-städrunda (bl.a. `ui/app.js` och `src/analyzer_patch.rs`) före Etapp 23.
+
+- **D27 (2026-12-19) — 3:1-städrunda efter Etapp 20–22 (0 nya funktioner, `3 / 3 → 0 / 3`):**
+  - Delade `src/analyzer_patch.rs` acykliskt i `src/analyzer_patch.rs` (block/drift/förslag) och `src/analyzer_patch_rules.rs` (matris/undantag/cirkel/lärdomar, 0 `use super::analyzer_patch`, oförändrat publikt API i `src/analyzer.rs`).
+  - Bröt ut `ui/app_events.js` (`closeOverlayPanels`, `createPanelHandlers`, `bindAppEvents`, 0 cirkelimporter tillbaka till `ui/app.js`) och tog bort 6 upprepade panelstängningsblock i UI.
+  - Återställde `nordarch check --strict` till `0 red · 0 yellow` med bred marginal under 600-radersgränsen inför Etapp 23.
+
+- **D28 (2026-12-19) — Etapp 23 (Fas 6.3): Ändringshetta & dolda Git-kopplingar (`nordarch heat` & `GET /api/heat`):**
+  - Ny ren analysmodul `src/analyzer_heat.rs` beräknar ändringshetta per byggkloss (`commits`, `churn_lines`, `heat_pct`, `heat_level`, `hot_files`) och dolda Git-kopplingar utan direkt kodpil (`shared_commits`, `confidence_pct`, `jaccard_pct`, toppfiler på båda sidor), exkluderar masscommits (`> 8` klossar eller `> 50` filer) från samändringsberäkningen (`skipped_bulk_commits`) och ger identisk utdata oavsett commit-ordning.
+  - Ny skrivskyddad Git-läsare `src/storage_heat.rs` återanvänder `resolve_repo_prefix_and_verify`, `run_git_bytes` och `strip_prefix_ci` ur `src/storage_git.rs` med `-c core.quotepath=false --no-merges --no-renames --numstat`, filtrerar bort testfiler/`IGNORED_DIRS` och hanterar icke-Git-mappar mjukt (`available: false`).
+  - Ny kompakt `src/agent_format_heat.rs` (`SV/EN`, `--json`, hårt `--max-tokens`-tak), `nordarch heat [--days 30|90] [--min-commits N] [--zone Z]`, `GET /api/heat` samt valbar UI-värmelins (`ui/canvas_heat.js`, `ui/heat.js`, `ui/i18n_heat.js`) med 30d/90d-väljare, dubbelriktade streckade bågar för dolda kopplingar, färgblind-säker värmepalett för alla 7 teman och 1-klicks **"Kopiera AI-uppdrag: Undersök dold koppling"**.
+  - Noll nya tredjepartspaket. 3:1-räknare → `1 / 3`.
+  - **Paritetssynk (2026-12-19):** Uppdaterade de externa `NorthImprove`-testfixturerna (`tests/scanner_py_tests.rs`, `tests/traps_real_repos_tests.rs`) mot nya moduler som tillkommit i `D:\Projects\NorthImprove` (`handoff_model`, `handoff`, `image_codec`, `eyes`, `incidents`, borttagen `trace`-import i `runner.py`) med bibehållen `--strict`-baslinje och alla 3 fällor oförändrade.
+
 
 
 

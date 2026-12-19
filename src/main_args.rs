@@ -1,4 +1,5 @@
 use nordarch::agent_format::{OutputLang, DEFAULT_MAX_TOKENS};
+use nordarch::storage::MAX_HEAT_DAYS;
 use std::path::PathBuf;
 
 #[derive(Debug)]
@@ -23,6 +24,8 @@ pub(crate) struct CliFlags {
     pub(crate) project: Option<String>,
     pub(crate) base: Option<String>,
     pub(crate) limit: Option<usize>,
+    pub(crate) days: Option<u32>,
+    pub(crate) min_commits: Option<usize>,
     pub(crate) format: Option<String>,
     pub(crate) out: Option<PathBuf>,
     pub(crate) theme: Option<String>,
@@ -52,6 +55,8 @@ impl Default for CliFlags {
             project: None,
             base: None,
             limit: None,
+            days: None,
+            min_commits: None,
             format: None,
             out: None,
             theme: None,
@@ -85,6 +90,26 @@ pub(crate) fn parse_args(args: &[String]) -> Result<(String, Vec<String>, CliFla
                     return Err("--limit måste vara större än 0.".to_string());
                 }
                 flags.limit = Some(parsed);
+            }
+            "--days" => {
+                let raw = next_value(args, &mut i, "--days")?;
+                let parsed: u32 = raw
+                    .parse()
+                    .map_err(|_| format!("Ogiltigt heltal för --days: '{raw}'"))?;
+                if parsed == 0 || parsed > MAX_HEAT_DAYS {
+                    return Err(format!("--days måste vara mellan 1 och {MAX_HEAT_DAYS}."));
+                }
+                flags.days = Some(parsed);
+            }
+            "--min-commits" => {
+                let raw = next_value(args, &mut i, "--min-commits")?;
+                let parsed: usize = raw
+                    .parse()
+                    .map_err(|_| format!("Ogiltigt heltal för --min-commits: '{raw}'"))?;
+                if parsed == 0 || parsed > 100 {
+                    return Err("--min-commits måste vara mellan 1 och 100.".to_string());
+                }
+                flags.min_commits = Some(parsed);
             }
             "--format" => {
                 flags.format = Some(next_value(args, &mut i, "--format")?);

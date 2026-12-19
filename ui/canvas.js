@@ -17,6 +17,13 @@ export function createMapCanvas(canvas, handlers) {
     spotlightPrimary: null,
     spotlightSet: null,
     hoveredBlockId: null,
+    selectedEdge: null,
+    hoveredEdge: null,
+    renderedEdges: [],
+    heatReport: null,
+    selectedHeatPair: null,
+    hoveredHeatPair: null,
+    renderedHeatCouplings: [],
     ghostDiff: null,
     camera: { x: 0, y: 0, scale: 1 },
     drag: null,
@@ -159,6 +166,64 @@ export function createMapCanvas(canvas, handlers) {
     return null;
   }
 
+  function distPointToSeg(px, py, ax, ay, bx, by) {
+    const dx = bx - ax;
+    const dy = by - ay;
+    const lenSq = dx * dx + dy * dy;
+    if (lenSq < 1e-6) return Math.hypot(px - ax, py - ay);
+    const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lenSq));
+    return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+  }
+
+  function distPointToCubic(px, py, g) {
+    const steps = 16;
+    let minD = Infinity;
+    let prevX = g.x1;
+    let prevY = g.y1;
+    for (let i = 1; i <= steps; i += 1) {
+      const u = i / steps;
+      const m = 1 - u;
+      const nx = m * m * m * g.x1 + 3 * m * m * u * g.cx1 + 3 * m * u * u * g.cx2 + u * u * u * g.x2;
+      const ny = m * m * m * g.y1 + 3 * m * m * u * g.cy1 + 3 * m * u * u * g.cy2 + u * u * u * g.y2;
+      const d = distPointToSeg(px, py, prevX, prevY, nx, ny);
+      if (d < minD) minD = d;
+      prevX = nx;
+      prevY = ny;
+    }
+    return minD;
+  }
+
+  function hitTestEdge(wx, wy) {
+    const threshold = Math.max(8, 10 / state.camera.scale);
+    let best = null;
+    let bestDist = threshold;
+    for (const edge of state.renderedEdges || []) {
+      const d = distPointToCubic(wx, wy, edge.geom);
+      if (d <= threshold) {
+        const better = !best || d + (edge.has_violation ? -1.5 : 0) < bestDist + (best.has_violation ? -1.5 : 0);
+        if (better) {
+          best = edge;
+          bestDist = d;
+        }
+      }
+    }
+    return best;
+  }
+
+  function hitTestHeatCoupling(wx, wy) {
+    const threshold = Math.max(9, 11 / state.camera.scale);
+    let best = null;
+    let bestDist = threshold;
+    for (const c of state.renderedHeatCouplings || []) {
+      const d = distPointToCubic(wx, wy, c.geom);
+      if (d <= bestDist) {
+        best = c;
+        bestDist = d;
+      }
+    }
+    return best;
+  }
+
   canvas.addEventListener("pointerdown", (ev) => {
     if (!state.model) return;
     const rect = canvas.getBoundingClientRect();
@@ -182,6 +247,16 @@ export function createMapCanvas(canvas, handlers) {
           moved: false,
         };
         canvas.setPointerCapture(ev.pointerId);
+        return;
+      }
+      const heatHit = hitTestHeatCoupling(w.x, w.y);
+      if (heatHit) {
+        handlers.onSelectHeatPair?.(heatHit.block_a, heatHit.block_b);
+        return;
+      }
+      const edgeHit = hitTestEdge(w.x, w.y);
+      if (edgeHit) {
+        handlers.onSelectEdge?.(edgeHit.from, edgeHit.to);
         return;
       }
     }
@@ -234,11 +309,22 @@ export function createMapCanvas(canvas, handlers) {
     if (state.zoomLevel === "city") {
       const blk = hitTestBlock(w.x, w.y);
       const nextHover = blk ? blk.id : null;
-      if (nextHover !== state.hoveredBlockId) {
+      const zoneHeader = !blk ? hitTestZone(w.x, w.y, true) : null;
+      const heatHit = !blk && !zoneHeader ? hitTestHeatCoupling(w.x, w.y) : null;
+      const edgeHit = !blk && !zoneHeader && !heatHit ? hitTestEdge(w.x, w.y) : null;
+      const nextHeat = heatHit ? { block_a: heatHit.block_a, block_b: heatHit.block_b } : null;
+      const prevHeat = state.hoveredHeatPair;
+      const heatChanged = (prevHeat?.block_a || "") !== (nextHeat?.block_a || "") || (prevHeat?.block_b || "") !== (nextHeat?.block_b || "");
+      const nextEdge = edgeHit ? { from: edgeHit.from, to: edgeHit.to } : null;
+      const prevEdge = state.hoveredEdge;
+      const edgeChanged = (prevEdge?.from || "") !== (nextEdge?.from || "") || (prevEdge?.to || "") !== (nextEdge?.to || "");
+      if (nextHover !== state.hoveredBlockId || edgeChanged || heatChanged) {
         state.hoveredBlockId = nextHover;
+        state.hoveredEdge = nextEdge;
+        state.hoveredHeatPair = nextHeat;
         requestDraw();
       }
-      canvas.style.cursor = blk ? "pointer" : hitTestZone(w.x, w.y, true) ? "grab" : "default";
+      canvas.style.cursor = blk || heatHit || edgeHit ? "pointer" : zoneHeader ? "grab" : "default";
     } else {
       const z = hitTestZone(w.x, w.y, false);
       canvas.style.cursor = z ? "pointer" : "default";
@@ -312,6 +398,17 @@ export function createMapCanvas(canvas, handlers) {
         theme: state.theme,
         selectedBlockIds: [...state.selectedBlockIds],
         selectedZoneId: state.selectedZoneId,
+        selectedEdge: state.selectedEdge ? { ...state.selectedEdge } : null,
+        heatActive: Boolean(state.heatReport),
+        heatBlockCount: state.heatReport?.blocks?.length || 0,
+        selectedHeatPair: state.selectedHeatPair ? { ...state.selectedHeatPair } : null,
+        renderedHeatCouplings: (state.renderedHeatCouplings || []).map((c) => ({
+          block_a: c.block_a,
+          block_b: c.block_b,
+          shared_commits: c.shared_commits,
+          mx: c.geom.mx,
+          my: c.geom.my,
+        })),
         spotlightPrimary: state.spotlightPrimary,
         camera: { ...state.camera },
         ghostActive: Boolean(state.ghostDiff),
@@ -319,6 +416,13 @@ export function createMapCanvas(canvas, handlers) {
         lastFrameMs: state.lastFrameMs,
         firstPaintMs: state.firstPaintMs,
         visibleBlockEdgeCount: state.visibleBlockEdgeCount,
+        renderedEdges: (state.renderedEdges || []).map((e) => ({
+          from: e.from,
+          to: e.to,
+          mx: e.geom.mx,
+          my: e.geom.my,
+          has_violation: e.has_violation,
+        })),
         zoneOverlaps,
         blockOverlaps,
         zones: zones.map((z) => ({ id: z.id, rect: { ...z.rect } })),
@@ -364,7 +468,7 @@ export function createMapCanvas(canvas, handlers) {
         }
       }
     },
-    setViewOptions({ zoomLevel, onlyProblems, hideDetours, theme, lang, selectedBlockIds, selectedZoneId, spotlightPrimary, ghostDiff }) {
+    setViewOptions({ zoomLevel, onlyProblems, hideDetours, theme, lang, selectedBlockIds, selectedZoneId, selectedEdge, spotlightPrimary, ghostDiff, heatReport, selectedHeatPair }) {
       if (zoomLevel !== undefined) state.zoomLevel = zoomLevel;
       if (onlyProblems !== undefined) state.onlyProblems = onlyProblems;
       if (hideDetours !== undefined) state.hideDetours = hideDetours;
@@ -372,7 +476,10 @@ export function createMapCanvas(canvas, handlers) {
       if (lang !== undefined) state.lang = lang;
       if (selectedBlockIds !== undefined) state.selectedBlockIds = selectedBlockIds;
       if (selectedZoneId !== undefined) state.selectedZoneId = selectedZoneId;
+      if (selectedEdge !== undefined) state.selectedEdge = selectedEdge;
       if (ghostDiff !== undefined) state.ghostDiff = ghostDiff;
+      if (heatReport !== undefined) state.heatReport = heatReport;
+      if (selectedHeatPair !== undefined) state.selectedHeatPair = selectedHeatPair;
       if (spotlightPrimary !== undefined) {
         state.spotlightPrimary = spotlightPrimary;
         state.spotlightSet = computeSpotlightSet(spotlightPrimary);

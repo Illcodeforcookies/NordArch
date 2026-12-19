@@ -103,8 +103,7 @@ where
         .map_err(|e| StorageError::new(e.to_string()))?;
     let merged_after = merged_after.normalized();
 
-    let (block_owner, matrix_owner, zone_owner, flow_owner, doc_owner, tag_owner, rej_owner, dup_owner, cyc_owner, sql_owner) =
-        build_ownership_maps(&orig_frags);
+    let owners = build_ownership_maps(&orig_frags);
 
     let mut next_root = raw_root.clone();
     next_root.meta = merged_after.meta.clone();
@@ -114,6 +113,7 @@ where
     next_root.rules.forbid_tag_deps.clear();
     next_root.rules.rejected_paths.clear();
     next_root.rules.allow_duplicate_symbols.clear();
+    next_root.rules.allow_unused.clear();
     next_root.rules.ignored_cycles.clear();
     next_root.rules.sql_allowed_tags.clear();
     next_root.zones.clear();
@@ -129,6 +129,7 @@ where
             empty.forbid_tag_deps.clear();
             empty.rejected_paths.clear();
             empty.allow_duplicate_symbols.clear();
+            empty.allow_unused.clear();
             empty.ignored_cycles.clear();
             empty.sql_allowed_tags.clear();
             empty.zones.clear();
@@ -141,42 +142,42 @@ where
         .collect();
 
     for b in merged_after.blocks {
-        if let Some(&idx) = block_owner.get(&b.id) {
+        if let Some(&idx) = owners.blocks.get(&b.id) {
             next_frags[idx].blocks.push(b);
         } else {
             next_root.blocks.push(b);
         }
     }
     for m in merged_after.matrices {
-        if let Some(&idx) = matrix_owner.get(&m.id) {
+        if let Some(&idx) = owners.matrices.get(&m.id) {
             next_frags[idx].matrices.push(m);
         } else {
             next_root.matrices.push(m);
         }
     }
     for z in merged_after.zones {
-        if let Some(&idx) = zone_owner.get(&z.id) {
+        if let Some(&idx) = owners.zones.get(&z.id) {
             next_frags[idx].zones.push(z);
         } else {
             next_root.zones.push(z);
         }
     }
     for fl in merged_after.flows {
-        if let Some(&idx) = flow_owner.get(&fl.id) {
+        if let Some(&idx) = owners.flows.get(&fl.id) {
             next_frags[idx].flows.push(fl);
         } else {
             next_root.flows.push(fl);
         }
     }
     for d in merged_after.docs {
-        if let Some(&idx) = doc_owner.get(&d.id) {
+        if let Some(&idx) = owners.docs.get(&d.id) {
             next_frags[idx].docs.push(d);
         } else {
             next_root.docs.push(d);
         }
     }
     for r in merged_after.rules.forbid_tag_deps {
-        if let Some(&idx) = tag_owner.get(&r) {
+        if let Some(&idx) = owners.tags.get(&r) {
             next_frags[idx].forbid_tag_deps.push(r);
         } else {
             next_root.rules.forbid_tag_deps.push(r);
@@ -184,7 +185,7 @@ where
     }
     for p in merged_after.rules.rejected_paths {
         let norm = normalize_rel_path(&p);
-        if let Some(&idx) = rej_owner.get(&norm) {
+        if let Some(&idx) = owners.rejected.get(&norm) {
             next_frags[idx].rejected_paths.push(norm);
         } else {
             next_root.rules.rejected_paths.push(norm);
@@ -192,15 +193,24 @@ where
     }
     for sym in merged_after.rules.allow_duplicate_symbols {
         let trimmed = sym.trim().to_string();
-        if let Some(&idx) = dup_owner.get(&trimmed) {
+        if let Some(&idx) = owners.duplicates.get(&trimmed) {
             next_frags[idx].allow_duplicate_symbols.push(trimmed);
         } else {
             next_root.rules.allow_duplicate_symbols.push(trimmed);
         }
     }
+    for entry in merged_after.rules.allow_unused {
+        let key = crate::schema::normalize_allow_unused_key(&entry)
+            .unwrap_or_else(|| entry.trim().to_string());
+        if let Some(&idx) = owners.allow_unused.get(&key) {
+            next_frags[idx].allow_unused.push(key);
+        } else {
+            next_root.rules.allow_unused.push(key);
+        }
+    }
     for cyc in merged_after.rules.ignored_cycles {
         let key = crate::schema::normalize_cycle_key(&cyc).unwrap_or_else(|| cyc.trim().to_string());
-        if let Some(&idx) = cyc_owner.get(&key) {
+        if let Some(&idx) = owners.cycles.get(&key) {
             next_frags[idx].ignored_cycles.push(key);
         } else {
             next_root.rules.ignored_cycles.push(key);
@@ -208,7 +218,7 @@ where
     }
     for tag in merged_after.rules.sql_allowed_tags {
         let trimmed = tag.trim().to_string();
-        if let Some(&idx) = sql_owner.get(&trimmed) {
+        if let Some(&idx) = owners.sql_tags.get(&trimmed) {
             next_frags[idx].sql_allowed_tags.push(trimmed);
         } else {
             next_root.rules.sql_allowed_tags.push(trimmed);
@@ -240,77 +250,60 @@ where
     Ok(outcome)
 }
 
-type OwnershipMaps = (
-    BTreeMap<String, usize>,
-    BTreeMap<String, usize>,
-    BTreeMap<String, usize>,
-    BTreeMap<String, usize>,
-    BTreeMap<String, usize>,
-    BTreeMap<crate::schema::ForbidTagRule, usize>,
-    BTreeMap<String, usize>,
-    BTreeMap<String, usize>,
-    BTreeMap<String, usize>,
-    BTreeMap<String, usize>,
-);
+#[derive(Default)]
+struct IncludeOwnershipMaps {
+    blocks: BTreeMap<String, usize>,
+    matrices: BTreeMap<String, usize>,
+    zones: BTreeMap<String, usize>,
+    flows: BTreeMap<String, usize>,
+    docs: BTreeMap<String, usize>,
+    tags: BTreeMap<crate::schema::ForbidTagRule, usize>,
+    rejected: BTreeMap<String, usize>,
+    duplicates: BTreeMap<String, usize>,
+    allow_unused: BTreeMap<String, usize>,
+    cycles: BTreeMap<String, usize>,
+    sql_tags: BTreeMap<String, usize>,
+}
 
-fn build_ownership_maps(frags: &[LoadedFragment]) -> OwnershipMaps {
-    let mut block_owner = BTreeMap::new();
-    let mut matrix_owner = BTreeMap::new();
-    let mut zone_owner = BTreeMap::new();
-    let mut flow_owner = BTreeMap::new();
-    let mut doc_owner = BTreeMap::new();
-    let mut tag_owner = BTreeMap::new();
-    let mut rej_owner = BTreeMap::new();
-    let mut dup_owner = BTreeMap::new();
-    let mut cyc_owner = BTreeMap::new();
-    let mut sql_owner = BTreeMap::new();
-
+fn build_ownership_maps(frags: &[LoadedFragment]) -> IncludeOwnershipMaps {
+    let mut owners = IncludeOwnershipMaps::default();
     for (idx, frag) in frags.iter().enumerate() {
         let norm = frag.spec.normalized();
         for b in norm.blocks {
-            block_owner.entry(b.id).or_insert(idx);
+            owners.blocks.entry(b.id).or_insert(idx);
         }
         for m in norm.matrices {
-            matrix_owner.entry(m.id).or_insert(idx);
+            owners.matrices.entry(m.id).or_insert(idx);
         }
         for z in norm.zones {
-            zone_owner.entry(z.id).or_insert(idx);
+            owners.zones.entry(z.id).or_insert(idx);
         }
         for f in norm.flows {
-            flow_owner.entry(f.id).or_insert(idx);
+            owners.flows.entry(f.id).or_insert(idx);
         }
         for d in norm.docs {
-            doc_owner.entry(d.id).or_insert(idx);
+            owners.docs.entry(d.id).or_insert(idx);
         }
         for r in norm.forbid_tag_deps {
-            tag_owner.entry(r).or_insert(idx);
+            owners.tags.entry(r).or_insert(idx);
         }
         for p in norm.rejected_paths {
-            rej_owner.entry(p).or_insert(idx);
+            owners.rejected.entry(p).or_insert(idx);
         }
         for s in norm.allow_duplicate_symbols {
-            dup_owner.entry(s).or_insert(idx);
+            owners.duplicates.entry(s).or_insert(idx);
+        }
+        for u in norm.allow_unused {
+            owners.allow_unused.entry(u).or_insert(idx);
         }
         for c in norm.ignored_cycles {
-            cyc_owner.entry(c).or_insert(idx);
+            owners.cycles.entry(c).or_insert(idx);
         }
         for tag in norm.sql_allowed_tags {
-            sql_owner.entry(tag).or_insert(idx);
+            owners.sql_tags.entry(tag).or_insert(idx);
         }
     }
-
-    (
-        block_owner,
-        matrix_owner,
-        zone_owner,
-        flow_owner,
-        doc_owner,
-        tag_owner,
-        rej_owner,
-        dup_owner,
-        cyc_owner,
-        sql_owner,
-    )
+    owners
 }
 
 fn load_fragments_recursive(

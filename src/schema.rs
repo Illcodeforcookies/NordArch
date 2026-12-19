@@ -19,7 +19,7 @@ pub use schema_observed::{
 
 pub use schema_types::{
     is_safe_rel_path, is_valid_browser_choice, is_valid_id, is_valid_theme_name,
-    normalize_cycle_key, normalize_rel_path, strip_utf8_bom,
+    normalize_allow_unused_key, normalize_cycle_key, normalize_rel_path, strip_utf8_bom,
     ArchIncludeSpec, ArchSpec, BlockSpec, BlockStatus, CheckFinding, CheckReport, DocSpec,
     FlowSpec, FlowStep, ForbidTagRule, LayoutSpec, MatrixCell, MatrixSpec, MetaSpec,
     ProposalPayload, ProposalSpec, RulesSpec, SchemaError, Severity, UnmappedFileMode, ZonePos,
@@ -65,6 +65,7 @@ impl ArchSpec {
         schema_validate::validate_forbid_tag_rules(&self.rules.forbid_tag_deps)?;
         schema_validate::validate_rejected_paths(&self.rules.rejected_paths)?;
         schema_validate::validate_allow_duplicate_symbols(&self.rules.allow_duplicate_symbols)?;
+        schema_validate::validate_allow_unused(&self.rules.allow_unused)?;
         schema_validate::validate_ignored_cycles(&self.rules.ignored_cycles)?;
         schema_validate::validate_sql_allowed_tags(&self.rules.sql_allowed_tags)?;
         Ok(())
@@ -99,6 +100,7 @@ impl ArchSpec {
                 forbid_tag_deps: normalize_forbid_tag_rules(&self.rules.forbid_tag_deps),
                 rejected_paths: normalize_paths(&self.rules.rejected_paths),
                 allow_duplicate_symbols: normalize_trimmed_list(&self.rules.allow_duplicate_symbols),
+                allow_unused: normalize_allow_unused(&self.rules.allow_unused),
                 ignored_cycles: normalize_ignored_cycles(&self.rules.ignored_cycles),
                 sql_allowed_tags: normalize_trimmed_list(&self.rules.sql_allowed_tags),
             },
@@ -152,6 +154,7 @@ impl ArchIncludeSpec {
         schema_validate::validate_forbid_tag_rules(&self.forbid_tag_deps)?;
         schema_validate::validate_rejected_paths(&self.rejected_paths)?;
         schema_validate::validate_allow_duplicate_symbols(&self.allow_duplicate_symbols)?;
+        schema_validate::validate_allow_unused(&self.allow_unused)?;
         schema_validate::validate_ignored_cycles(&self.ignored_cycles)?;
         schema_validate::validate_sql_allowed_tags(&self.sql_allowed_tags)?;
         Ok(())
@@ -164,6 +167,7 @@ impl ArchIncludeSpec {
             forbid_tag_deps: normalize_forbid_tag_rules(&self.forbid_tag_deps),
             rejected_paths: normalize_paths(&self.rejected_paths),
             allow_duplicate_symbols: normalize_trimmed_list(&self.allow_duplicate_symbols),
+            allow_unused: normalize_allow_unused(&self.allow_unused),
             ignored_cycles: normalize_ignored_cycles(&self.ignored_cycles),
             sql_allowed_tags: normalize_trimmed_list(&self.sql_allowed_tags),
             zones: normalize_zones(&self.zones),
@@ -200,6 +204,9 @@ pub fn merge_arch_includes(
         root.rules
             .allow_duplicate_symbols
             .extend(frag.allow_duplicate_symbols.iter().cloned());
+        root.rules
+            .allow_unused
+            .extend(frag.allow_unused.iter().cloned());
         root.rules
             .ignored_cycles
             .extend(frag.ignored_cycles.iter().cloned());
@@ -254,6 +261,15 @@ fn normalize_trimmed_list(items: &[String]) -> Vec<String> {
         .iter()
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
+        .collect();
+    sort_dedup(&mut out);
+    out
+}
+
+fn normalize_allow_unused(items: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = items
+        .iter()
+        .map(|s| normalize_allow_unused_key(s).unwrap_or_else(|| s.trim().to_string()))
         .collect();
     sort_dedup(&mut out);
     out

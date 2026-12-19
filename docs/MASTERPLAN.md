@@ -113,3 +113,14 @@
 17. **Etapp 20 (Fas 5.1) — Rent Rust-stöd för SQLite 3 & PostgreSQL + C# databas-/injektionsvakt**
     - Fristående `.sql`-skanner (`scanner_sql` + `analyzer_resolve_sql`) för tabeller, kolumner, vyer, index, triggers, funktioner, CTE:er, migreringar (`ALTER TABLE`) och FK-cirklar.
     - C#-analys för `Microsoft.Data.Sqlite`, `Npgsql` m.fl. samt inbäddad SQL med automatisk kant till SQL-schema, hård `unsafe_sql`-spärr (fångar interpolering `$"..."`, dynamisk `+`-sammanslagning och `string.Format`, godkänner `@param`/`$1`) och lagringsisoleringsregeln `sql_allowed_tags` (`[sql_boundary]`).
+
+### Fas 6 — Städning, klickbar karta & ändringshetta
+*(Körs i 3:1-rytm från `1 / 3` efter Etapp 20 -> städrunda efter Etapp 22 när räknaren når `3 / 3`. Noll bloat och noll falska röda larm — allt bygger direkt på NordArchs befintliga deterministiska kärna utan nya tredjepartspaket.)*
+
+18. **Etapp 21 (Fas 6.1) — Samlad Städ- & Död-kod-koll (`cleanup`)**
+    - Samlad deterministisk rapport över troligen oanvända filer, troligen oanvända publika symboler (deduplicerade mot oanvända filer) och utgående (`deprecated`) byggklossar (markerade som redo att radera när 0 anropare återstår), alltid som mjuka tips (exit 0).
+    - `rules.allow_unused` (stödjer både filsökvägar, `kloss::symbol` och global symbol, samt `includes`-fragmentägarskap) synkat mellan `nordarch cleanup`, `nordarch api` och UI:ts Kontraktsflik, plus 1-klicks `Undanta` / `Återställ` och **"Kopiera städuppdrag till AI"** (SV/EN). *(3:1-räknare → `2 / 3`.)*
+19. **Etapp 22 (Fas 6.2) — Klickbara pilar ("Varför finns kopplingen?")**
+    - Klick direkt på en pil A → B på Stadsplanen visar exakt vilka filer och symboler som skapar beroendet samt 1-klicks **"Kopiera AI-uppdrag: Kapa denna koppling"**. *(3:1-räknare → `3 / 3`, följs av kort 3:1-städrunda.)*
+20. **Etapp 23 (Fas 6.3) — Ändringshetta & dolda Git-kopplingar ("Ändras alltid ihop")**
+    - Valbar Git-värmelins (30/90 dagar) på Stadsplanen samt temporal kopplingsanalys mellan byggklossar som ofta ändras tillsammans utan kodpil.

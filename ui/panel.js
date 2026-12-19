@@ -1,5 +1,8 @@
+import { renderCleanupPanel } from "./cleanup.js";
 import { bindPanelLocationAndRefEvents, renderContractsTabHtml } from "./contracts.js";
+import { renderEdgePanel } from "./edge_inspector.js";
 import { renderTrendPanel } from "./export.js";
+import { renderHeatPanel } from "./heat.js";
 import { esc, findingIcon, localizeFindingMsg, statusGlyph, t } from "./i18n.js";
 import { renderDocsPanel, renderDriftPanel, renderGhostSummary } from "./panel_views.js";
 import { buildAiMissionPrompt, defaultIntentForBlock, estimateTokens } from "./prompt.js";
@@ -444,44 +447,38 @@ export function renderSidePanel(panelEl, state, handlers) {
     ? "loading"
     : state.showTrend
       ? `trend:${state.trendState?.loading ? "1" : "0"}:${state.trendState?.report?.points?.length || 0}`
-      : state.showDrift
+      : state.showCleanup
+        ? `cleanup:${state.cleanupState?.loading ? "1" : "0"}:${state.cleanupState?.report?.unused_file_count || 0}:${state.cleanupState?.report?.unused_symbol_count || 0}:${state.cleanupState?.report?.deprecated_block_count || 0}:${state.cleanupState?.report?.allowed_unused?.length || 0}`
+        : state.showHeat
+          ? `heat:${state.heatDays}:${state.heatState?.loading ? "1" : "0"}:${state.heatState?.available ? "1" : "0"}:${state.heatState?.report?.hidden_couplings?.length || 0}:${state.selectedHeatPair?.block_a || ""}:${state.selectedHeatPair?.block_b || ""}`
+        : state.showDrift
         ? "drift"
         : state.showDocs
           ? `docs:${state.selectedDocId || ""}`
-          : state.selectedBlockIds.length > 0
+          : state.selectedEdge
+            ? `edge:${state.selectedEdge.from}->${state.selectedEdge.to}:${state.edgeState?.loading ? "1" : "0"}:${state.edgeState?.report?.file_link_count || 0}`
+            : state.selectedBlockIds.length > 0
             ? `block:${state.selectedBlockIds.join(",")}:${state.blockTab || "overview"}`
             : `overview:${state.showGhost ? (state.ghostDiff?.base_ref || "on") : "off"}`;
   const viewChanged = panelEl.dataset.viewKey !== viewKey;
   panelEl.dataset.viewKey = viewKey;
 
   if (!state.model) {
-    const ignoredCycles = model.ignored_cycles || [];
-  const ro = Boolean(model.read_only);
-  const ignoredHtml = ignoredCycles.length
-    ? `<div class="section-block">
-        <h3 class="section-title">${esc(t(lang, "cycle.ignored_section", { n: ignoredCycles.length }))}</h3>
-        ${ignoredCycles
-          .map(
-            (cyc) => `<div class="finding-card">
-              <div class="file-path">${esc(cyc)}</div>
-              <div class="finding-card-actions">
-                <button type="button" class="ghost-btn finding-dismiss-btn" data-restore-cycle="${esc(cyc)}"${ro ? " disabled" : ""}>${esc(t(lang, "cycle.restore_btn"))}</button>
-              </div>
-            </div>`
-          )
-          .join("")}
-      </div>`
-    : "";
-
-  panelEl.innerHTML = `<p class="panel-summary">${esc(t(lang, "panel.loading"))}</p>`;
+    panelEl.innerHTML = `<p class="panel-summary">${esc(t(lang, "panel.loading"))}</p>`;
     return;
   }
   if (state.showTrend) {
     renderTrendPanel(panelEl, state.trendState || {}, lang, handlers);
+  } else if (state.showCleanup) {
+    renderCleanupPanel(panelEl, state.cleanupState || {}, state.model, lang, handlers, state.cleanupFilter || "");
+  } else if (state.showHeat) {
+    renderHeatPanel(panelEl, state, handlers);
   } else if (state.showDrift) {
     renderDriftPanel(panelEl, state.model, lang, handlers);
   } else if (state.showDocs) {
     renderDocsPanel(panelEl, state.model, state.selectedDocId, lang, handlers);
+  } else if (state.selectedEdge) {
+    renderEdgePanel(panelEl, state.selectedEdge, state.edgeState || {}, lang, handlers);
   } else if (state.selectedBlockIds.length > 0) {
     renderBlockPanel(panelEl, state, handlers);
   } else {

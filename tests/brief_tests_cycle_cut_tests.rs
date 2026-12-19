@@ -34,21 +34,12 @@ fn rs_file(path: &str, src: &str) -> ObservedFile {
 }
 
 fn contract(name: &str, line: usize, sig: &str) -> ContractItem {
-    ContractItem {
-        name: name.to_string(),
-        kind: ContractKind::Function,
-        line,
-        signature: sig.to_string(),
-        doc: None,
-        members: Vec::new(),
-    }
+    ContractItem { name: name.to_string(), kind: ContractKind::Function, line, signature: sig.to_string(), doc: None, members: Vec::new() }
 }
 
 fn obs_test(path: &str, lang: &str, lines: usize, imports: &[&str], refs: &[&str]) -> ObservedTestFile {
     ObservedTestFile {
-        path: path.to_string(),
-        language: Some(lang.to_string()),
-        lines,
+        path: path.to_string(), language: Some(lang.to_string()), lines,
         imports: imports.iter().map(|s| s.to_string()).collect(),
         refs: refs.iter().map(|s| s.to_string()).collect(),
         ..ObservedTestFile::default()
@@ -57,39 +48,19 @@ fn obs_test(path: &str, lang: &str, lines: usize, imports: &[&str], refs: &[&str
 
 fn base_spec(zones: Vec<ZoneSpec>, blocks: Vec<BlockSpec>) -> ArchSpec {
     ArchSpec {
-        schema_version: 1,
-        includes: Vec::new(),
-        meta: MetaSpec {
-            project: "DemoApp".to_string(),
-            languages: vec!["rust".to_string()],
-            roots: vec!["src".to_string()],
-        },
+        schema_version: 1, includes: Vec::new(),
+        meta: MetaSpec { project: "DemoApp".to_string(), languages: vec!["rust".to_string()], roots: vec!["src".to_string()] },
         rules: RulesSpec {
-            max_file_lines: 600,
-            allow_cycles: false,
-            unmapped_file_mode: UnmappedFileMode::WarnQuarantine,
-            forbid_tag_deps: Vec::new(),
-            rejected_paths: Vec::new(),
-            allow_duplicate_symbols: Vec::new(),
-            ignored_cycles: Vec::new(),
-            sql_allowed_tags: Vec::new(),
+            max_file_lines: 600, allow_cycles: false, unmapped_file_mode: UnmappedFileMode::WarnQuarantine,
+            forbid_tag_deps: Vec::new(), rejected_paths: Vec::new(), allow_duplicate_symbols: Vec::new(),
+            allow_unused: Vec::new(), ignored_cycles: Vec::new(), sql_allowed_tags: Vec::new(),
         },
-        zones,
-        blocks,
-        flows: Vec::new(),
-        matrices: Vec::new(),
-        docs: Vec::new(),
+        zones, blocks, flows: Vec::new(), matrices: Vec::new(), docs: Vec::new(),
     }
 }
 
 fn zone(id: &str, layer: u32, allowed: &[&str]) -> ZoneSpec {
-    ZoneSpec {
-        id: id.to_string(),
-        name: id.to_string(),
-        layer,
-        allowed_deps: allowed.iter().map(|s| s.to_string()).collect(),
-        display: None,
-    }
+    ZoneSpec { id: id.to_string(), name: id.to_string(), layer, allowed_deps: allowed.iter().map(|s| s.to_string()).collect(), display: None }
 }
 
 fn block(id: &str, z: &str, paths: &[&str], tags: &[&str], summary: &str) -> BlockSpec {

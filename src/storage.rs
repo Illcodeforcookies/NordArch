@@ -10,6 +10,8 @@ mod storage_docs;
 mod storage_fingerprint;
 #[path = "storage_git.rs"]
 mod storage_git;
+#[path = "storage_heat.rs"]
+mod storage_heat;
 #[path = "storage_includes.rs"]
 mod storage_includes;
 #[path = "storage_learnings.rs"]
@@ -28,6 +30,7 @@ pub use storage_fingerprint::{
     compute_workspace_fingerprint, compute_workspace_fingerprint_for_spec, WorkspaceFingerprint,
 };
 pub use storage_git::{load_git_baseline, resolve_default_base_ref, validate_git_ref};
+pub use storage_heat::{collect_git_heat_commits, MAX_HEAT_DAYS};
 pub use storage_includes::{
     infer_project_root, load_arch_spec_in_root, mutate_arch_atomic, mutate_arch_atomic_in_root,
 };

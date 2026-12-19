@@ -1,8 +1,8 @@
 use super::agent_format_i18n::{labels_for, localize_finding_message, OutputLang};
 use super::{apply_token_budget, join_capped, severity_label, to_pretty_json, FormatOptions};
 use crate::analyzer::{
-    ApiReport, ArchDiffReport, ContractUsageStatus, FlowReport, MatrixCellStatus, MatrixReport,
-    RefKind, RefsReport,
+    ApiReport, ArchDiffReport, ContractUsageStatus, EdgeDetailReport, FlowReport,
+    MatrixCellStatus, MatrixReport, RefKind, RefsReport,
 };
 use crate::schema::ContractKind;
 
@@ -334,6 +334,88 @@ pub fn format_refs(report: &RefsReport, opts: &FormatOptions) -> String {
         } else {
             "No definitions or references found.".to_string()
         });
+    }
+    apply_token_budget(&lines, opts.max_tokens, l.use_json_hint, l.more_word)
+}
+
+pub fn format_edge_detail(report: &EdgeDetailReport, opts: &FormatOptions) -> String {
+    if opts.json {
+        return to_pretty_json(report);
+    }
+    let l = labels_for(opts.lang);
+    let sv = opts.lang == OutputLang::Sv;
+    let mut tags = Vec::new();
+    if report.has_violation {
+        tags.push(if sv { "[BROTT]" } else { "[VIOLATION]" });
+    }
+    if report.in_cycle {
+        tags.push(if sv { "[CIRKEL]" } else { "[CYCLE]" });
+    }
+    if report.redundant {
+        tags.push(if sv { "[OMVÄG]" } else { "[REDUNDANT]" });
+    }
+    let tag_suffix = if tags.is_empty() {
+        String::new()
+    } else {
+        format!(" {}", tags.join(" "))
+    };
+    let head = if sv {
+        format!(
+            "KOPPLING {} -> {} | filer={} symboler={}{tag_suffix}",
+            report.from_block, report.to_block, report.file_link_count, report.symbol_count
+        )
+    } else {
+        format!(
+            "WHY {} -> {} | files={} symbols={}{tag_suffix}",
+            report.from_block, report.to_block, report.file_link_count, report.symbol_count
+        )
+    };
+    let mut lines = vec![head];
+    if !report.exists {
+        lines.push(if sv {
+            format!(
+                "Ingen direkt kodkoppling hittades mellan '{}' och '{}'.",
+                report.from_block, report.to_block
+            )
+        } else {
+            format!(
+                "No direct code edge found between '{}' and '{}'.",
+                report.from_block, report.to_block
+            )
+        });
+        return apply_token_budget(&lines, opts.max_tokens, l.use_json_hint, l.more_word);
+    }
+    for link in &report.links {
+        let sym_str = if link.symbols.is_empty() {
+            String::new()
+        } else {
+            let formatted: Vec<String> = link
+                .symbols
+                .iter()
+                .map(|s| match s.to_line {
+                    Some(ln) => format!("{}:L{ln}", s.name),
+                    None => s.name.clone(),
+                })
+                .collect();
+            format!(" ({})", join_capped(&formatted, 5, ", "))
+        };
+        let via = if link.via_reexport.is_empty() {
+            String::new()
+        } else {
+            format!(" [via {}]", link.via_reexport.join(" -> "))
+        };
+        let rules = if link.violations.is_empty() {
+            String::new()
+        } else {
+            format!(" [{}]", link.violations.join(","))
+        };
+        lines.push(format!(
+            "- {} -> {}{sym_str}{via}{rules}",
+            link.from_file, link.to_file
+        ));
+    }
+    for reason in &report.violation_reasons {
+        lines.push(format!("! {reason}"));
     }
     apply_token_budget(&lines, opts.max_tokens, l.use_json_hint, l.more_word)
 }

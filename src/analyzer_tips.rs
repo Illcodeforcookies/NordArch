@@ -14,7 +14,7 @@ const GENERIC_DUP_NAMES: &[&str] = &[
     "App", "Main", "Index", "Props", "Theme",
 ];
 
-const ENTRYPOINT_SYMBOLS: &[&str] = &[
+pub(super) const ENTRYPOINT_SYMBOLS: &[&str] = &[
     "main",
     "Main",
     "Program",
@@ -85,6 +85,9 @@ pub(super) fn compute_contract_usage_for_file(
         let reexported_by_facade = facade_file.is_some_and(|ff| file_reexports_symbol(ff, &c.name));
         let declared_in_block = block.is_some_and(|b| b.symbols.iter().any(|s| s == &c.name));
 
+        let allowed_unused =
+            is_symbol_allowed_unused(&analysis.spec.rules.allow_unused, file.block_id.as_deref(), &c.name);
+
         let status = if ref_count > 0 {
             ContractUsageStatus::Used
         } else if is_facade_file || reexported_by_facade || declared_in_block {
@@ -94,6 +97,8 @@ pub(super) fn compute_contract_usage_for_file(
             || ENTRYPOINT_SYMBOLS.contains(&c.name.as_str())
         {
             ContractUsageStatus::Entrypoint
+        } else if allowed_unused {
+            ContractUsageStatus::Allowed
         } else {
             ContractUsageStatus::PossiblyUnused
         };
@@ -200,7 +205,19 @@ pub(super) fn check_possible_duplicates(
     }
 }
 
-fn is_entrypoint_file(path: &str) -> bool {
+pub(super) fn is_symbol_allowed_unused(
+    allow_list: &[String],
+    block_id: Option<&str>,
+    sym_name: &str,
+) -> bool {
+    let scoped = block_id.map(|bid| format!("{bid}::{sym_name}"));
+    allow_list.iter().any(|entry| {
+        let e = entry.trim();
+        e == sym_name || scoped.as_deref() == Some(e)
+    })
+}
+
+pub(super) fn is_entrypoint_file(path: &str) -> bool {
     let fname = path.rsplit('/').next().unwrap_or(path).to_ascii_lowercase();
     ENTRYPOINT_FILENAMES.contains(&fname.as_str())
 }

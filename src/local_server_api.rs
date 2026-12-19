@@ -1,16 +1,18 @@
 use crate::analyzer::{
-    apply_block_add, apply_block_update, apply_drift_approve_file, apply_drift_reject_file,
-    apply_ignored_cycle_toggle, apply_matrix_set, apply_proposal, build_trend_report,
-    compute_arch_diff, compute_block_contracts_bundle, compute_refs_report, compute_ui_model,
+    apply_allow_unused_toggle, apply_block_add, apply_block_update, apply_drift_approve_file,
+    apply_drift_reject_file, apply_ignored_cycle_toggle, apply_matrix_set, apply_proposal,
+    build_trend_report, compute_arch_diff, compute_block_contracts_bundle, compute_cleanup_report,
+    compute_edge_detail, compute_heat_report, compute_refs_report, compute_ui_model,
     evaluate_architecture_full, evaluate_architecture_with_docs, render_ui_model_svg,
     ArchitectureAnalysis, BlockAddInput, BlockUpdateInput, MatrixSetInput, PatchResult,
+    DEFAULT_HEAT_DAYS, DEFAULT_MIN_SHARED_COMMITS,
 };
 use crate::schema::ProposalPayload;
 use crate::storage::{
-    append_block_learning_md, collect_git_trend_points_with_fallback_spec,
+    append_block_learning_md, collect_git_heat_commits, collect_git_trend_points_with_fallback_spec,
     compute_workspace_fingerprint, compute_workspace_fingerprint_for_spec, delete_proposal,
     load_git_baseline, load_layout_spec, load_or_scan_project, load_proposal,
-    mutate_arch_atomic_in_root, resolve_default_base_ref,
+    mutate_arch_atomic_in_root, resolve_default_base_ref, MAX_HEAT_DAYS,
 };
 use serde::Deserialize;
 use tiny_http::Request;
@@ -36,6 +38,13 @@ struct DriftRejectBody {
 #[derive(Deserialize)]
 struct CycleIgnoreBody {
     cycle: String,
+    #[serde(default)]
+    restore: bool,
+}
+
+#[derive(Deserialize)]
+struct CleanupAllowBody {
+    key: String,
     #[serde(default)]
     restore: bool,
 }
@@ -147,6 +156,90 @@ pub(super) fn handle_refs_get(req: Request, raw_url: &str, state: &UiRuntimeStat
     }
 }
 
+pub(super) fn handle_cleanup_get(req: Request, raw_url: &str, state: &UiRuntimeState) {
+    let zone = query_param(raw_url, "zone")
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    let block = query_param(raw_url, "block")
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    let analysis = match load_current_analysis(state) {
+        Ok(a) => a,
+        Err(err) => {
+            respond_error(req, 500, &err);
+            return;
+        }
+    };
+    match compute_cleanup_report(&analysis, zone.as_deref(), block.as_deref()) {
+        Ok(report) => match serde_json::to_string(&report) {
+            Ok(json) => respond_json(req, 200, &json),
+            Err(e) => respond_error(req, 500, &format!("Serialiseringsfel: {e}")),
+        },
+        Err(err) => respond_error(req, 400, &err.message),
+    }
+}
+
+pub(super) fn handle_edge_get(req: Request, raw_url: &str, state: &UiRuntimeState) {
+    let from = query_param(raw_url, "from")
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    let to = query_param(raw_url, "to")
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    let (Some(from), Some(to)) = (from, to) else {
+        respond_error(req, 400, "Saknar query-parametrar 'from' och/eller 'to'.");
+        return;
+    };
+    let analysis = match load_current_analysis(state) {
+        Ok(a) => a,
+        Err(err) => {
+            respond_error(req, 500, &err);
+            return;
+        }
+    };
+    match compute_edge_detail(&analysis, &from, &to) {
+        Ok(report) => match serde_json::to_string(&report) {
+            Ok(json) => respond_json(req, 200, &json),
+            Err(e) => respond_error(req, 500, &format!("Serialiseringsfel: {e}")),
+        },
+        Err(err) => respond_error(req, 404, &err.message),
+    }
+}
+
+pub(super) fn handle_heat_get(req: Request, raw_url: &str, state: &UiRuntimeState) {
+    let parse_bounded = |key: &str, def: u64, max: u64| -> Result<u64, ()> {
+        match query_param(raw_url, key) {
+            None => Ok(def),
+            Some(raw) => raw.trim().parse::<u64>().ok().filter(|v| (1..=max).contains(v)).ok_or(()),
+        }
+    };
+    let Ok(days) = parse_bounded("days", DEFAULT_HEAT_DAYS as u64, MAX_HEAT_DAYS as u64) else {
+        return respond_error(req, 400, "Ogiltigt 'days'-värde (kräver 1–3650).");
+    };
+    let Ok(min_commits) = parse_bounded("min_commits", DEFAULT_MIN_SHARED_COMMITS as u64, 100) else {
+        return respond_error(req, 400, "Ogiltigt 'min_commits'-värde (kräver 1–100).");
+    };
+    let zone = query_param(raw_url, "zone").map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    let analysis = match load_current_analysis(state) {
+        Ok(a) => a,
+        Err(err) => return respond_error(req, 500, &err),
+    };
+    let commits = match collect_git_heat_commits(&state.config.project_root, days as u32) {
+        Ok(c) => c,
+        Err(err) => {
+            let body = serde_json::json!({ "available": false, "days": days, "reason_code": "no_git_repo", "reason": err.to_string() }).to_string();
+            return respond_json(req, 200, &body);
+        }
+    };
+    match compute_heat_report(&analysis, &commits, days as u32, min_commits as usize, zone.as_deref()) {
+        Ok(report) => {
+            let body = serde_json::json!({ "available": true, "report": report }).to_string();
+            respond_json(req, 200, &body);
+        }
+        Err(err) => respond_error(req, 400, &err.message),
+    }
+}
+
 pub(super) fn handle_diff_get(req: Request, raw_url: &str, state: &UiRuntimeState) {
     let config = &state.config;
     let requested = query_param(raw_url, "base")
@@ -206,6 +299,7 @@ pub(super) fn handle_write_post(req: Request, path: &str, config: &UiServerConfi
         "/api/block/update" => handle_block_update(&body, config),
         "/api/matrix" => handle_matrix_set(&body, config),
         "/api/cycle/ignore" => handle_cycle_ignore(&body, config),
+        "/api/cleanup/allow" => handle_cleanup_allow(&body, config),
         "/api/drift/approve" => handle_drift_approve(&body, config),
         "/api/drift/reject" => handle_drift_reject(&body, config),
         _ => {
@@ -338,6 +432,11 @@ fn handle_matrix_set(body: &[u8], config: &UiServerConfig) -> Result<PatchResult
 fn handle_cycle_ignore(body: &[u8], config: &UiServerConfig) -> Result<PatchResult, ApiWriteErr> {
     let input: CycleIgnoreBody = parse_json(body)?;
     mutate_with_validation(config, |spec| apply_ignored_cycle_toggle(spec, &input.cycle, !input.restore))
+}
+
+fn handle_cleanup_allow(body: &[u8], config: &UiServerConfig) -> Result<PatchResult, ApiWriteErr> {
+    let input: CleanupAllowBody = parse_json(body)?;
+    mutate_with_validation(config, |spec| apply_allow_unused_toggle(spec, &input.key, !input.restore))
 }
 
 fn handle_drift_approve(body: &[u8], config: &UiServerConfig) -> Result<PatchResult, ApiWriteErr> {

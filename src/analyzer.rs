@@ -8,6 +8,8 @@ use std::collections::{BTreeMap, BTreeSet};
 mod analyzer_api;
 #[path = "analyzer_brief.rs"]
 mod analyzer_brief;
+#[path = "analyzer_cleanup.rs"]
+mod analyzer_cleanup;
 #[path = "analyzer_cycle_cut.rs"]
 mod analyzer_cycle_cut;
 #[path = "analyzer_diff.rs"]
@@ -16,8 +18,12 @@ mod analyzer_diff;
 mod analyzer_doc_health;
 #[path = "analyzer_docs.rs"]
 mod analyzer_docs;
+#[path = "analyzer_edge_why.rs"]
+mod analyzer_edge_why;
 #[path = "analyzer_graph.rs"]
 mod analyzer_graph;
+#[path = "analyzer_heat.rs"]
+mod analyzer_heat;
 #[path = "analyzer_init.rs"]
 mod analyzer_init;
 #[path = "analyzer_init_blocks.rs"]
@@ -32,6 +38,8 @@ mod analyzer_lenses;
 mod analyzer_matcher;
 #[path = "analyzer_patch.rs"]
 mod analyzer_patch;
+#[path = "analyzer_patch_rules.rs"]
+mod analyzer_patch_rules;
 #[path = "analyzer_path.rs"]
 mod analyzer_path;
 #[path = "analyzer_query.rs"]
@@ -73,9 +81,18 @@ pub use analyzer_brief::{
     attach_brief_learnings, compute_brief_report, BriefMatrixItem, BriefNeighborContracts,
     BriefReport,
 };
+pub use analyzer_cleanup::{
+    compute_cleanup_report, CleanupReport, DeprecatedBlockStatus, UnusedFileCandidate,
+    UnusedSymbolCandidate,
+};
 pub use analyzer_cycle_cut::{compute_cycle_cuts, cycle_cuts_for_block};
 pub use analyzer_doc_health::{
     check_doc_health, default_learning_doc_path, parse_learning_bullets,
+};
+pub use analyzer_edge_why::{compute_edge_detail, EdgeDetailReport, EdgeFileLink, EdgeSymbolHit};
+pub use analyzer_heat::{
+    compute_heat_report, BlockHeatEntry, GitCommitTouch, GitFileTouch, HeatReport,
+    HiddenCouplingEntry, HotFileEntry, DEFAULT_HEAT_DAYS, DEFAULT_MIN_SHARED_COMMITS,
 };
 pub use analyzer_tests_map::compute_block_tests;
 pub use analyzer_diff::{
@@ -98,9 +115,12 @@ pub use analyzer_lenses::{
     MatrixCellReport, MatrixCellStatus, MatrixEntry, MatrixReport,
 };
 pub use analyzer_patch::{
-    apply_allow_duplicate, apply_block_add, apply_block_update, apply_drift_approve_file,
-    apply_drift_reject_file, apply_ignored_cycle_toggle, apply_matrix_set, apply_proposal,
-    BlockAddInput, BlockUpdateInput, MatrixSetInput, PatchResult,
+    apply_block_add, apply_block_update, apply_drift_approve_file, apply_drift_reject_file,
+    apply_proposal, BlockAddInput, BlockUpdateInput,
+};
+pub use analyzer_patch_rules::{
+    apply_allow_duplicate, apply_allow_unused_toggle, apply_ignored_cycle_toggle, apply_matrix_set,
+    MatrixSetInput, PatchResult,
 };
 pub use analyzer_refs::{
     compute_refs_report, ContractUsage, ContractUsageStatus, RefKind, RefsReport, SymbolDefinition,
