@@ -255,6 +255,26 @@ pub(super) fn validate_docs(
     Ok(())
 }
 
+pub(super) fn validate_exclude_paths(paths: &[String]) -> Result<(), SchemaError> {
+    for p in paths {
+        let norm = super::schema_types::normalize_rel_path(p);
+        if !is_safe_rel_path(p) || norm == "." || norm == "**" {
+            return Err(SchemaError::new(format!(
+                "meta.exclude_paths innehåller ogiltig relativ sökväg '{p}'."
+            )));
+        }
+        globset::GlobBuilder::new(&norm)
+            .literal_separator(true)
+            .build()
+            .map_err(|e| {
+                SchemaError::new(format!(
+                    "meta.exclude_paths innehåller ogiltigt globmönster '{p}': {e}"
+                ))
+            })?;
+    }
+    Ok(())
+}
+
 pub(super) fn validate_rejected_paths(paths: &[String]) -> Result<(), SchemaError> {
     for p in paths {
         if !is_safe_rel_path(p) {

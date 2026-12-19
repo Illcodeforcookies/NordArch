@@ -1,10 +1,15 @@
-use super::{AnalyzerError, ArchitectureAnalysis, BlockMatcher};
+use super::{AnalyzerError, ArchitectureAnalysis, BlockMatcher, ExcludeMatcher};
 use crate::schema::normalize_rel_path;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub const DEFAULT_HEAT_DAYS: u32 = 30;
 pub const DEFAULT_MIN_SHARED_COMMITS: usize = 2;
+pub const MAX_HEAT_COMMITS: usize = 2000;
+
+fn default_heat_commit_limit() -> usize {
+    MAX_HEAT_COMMITS
+}
 
 const MAX_BLOCKS_PER_COCHANGE_COMMIT: usize = 8;
 const MAX_FILES_PER_COCHANGE_COMMIT: usize = 50;
@@ -72,6 +77,10 @@ pub struct HeatReport {
     pub min_shared_commits: usize,
     pub zone_filter: Option<String>,
     pub total_commits: usize,
+    #[serde(default = "default_heat_commit_limit")]
+    pub commit_limit: usize,
+    #[serde(default)]
+    pub commit_limit_reached: bool,
     pub analyzed_commits: usize,
     pub cochange_commits: usize,
     pub skipped_bulk_commits: usize,
@@ -156,6 +165,7 @@ pub fn compute_heat_report(
     window_days: u32,
     min_shared_commits: usize,
     zone_filter: Option<&str>,
+    commit_limit_reached: bool,
 ) -> Result<HeatReport, AnalyzerError> {
     let norm_zone = zone_filter.map(str::trim).filter(|s| !s.is_empty());
     if let Some(zf) = norm_zone {
@@ -165,6 +175,7 @@ pub fn compute_heat_report(
     }
 
     let matcher = BlockMatcher::new(&analysis.spec)?;
+    let exclude = ExcludeMatcher::new(&analysis.spec)?;
     let block_zone: BTreeMap<&str, &str> = analysis
         .spec
         .blocks
@@ -197,6 +208,11 @@ pub fn compute_heat_report(
         .filter(|c| seen_hashes.insert(c.hash.as_str()))
         .collect();
     unique_commits.sort_by(|a, b| a.date.cmp(&b.date).then_with(|| a.hash.cmp(&b.hash)));
+    let limit_reached = commit_limit_reached || unique_commits.len() > MAX_HEAT_COMMITS;
+    if unique_commits.len() > MAX_HEAT_COMMITS {
+        let excess = unique_commits.len() - MAX_HEAT_COMMITS;
+        unique_commits.drain(..excess);
+    }
 
     for commit in &unique_commits {
         let mut touched_by_block: BTreeMap<String, BTreeMap<String, (usize, usize)>> =
@@ -205,6 +221,9 @@ pub fn compute_heat_report(
 
         for file in &commit.files {
             let norm_path = normalize_rel_path(&file.path);
+            if exclude.is_excluded(&norm_path) {
+                continue;
+            }
             let Some(block_id) = matcher.match_path(&norm_path) else {
                 continue;
             };
@@ -405,6 +424,8 @@ pub fn compute_heat_report(
         min_shared_commits: min_shared,
         zone_filter: norm_zone.map(str::to_string),
         total_commits: unique_commits.len(),
+        commit_limit: MAX_HEAT_COMMITS,
+        commit_limit_reached: limit_reached,
         analyzed_commits,
         cochange_commits,
         skipped_bulk_commits,

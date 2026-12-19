@@ -14,6 +14,7 @@ fn sample_spec() -> ArchSpec {
             project: "LayoutTest".to_string(),
             languages: vec!["rust".to_string()],
             roots: vec!["src".to_string()],
+            exclude_paths: vec![],
         },
         rules: RulesSpec {
             max_file_lines: 600,
@@ -318,6 +319,7 @@ fn ui_model_500_nodes_has_zero_overlaps_and_fast_layout() {
             project: "Stress500".to_string(),
             languages: vec!["rust".to_string()],
             roots: vec!["src".to_string()],
+            exclude_paths: vec![],
         },
         rules: RulesSpec {
             max_file_lines: 600,

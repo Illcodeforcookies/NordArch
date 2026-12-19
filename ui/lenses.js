@@ -435,6 +435,13 @@ export function updateTopbarView(els, appState) {
     els.countHeat.textContent = String(hCount);
     els.countHeat.classList.toggle("hidden", !hRep);
   }
+  const heatLegendActive = Boolean(
+    appState.showHeat &&
+    appState.heatState?.available &&
+    appState.heatState?.report &&
+    (appState.heatState.report.blocks || []).length > 0
+  );
+  els.legendHeatGroup?.classList.toggle("hidden", !heatLegendActive);
   els.btnTheme.classList.toggle("active", appState.theme === "colorblind");
   els.btnTheme.setAttribute("aria-pressed", String(appState.theme === "colorblind"));
   if (els.selectTheme) els.selectTheme.value = appState.theme;

@@ -93,6 +93,7 @@ pub use analyzer_edge_why::{compute_edge_detail, EdgeDetailReport, EdgeFileLink,
 pub use analyzer_heat::{
     compute_heat_report, BlockHeatEntry, GitCommitTouch, GitFileTouch, HeatReport,
     HiddenCouplingEntry, HotFileEntry, DEFAULT_HEAT_DAYS, DEFAULT_MIN_SHARED_COMMITS,
+    MAX_HEAT_COMMITS,
 };
 pub use analyzer_tests_map::compute_block_tests;
 pub use analyzer_diff::{
@@ -101,7 +102,7 @@ pub use analyzer_diff::{
 pub use analyzer_init::generate_initial_arch;
 pub use analyzer_layout::compute_ui_model;
 pub use analyzer_layout_edges::{attach_block_learnings, attach_block_tests, attach_solutions};
-pub use analyzer_matcher::BlockMatcher;
+pub use analyzer_matcher::{BlockMatcher, ExcludeMatcher};
 pub use analyzer_query::attach_focus_tests;
 pub use analyzer_setup::{
     plan_project_setup, SetupExistingState, SetupFileAction, SetupPlan, SetupStepStatus,
@@ -119,8 +120,8 @@ pub use analyzer_patch::{
     apply_proposal, BlockAddInput, BlockUpdateInput,
 };
 pub use analyzer_patch_rules::{
-    apply_allow_duplicate, apply_allow_unused_toggle, apply_ignored_cycle_toggle, apply_matrix_set,
-    MatrixSetInput, PatchResult,
+    apply_allow_duplicate, apply_allow_unused_toggle, apply_exclude_path_toggle,
+    apply_ignored_cycle_toggle, apply_matrix_set, MatrixSetInput, PatchResult,
 };
 pub use analyzer_refs::{
     compute_refs_report, ContractUsage, ContractUsageStatus, RefKind, RefsReport, SymbolDefinition,
@@ -163,11 +164,16 @@ pub fn evaluate_architecture_full(
         .map_err(|e| AnalyzerError::new(e.to_string()))?;
     let norm_spec = spec.normalized();
     let matcher = BlockMatcher::new(&norm_spec)?;
+    let exclude = ExcludeMatcher::new(&norm_spec)?;
 
     let mut files_by_path: BTreeMap<String, ObservedFile> = BTreeMap::new();
     for raw in raw_files {
+        let norm_path = normalize_rel_path(&raw.path);
+        if exclude.is_excluded(&norm_path) {
+            continue;
+        }
         let mut f = raw.clone();
-        f.path = normalize_rel_path(&f.path);
+        f.path = norm_path;
         f.block_id = matcher.match_path(&f.path);
         f.imports.sort();
         f.imports.dedup();

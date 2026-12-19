@@ -235,11 +235,13 @@ fn computes_block_heat_and_hidden_couplings_deterministically() {
     ];
 
     let rep_a =
-        compute_heat_report(&analysis, &commits, 30, DEFAULT_MIN_SHARED_COMMITS, None).unwrap();
+        compute_heat_report(&analysis, &commits, 30, DEFAULT_MIN_SHARED_COMMITS, None, false)
+            .unwrap();
     let mut rev_commits = commits.clone();
     rev_commits.reverse();
     let rep_b =
-        compute_heat_report(&analysis, &rev_commits, 30, DEFAULT_MIN_SHARED_COMMITS, None).unwrap();
+        compute_heat_report(&analysis, &rev_commits, 30, DEFAULT_MIN_SHARED_COMMITS, None, false)
+            .unwrap();
     assert_eq!(rep_a, rep_b, "Rapporten måste vara deterministisk oavsett commit-ordning");
 
     assert_eq!(rep_a.total_commits, 6);
@@ -264,12 +266,18 @@ fn computes_block_heat_and_hidden_couplings_deterministically() {
     assert_eq!(alpha.heat_level, 3);
     assert_eq!(alpha.hot_files[0].path, "src/alpha/mod.py");
 
-    let core_only =
-        compute_heat_report(&analysis, &commits, 30, DEFAULT_MIN_SHARED_COMMITS, Some("core"))
-            .unwrap();
+    let core_only = compute_heat_report(
+        &analysis,
+        &commits,
+        30,
+        DEFAULT_MIN_SHARED_COMMITS,
+        Some("core"),
+        false,
+    )
+    .unwrap();
     assert_eq!(core_only.blocks.len(), 2);
     assert_eq!(core_only.hidden_couplings.len(), 1);
-    assert!(compute_heat_report(&analysis, &commits, 30, 2, Some("nope")).is_err());
+    assert!(compute_heat_report(&analysis, &commits, 30, 2, Some("nope"), false).is_err());
 }
 
 #[test]
@@ -337,7 +345,7 @@ fn solo_commits_dilute_confidence_and_over_8_blocks_skip_cochange() {
         files: (0..9).map(|i| touch(&format!("src/b{i}/mod.py"), 1, 0)).collect(),
     });
 
-    let rep = compute_heat_report(&analysis, &commits, 30, 2, None).unwrap();
+    let rep = compute_heat_report(&analysis, &commits, 30, 2, None, false).unwrap();
     assert_eq!(rep.skipped_bulk_commits, 2);
     assert!(rep.hidden_couplings.is_empty(), "Falsk koppling trots 18 ensam-commits: {:?}", rep.hidden_couplings);
 }

@@ -111,6 +111,12 @@ export function createPanelHandlers({
     onRestoreUnused(key) {
       return actions.restoreUnused(key);
     },
+    onAddExcludePath(pattern) {
+      return actions.addExcludePath(pattern);
+    },
+    onRemoveExcludePath(pattern) {
+      return actions.removeExcludePath(pattern);
+    },
     onIntentChange(text) {
       appState.customIntent = text;
     },

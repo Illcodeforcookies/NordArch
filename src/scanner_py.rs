@@ -1,5 +1,7 @@
 #[path = "scanner_py_contracts.rs"]
 mod scanner_py_contracts;
+#[path = "scanner_py_pep701.rs"]
+mod scanner_py_pep701;
 #[path = "scanner_py_refs.rs"]
 mod scanner_py_refs;
 
@@ -10,8 +12,33 @@ use std::collections::{BTreeMap, BTreeSet};
 pub fn scan_python_source(rel_path: &str, source: &str) -> Result<ScanResult, ScanError> {
     let norm_path = normalize_rel_path(rel_path);
     let clean = strip_utf8_bom(source);
-    let suite = ast::Suite::parse(clean, &norm_path)
-        .map_err(|e| ScanError::new(&norm_path, format!("Ogiltig Python-syntax: {e}")))?;
+    let (suite, rewritten) = match ast::Suite::parse(clean, &norm_path) {
+        Ok(s) => (s, None),
+        Err(orig_err) => {
+            let err_msg = orig_err.to_string();
+            let fallback = err_msg
+                .contains("f-string")
+                .then(|| scanner_py_pep701::normalize_pep701_fstrings(clean))
+                .flatten();
+            if let Some(norm_src) = fallback {
+                match ast::Suite::parse(&norm_src, &norm_path) {
+                    Ok(s) => (s, Some(norm_src)),
+                    Err(_) => {
+                        return Err(ScanError::new(
+                            &norm_path,
+                            format!("Ogiltig Python-syntax: {err_msg}"),
+                        ));
+                    }
+                }
+            } else {
+                return Err(ScanError::new(
+                    &norm_path,
+                    format!("Ogiltig Python-syntax: {err_msg}"),
+                ));
+            }
+        }
+    };
+    let parsed_source = rewritten.as_deref().unwrap_or(clean);
 
     let is_init_py = norm_path == "__init__.py" || norm_path.ends_with("/__init__.py");
     let mut ctx = PyCollector {
@@ -26,7 +53,8 @@ pub fn scan_python_source(rel_path: &str, source: &str) -> Result<ScanResult, Sc
     ctx.walk_suite(&suite, true);
 
     let reexports = ctx.finish_reexports();
-    let contracts = scanner_py_contracts::extract_py_contracts(clean, &suite, ctx.dunder_all.as_ref());
+    let contracts =
+        scanner_py_contracts::extract_py_contracts(parsed_source, &suite, ctx.dunder_all.as_ref());
     let refs = scanner_py_refs::extract_py_refs(&suite, &ctx.imports);
     Ok(ScanResult {
         path: norm_path,

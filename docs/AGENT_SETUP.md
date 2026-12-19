@@ -35,6 +35,10 @@ nordarch check --strict
   - Hitta vem som använder en symbol (fil, radnummer, roll): `nordarch refs <symbol>`
   - Räkna sprängradie före gränssnittsändring: `nordarch impact <kloss>`
   - Pröva om import är tillåten före ny koppling: `nordarch path <A> <B>`
+  - Förklara exakta filer och symboler bakom pilen A -> B: `nordarch why <A> <B>`
+  - Samlad städkoll (oanvända filer, publika delar, utgående klossar): `nordarch cleanup`
+  - Ändringshetta & dolda Git-kopplingar (skrivskyddat): `nordarch heat [--days 30|90]`
+  - Undanta tredjeparts-/genererade sökvägar i `meta.exclude_paths`: `nordarch exclude add|remove <mönster>` *(primärt för importerad tredjepartskod eller genererade filer — **använd aldrig** för att dölja cirklar, radgränsbrott eller andra arkitekturfel i projektets egen kod).*
   - Visa flödesbudget eller kantfallsluckor: `nordarch flow [id]` / `nordarch matrix --gaps`
   - Jämför mot Git-baslinje & hälsotrend: `nordarch diff --base main --strict` / `nordarch trend --limit 6`
   - Lämna förslag till Morgonfacket (utan att mutera `docs/arch.json`): `nordarch proposal add ...` (t.ex. `learning <kloss> --rule "..."` eller `allow-dup <symbol>`)
@@ -58,6 +62,10 @@ nordarch check --strict
   - Find cross-file references & callers for a symbol: `nordarch refs <symbol>`
   - Check blast radius before API changes: `nordarch impact <block>`
   - Verify whether A may import B: `nordarch path <A> <B>`
+  - Explain exact files and symbols behind edge A -> B: `nordarch why <A> <B>`
+  - Combined cleanup hints (unused files/symbols, deprecated blocks): `nordarch cleanup`
+  - Change heat & hidden Git couplings (read-only): `nordarch heat [--days 30|90]`
+  - Exclude third-party/generated paths in `meta.exclude_paths`: `nordarch exclude add|remove <pattern>` *(primarily for imported third-party code or generated files — **never** use it to hide cycles, line-limit violations, or other architecture issues in your own code).*
   - Inspect flow budgets or matrix gaps: `nordarch flow [id]` / `nordarch matrix --gaps`
   - Compare against Git base & health trend: `nordarch diff --base main --strict` / `nordarch trend --limit 6`
   - Submit proposals to Morning Inbox (without mutating `docs/arch.json`): `nordarch proposal add ...` (e.g. `learning <block> --rule "..."` or `allow-dup <symbol>`)

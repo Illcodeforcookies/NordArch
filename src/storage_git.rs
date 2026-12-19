@@ -3,7 +3,7 @@ use super::{
     apply_cs_projects_to_files, detect_enabled_language, is_pure_test_path,
     scan_bytes_to_observed, EnabledLangs, StorageError, IGNORED_DIRS,
 };
-use crate::analyzer::BlockMatcher;
+use crate::analyzer::{BlockMatcher, ExcludeMatcher};
 use crate::scanner_cs::parse_csproj_usings;
 use crate::schema::{
     is_safe_rel_path, merge_arch_includes, normalize_rel_path, ArchIncludeSpec, ArchSpec,
@@ -50,7 +50,7 @@ pub fn resolve_default_base_ref(project_root: &Path) -> Result<String, StorageEr
     ))
 }
 
-fn verify_commit_exists(project_root: &Path, git_ref: &str) -> bool {
+pub(super) fn verify_commit_exists(project_root: &Path, git_ref: &str) -> bool {
     let rev = format!("{git_ref}^{{commit}}");
     Command::new("git")
         .arg("-C")
@@ -87,13 +87,9 @@ fn normalize_abs_cmp(p: &Path) -> String {
     stripped.trim_end_matches('/').to_string()
 }
 
-pub(super) fn resolve_repo_prefix_and_verify(
-    project_root: &Path,
-    git_ref: &str,
-) -> Result<(PathBuf, String), StorageError> {
-    let rev = format!("{git_ref}^{{commit}}");
-    let raw = run_git_bytes(project_root, &["rev-parse", "--show-toplevel", "--verify", &rev])
-        .map_err(|_| StorageError::new(format!("Okänd Git-commit/branch: '{git_ref}'.")))?;
+pub(super) fn resolve_repo_prefix(project_root: &Path) -> Result<(PathBuf, String), StorageError> {
+    let raw = run_git_bytes(project_root, &["rev-parse", "--show-toplevel"])
+        .map_err(|_| StorageError::new("Mappen ligger inte i ett Git-repo."))?;
     let out_str = String::from_utf8_lossy(&raw);
     let top_str = out_str
         .lines()
@@ -112,6 +108,16 @@ pub(super) fn resolve_repo_prefix_and_verify(
         StorageError::new("Projektroten ligger utanför Git-repots toplevel.")
     })?;
     Ok((canon_root, repo_prefix))
+}
+
+pub(super) fn resolve_repo_prefix_and_verify(
+    project_root: &Path,
+    git_ref: &str,
+) -> Result<(PathBuf, String), StorageError> {
+    if !verify_commit_exists(project_root, git_ref) {
+        return Err(StorageError::new(format!("Okänd Git-commit/branch: '{git_ref}'.")));
+    }
+    resolve_repo_prefix(project_root)
 }
 
 fn resolve_repo_paths_and_verify(
@@ -301,6 +307,7 @@ pub(super) fn scan_git_tree_for_spec(
     spec: &ArchSpec,
 ) -> Result<ObservedSnapshot, StorageError> {
     let matcher = BlockMatcher::new(spec).map_err(|e| StorageError::new(e.to_string()))?;
+    let exclude = ExcludeMatcher::new(spec).map_err(|e| StorageError::new(e.to_string()))?;
     let lang_flags = EnabledLangs::from_spec(&spec.meta.languages);
 
     let tree_raw = run_git_bytes(project_root, &["ls-tree", "-r", "-z", "--name-only", valid_ref])?;
@@ -317,7 +324,10 @@ pub(super) fn scan_git_tree_for_spec(
         } else {
             continue;
         };
-        if norm_rel.split('/').any(|s| IGNORED_DIRS.contains(&s)) || is_pure_test_path(&norm_rel) {
+        if norm_rel.split('/').any(|s| IGNORED_DIRS.contains(&s))
+            || is_pure_test_path(&norm_rel)
+            || exclude.is_excluded(&norm_rel)
+        {
             continue;
         }
         if lang_flags.cs && norm_rel.to_ascii_lowercase().ends_with(".csproj") {

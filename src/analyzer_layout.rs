@@ -254,6 +254,7 @@ pub fn compute_ui_model(
         flows: spec.flows.clone(),
         git_base_ref: None,
         ignored_cycles: spec.rules.ignored_cycles.clone(),
+        exclude_paths: spec.meta.exclude_paths.clone(),
         findings: analysis.report.findings.clone(),
     }
 }

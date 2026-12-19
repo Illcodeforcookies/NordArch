@@ -107,6 +107,7 @@ where
 
     let mut next_root = raw_root.clone();
     next_root.meta = merged_after.meta.clone();
+    next_root.meta.exclude_paths.clear();
     next_root.rules.max_file_lines = merged_after.rules.max_file_lines;
     next_root.rules.allow_cycles = merged_after.rules.allow_cycles;
     next_root.rules.unmapped_file_mode = merged_after.rules.unmapped_file_mode;
@@ -126,6 +127,7 @@ where
         .iter()
         .map(|f| {
             let mut empty = f.spec.clone();
+            empty.exclude_paths.clear();
             empty.forbid_tag_deps.clear();
             empty.rejected_paths.clear();
             empty.allow_duplicate_symbols.clear();
@@ -174,6 +176,14 @@ where
             next_frags[idx].docs.push(d);
         } else {
             next_root.docs.push(d);
+        }
+    }
+    for p in merged_after.meta.exclude_paths {
+        let norm = normalize_rel_path(&p);
+        if let Some(&idx) = owners.exclude_paths.get(&norm) {
+            next_frags[idx].exclude_paths.push(norm);
+        } else {
+            next_root.meta.exclude_paths.push(norm);
         }
     }
     for r in merged_after.rules.forbid_tag_deps {
@@ -257,6 +267,7 @@ struct IncludeOwnershipMaps {
     zones: BTreeMap<String, usize>,
     flows: BTreeMap<String, usize>,
     docs: BTreeMap<String, usize>,
+    exclude_paths: BTreeMap<String, usize>,
     tags: BTreeMap<crate::schema::ForbidTagRule, usize>,
     rejected: BTreeMap<String, usize>,
     duplicates: BTreeMap<String, usize>,
@@ -283,6 +294,9 @@ fn build_ownership_maps(frags: &[LoadedFragment]) -> IncludeOwnershipMaps {
         }
         for d in norm.docs {
             owners.docs.entry(d.id).or_insert(idx);
+        }
+        for p in norm.exclude_paths {
+            owners.exclude_paths.entry(p).or_insert(idx);
         }
         for r in norm.forbid_tag_deps {
             owners.tags.entry(r).or_insert(idx);

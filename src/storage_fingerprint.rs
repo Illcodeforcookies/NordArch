@@ -1,6 +1,7 @@
 use super::storage_includes::load_arch_with_include_paths;
 use super::storage_scan::{detect_enabled_language, is_ignored_dir, is_pure_test_path, EnabledLangs};
-use super::{join_rel_os_path, StorageError};
+use super::{is_excluded_dir_entry, join_rel_os_path, StorageError};
+use crate::analyzer::ExcludeMatcher;
 use crate::schema::{normalize_rel_path, ArchSpec};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -20,14 +21,14 @@ pub fn compute_workspace_fingerprint(
     proposals_dir: Option<&Path>,
 ) -> Result<WorkspaceFingerprint, StorageError> {
     let (spec, inc_paths) = load_arch_with_include_paths(project_root, arch_path)?;
-    Ok(compute_workspace_fingerprint_for_spec(
+    compute_workspace_fingerprint_for_spec(
         project_root,
         &spec,
         Some(arch_path),
         &inc_paths,
         layout_path,
         proposals_dir,
-    ))
+    )
 }
 
 pub fn compute_workspace_fingerprint_for_spec(
@@ -37,7 +38,8 @@ pub fn compute_workspace_fingerprint_for_spec(
     inc_paths: &[PathBuf],
     layout_path: Option<&Path>,
     proposals_dir: Option<&Path>,
-) -> WorkspaceFingerprint {
+) -> Result<WorkspaceFingerprint, StorageError> {
+    let exclude = ExcludeMatcher::new(spec).map_err(|e| StorageError::new(e.to_string()))?;
     let lang_flags = EnabledLangs::from_spec(&spec.meta.languages);
     let mut entries: BTreeSet<(String, u64, u128)> = BTreeSet::new();
 
@@ -75,13 +77,16 @@ pub fn compute_workspace_fingerprint_for_spec(
     let mut source_count = 0usize;
     for raw_root in &spec.meta.roots {
         let norm_root = normalize_rel_path(raw_root);
+        if norm_root != "." && exclude.is_excluded_dir(&norm_root) {
+            continue;
+        }
         let start = join_rel_os_path(project_root, &norm_root);
         if !start.exists() {
             continue;
         }
         for entry in WalkDir::new(&start)
             .into_iter()
-            .filter_entry(|e| !is_ignored_dir(e))
+            .filter_entry(|e| !is_ignored_dir(e) && !is_excluded_dir_entry(project_root, e, &exclude))
         {
             let Ok(entry) = entry else {
                 continue;
@@ -93,7 +98,7 @@ pub fn compute_workspace_fingerprint_for_spec(
                 continue;
             };
             let rel_norm = normalize_rel_path(&rel.to_string_lossy());
-            if is_pure_test_path(&rel_norm) {
+            if is_pure_test_path(&rel_norm) || exclude.is_excluded(&rel_norm) {
                 continue;
             }
             let is_csproj = rel_norm.to_ascii_lowercase().ends_with(".csproj");
@@ -122,10 +127,10 @@ pub fn compute_workspace_fingerprint_for_spec(
         hash = fnv1a_bytes(hash, &mtime.to_le_bytes());
     }
 
-    WorkspaceFingerprint {
+    Ok(WorkspaceFingerprint {
         fingerprint: format!("{hash:016x}"),
         file_count: source_count,
-    }
+    })
 }
 
 fn record_file_meta(key: &str, path: &Path, entries: &mut BTreeSet<(String, u64, u128)>) {

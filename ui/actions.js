@@ -346,6 +346,21 @@ export function createActionController({ backdrop, modal, getModel, getLang, onM
     }
   }
 
+  async function setExcludePath(rawPattern, remove) {
+    if (!guardWritable()) return { ok: false };
+    const pattern = String(rawPattern || "").trim();
+    if (!pattern) return { ok: false };
+    try {
+      await postJson("/api/exclude", { pattern, remove });
+      showToast(t(getLang(), remove ? "exclude.removed_toast" : "exclude.added_toast", { pattern }));
+      await onMutated({});
+      return { ok: true };
+    } catch (err) {
+      showToast(err.message);
+      return { ok: false, error: err.message };
+    }
+  }
+
   backdrop?.addEventListener("click", (ev) => {
     if (ev.target === backdrop) close();
   });
@@ -363,5 +378,7 @@ export function createActionController({ backdrop, modal, getModel, getLang, onM
     restoreCycle: (cycle) => setIgnoredCycle(cycle, true),
     allowUnused: (key) => setAllowUnused(key, false),
     restoreUnused: (key) => setAllowUnused(key, true),
+    addExcludePath: (pattern) => setExcludePath(pattern, false),
+    removeExcludePath: (pattern) => setExcludePath(pattern, true),
   };
 }

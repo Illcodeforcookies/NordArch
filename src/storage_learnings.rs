@@ -1,6 +1,6 @@
-use super::storage_write::{write_bytes_atomic, FileLock};
-use super::{is_ignored_dir, join_rel_os_path, StorageError};
-use crate::analyzer::{default_learning_doc_path, parse_learning_bullets};
+use super::storage_scan::{is_excluded_dir_entry, is_ignored_dir, join_rel_os_path};
+use super::storage_write::{write_bytes_atomic, FileLock, StorageError};
+use crate::analyzer::{default_learning_doc_path, parse_learning_bullets, ExcludeMatcher};
 use crate::schema::{is_safe_rel_path, is_valid_id, normalize_rel_path, strip_utf8_bom, ArchSpec};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -135,6 +135,16 @@ pub fn load_block_learnings(
 }
 
 pub fn discover_unindexed_docs(project_root: &Path, spec: &ArchSpec) -> Vec<String> {
+    let exclude = ExcludeMatcher::new(spec)
+        .unwrap_or_else(|_| ExcludeMatcher::from_valid_patterns(&spec.meta.exclude_paths));
+    discover_unindexed_docs_with_exclude(project_root, spec, &exclude)
+}
+
+pub(super) fn discover_unindexed_docs_with_exclude(
+    project_root: &Path,
+    spec: &ArchSpec,
+    exclude: &ExcludeMatcher,
+) -> Vec<String> {
     let docs_dir = project_root.join("docs");
     if !docs_dir.is_dir() {
         return Vec::new();
@@ -150,7 +160,11 @@ pub fn discover_unindexed_docs(project_root: &Path, spec: &ArchSpec) -> Vec<Stri
     let walker = WalkDir::new(&docs_dir)
         .follow_links(false)
         .into_iter()
-        .filter_entry(|e| !is_ignored_dir(e) && !is_learnings_dir(project_root, e));
+        .filter_entry(|e| {
+            !is_ignored_dir(e)
+                && !is_learnings_dir(project_root, e)
+                && !is_excluded_dir_entry(project_root, e, exclude)
+        });
 
     for entry in walker.flatten() {
         if !entry.file_type().is_file() {
@@ -160,7 +174,7 @@ pub fn discover_unindexed_docs(project_root: &Path, spec: &ArchSpec) -> Vec<Stri
             continue;
         };
         let norm_rel = normalize_rel_path(&rel.to_string_lossy());
-        if !norm_rel.to_ascii_lowercase().ends_with(".md") {
+        if exclude.is_excluded(&norm_rel) || !norm_rel.to_ascii_lowercase().ends_with(".md") {
             continue;
         }
         if norm_rel.starts_with("docs/learnings/") {

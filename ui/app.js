@@ -24,7 +24,7 @@ const els = {
   btnDocs: byId("btn-docs"), countDocs: byId("count-docs"), btnTrend: byId("btn-trend"), btnCleanup: byId("btn-cleanup"), countCleanup: byId("count-cleanup"),
   btnHeat: byId("btn-heat"), countHeat: byId("count-heat"), heatWindowGroup: byId("heat-window-group"), btnHeat30: byId("btn-heat-30"), btnHeat90: byId("btn-heat-90"),
   btnExportPng: byId("btn-export-png"), btnExportSvg: byId("btn-export-svg"),
-  btnSearch: byId("btn-search"), btnFit: byId("btn-fit"), btnLive: byId("btn-live"), btnLegendHelp: byId("btn-legend-help"),
+  btnSearch: byId("btn-search"), btnFit: byId("btn-fit"), btnLive: byId("btn-live"), btnLegendHelp: byId("btn-legend-help"), legendHeatGroup: byId("legend-heat-group"),
   btnResetLayout: byId("btn-reset-layout"), btnTheme: byId("btn-theme"), selectTheme: byId("select-theme"),
   btnGhost: byId("btn-ghost"), ghostRefGroup: byId("ghost-ref-group"), ghostBaseInput: byId("ghost-base-input"),
   btnGhostRefresh: byId("btn-ghost-refresh"), ghostBanner: byId("ghost-banner"), ghostBannerText: byId("ghost-banner-text"),

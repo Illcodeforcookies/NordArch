@@ -401,9 +401,7 @@ export function drawCityView(ctx, state, inView) {
     ctx.fill();
     ctx.stroke();
     ctx.setLineDash([]);
-    if (heatEntry) {
-      drawBlockHeatOverlay(ctx, b, heatEntry, state, drawRoundedRect);
-    }
+    const heatBadgeW = heatEntry ? drawBlockHeatOverlay(ctx, b, heatEntry, state, drawRoundedRect) : 0;
 
     ctx.fillStyle = isCalmGreen ? tTheme.cardBorder : pal.border;
     drawRoundedRect(ctx, b.rect.x, b.rect.y, 5, b.rect.h, [8, 0, 0, 8]);
@@ -449,7 +447,7 @@ export function drawCityView(ctx, state, inView) {
     const lineIcon = overLines || warnLines ? " ↕" : "";
     const facadeIcon = b.facade ? " · 🔒" : "";
     const infoText = `${b.file_count} f · ${b.max_file_lines}/${state.model.max_file_lines}${lineIcon}${facadeIcon}`;
-    const infoMaxW = heatEntry && heatEntry.commits > 0 ? b.rect.w - 68 : b.rect.w - 24;
+    const infoMaxW = heatBadgeW > 0 ? Math.max(40, b.rect.w - heatBadgeW - 30) : b.rect.w - 24;
     ctx.fillText(fitText(ctx, infoText, infoMaxW), b.rect.x + 12, b.rect.y + 33);
 
     let px = b.rect.x + 12;
@@ -487,7 +485,7 @@ export function drawCityView(ctx, state, inView) {
     drawGhostBlocks(ctx, state, inView, tTheme, drawRoundedRect, fitText, ghostLayout.entries);
   }
   if (heatMap) {
-    drawHeatCouplings(ctx, state, inView, edgeCurveGeometry, drawRoundedRect);
+    drawHeatCouplings(ctx, state, inView, edgeCurveGeometry, drawRoundedRect, rectsOverlap);
   } else {
     state.renderedHeatCouplings = [];
   }

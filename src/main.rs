@@ -51,7 +51,7 @@ fn main() {
         return;
     }
 
-    let is_write_cmd = matches!(args[0].as_str(), "block" | "drift" | "proposal")
+    let is_write_cmd = matches!(args[0].as_str(), "block" | "drift" | "proposal" | "exclude")
         || (args[0] == "matrix" && args.get(1).map(String::as_str) == Some("set"))
         || (args[0] == "cleanup"
             && matches!(args.get(1).map(String::as_str), Some("allow" | "restore")));
@@ -465,7 +465,7 @@ fn run_cli(args: &[String]) -> Result<i32, String> {
         CommandKind::Heat => {
             let days = flags.days.unwrap_or(DEFAULT_HEAT_DAYS);
             let min_commits = flags.min_commits.unwrap_or(DEFAULT_MIN_SHARED_COMMITS);
-            let commits = collect_git_heat_commits(&project_root, days)
+            let (commits, commit_limit_reached) = collect_git_heat_commits(&project_root, days)
                 .map_err(|e| e.to_string())?;
             let report = compute_heat_report(
                 &analysis,
@@ -473,6 +473,7 @@ fn run_cli(args: &[String]) -> Result<i32, String> {
                 days,
                 min_commits,
                 flags.zone.as_deref(),
+                commit_limit_reached,
             )
             .map_err(|e| e.to_string())?;
             println!("{}", format_heat(&report, &fmt_opts));

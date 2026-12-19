@@ -45,6 +45,15 @@ function proposalSummaryText(prop, lang = "sv") {
   return p.kind || "";
 }
 
+function driftExcludeTarget(path) {
+  const norm = String(path || "").replace(/\\/g, "/");
+  const parts = norm.split("/");
+  if (parts.length >= 3) {
+    return { pattern: `${parts.slice(0, -1).join("/")}/**`, isDir: true };
+  }
+  return { pattern: norm, isDir: false };
+}
+
 export function renderDriftPanel(panelEl, model, lang, handlers) {
   const ro = Boolean(model.read_only);
   const disabledAttr = ro ? ` disabled title="${esc(t(lang, "action.readonly_hint"))}"` : "";
@@ -82,7 +91,11 @@ export function renderDriftPanel(panelEl, model, lang, handlers) {
   const rows = unmapped.length
     ? unmapped
         .map(
-          (f, idx) => `<div class="drift-card${f.rejected ? " is-rejected" : ""}">
+          (f, idx) => {
+            const excl = driftExcludeTarget(f.path);
+            const exclLabel = t(lang, excl.isDir ? "exclude.drift_folder_btn" : "exclude.drift_file_btn");
+            const exclTitle = ro ? t(lang, "action.readonly_hint") : t(lang, "exclude.drift_title", { pattern: excl.pattern });
+            return `<div class="drift-card${f.rejected ? " is-rejected" : ""}">
             <div class="file-row">
               <span class="file-path" title="${esc(f.path)}">${esc(f.path)}</span>
               <span class="file-lines">${t(lang, "docs.lines", { n: f.lines })}</span>
@@ -92,8 +105,10 @@ export function renderDriftPanel(panelEl, model, lang, handlers) {
               <select class="drift-block-select" data-file-idx="${idx}"${ro || !blocks.length ? " disabled" : ""}>${blockOptions}</select>
               <button type="button" class="btn-approve-file" data-file-path="${esc(f.path)}" data-file-idx="${idx}"${ro || !blocks.length ? " disabled" : ""}>${esc(t(lang, "drift.approve"))}</button>
               <button type="button" class="btn-reject-file" data-file-path="${esc(f.path)}"${disabledAttr}>${esc(t(lang, "drift.reject"))}</button>
+              <button type="button" class="ghost-btn btn-exclude-drift" data-exclude-pattern="${esc(excl.pattern)}"${ro ? " disabled" : ""} title="${esc(exclTitle)}">${esc(exclLabel)}</button>
             </div>
-          </div>`
+          </div>`;
+          }
         )
         .join("")
     : `<p class="panel-summary">${esc(t(lang, "drift.empty"))}</p>`;
@@ -132,6 +147,9 @@ export function renderDriftPanel(panelEl, model, lang, handlers) {
   });
   panelEl.querySelectorAll(".btn-reject-file").forEach((btn) => {
     btn.addEventListener("click", () => handlers.onRejectDriftFile(btn.getAttribute("data-file-path")));
+  });
+  panelEl.querySelectorAll(".btn-exclude-drift").forEach((btn) => {
+    btn.addEventListener("click", () => handlers.onAddExcludePath(btn.getAttribute("data-exclude-pattern")));
   });
 }
 
@@ -233,6 +251,16 @@ export function openLegendModal({ actionBackdrop, actionModal, appState, onJumpB
     .map(([cls, glyph, key]) => `<div class="legend-modal-item"><span class="${cls}">${glyph}</span><span>${esc(t(lang, key))}</span></div>`)
     .join("");
 
+  const heatLegendItems = [
+    ["heat-swatch lvl-1", "", "legend.modal_heat_low"],
+    ["heat-swatch lvl-2", "", "legend.modal_heat_med"],
+    ["heat-swatch lvl-3", "", "legend.modal_heat_high"],
+    ["heat-pill-sample", "3c", "legend.modal_heat_badge"],
+    ["heat-coupling-sample", "⇄ 3c", "legend.modal_heat_coupling"],
+  ]
+    .map(([cls, glyph, key]) => `<div class="legend-modal-item"><span class="${cls}">${glyph}</span><span>${esc(t(lang, key))}</span></div>`)
+    .join("");
+
   const codesHtml = codedBlocks.length
     ? codedBlocks
         .map((b) => {
@@ -267,6 +295,10 @@ export function openLegendModal({ actionBackdrop, actionModal, appState, onJumpB
     <div class="form-field">
       <span>${esc(t(lang, "legend.modal_status_head"))}</span>
       <div class="legend-modal-grid">${legendItems}</div>
+    </div>
+    <div class="form-field">
+      <span>${esc(t(lang, "legend.modal_heat_head"))}</span>
+      <div class="legend-modal-grid">${heatLegendItems}</div>
     </div>
     <div class="form-field">
       <span>${esc(t(lang, "legend.modal_codes_head", { n: codedBlocks.length }))}</span>

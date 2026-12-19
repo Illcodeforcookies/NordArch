@@ -478,6 +478,8 @@ pub struct UiModel {
     pub git_base_ref: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ignored_cycles: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub exclude_paths: Vec<String>,
     pub findings: Vec<CheckFinding>,
 }
 

@@ -121,14 +121,175 @@ function sameHeatPair(a, b) {
   );
 }
 
-export function drawHeatCouplings(ctx, state, inView, edgeCurveGeometry, drawRoundedRect) {
+function cubicPoint(geom, u) {
+  const m = 1 - u;
+  return {
+    x: m * m * m * geom.x1 + 3 * m * m * u * geom.cx1 + 3 * m * u * u * geom.cx2 + u * u * u * geom.x2,
+    y: m * m * m * geom.y1 + 3 * m * m * u * geom.cy1 + 3 * m * u * u * geom.cy2 + u * u * u * geom.y2,
+  };
+}
+
+function pointInRectPad(pt, r, pad) {
+  return pt.x >= r.x - pad && pt.x <= r.x + r.w + pad && pt.y >= r.y - pad && pt.y <= r.y + r.h + pad;
+}
+
+function scoreCouplingRoute(geom, pillW, ba, bb, allBlocks, allZones, placedBadges, rectsOverlap) {
+  const badgeRect = { x: geom.mx - pillW * 0.5 - 2, y: geom.my - 10.5, w: pillW + 4, h: 21 };
+  let score = 0;
+  for (const blk of allBlocks) {
+    if (rectsOverlap(badgeRect, blk.rect)) score += 10000;
+  }
+  for (const u of [0.15, 0.25, 0.35, 0.5, 0.65, 0.75, 0.85]) {
+    const pt = cubicPoint(geom, u);
+    for (const other of allBlocks) {
+      if (other.id === ba.id || other.id === bb.id) continue;
+      if (pointInRectPad(pt, other.rect, 3)) score += 1000;
+    }
+  }
+  for (const z of allZones) {
+    const headRect = { x: z.rect.x, y: z.rect.y, w: z.rect.w, h: 38 };
+    if (rectsOverlap(badgeRect, headRect)) score += 8000;
+  }
+  for (const prev of placedBadges) {
+    if (rectsOverlap(badgeRect, prev)) score += 8000;
+  }
+  return { score, badgeRect };
+}
+
+function buildSameRowGeom(ba, bb, dir, drop) {
+  const x1 = ba.rect.x + ba.rect.w * 0.5;
+  const x2 = bb.rect.x + bb.rect.w * 0.5;
+  const y1 = dir > 0 ? ba.rect.y + ba.rect.h : ba.rect.y;
+  const y2 = dir > 0 ? bb.rect.y + bb.rect.h : bb.rect.y;
+  const cx1 = x1;
+  const cy1 = y1 + dir * drop;
+  const cx2 = x2;
+  const cy2 = y2 + dir * drop;
+  return {
+    x1,
+    y1,
+    cx1,
+    cy1,
+    cx2,
+    cy2,
+    x2,
+    y2,
+    mx: (x1 + x2) * 0.5,
+    my: 0.125 * y1 + 0.375 * cy1 + 0.375 * cy2 + 0.125 * y2,
+  };
+}
+
+function chooseSameRowCoupling(ba, bb, pillW, allBlocks, allZones, placedBadges, rectsOverlap) {
+  const candidates = [];
+  for (const dir of [1, -1]) {
+    for (const drop of [32, 44, 58, 76, 92]) candidates.push({ dir, drop });
+  }
+  if (ba.zone === bb.zone) {
+    const z = allZones.find((item) => item.id === ba.zone);
+    if (z) {
+      const botY = Math.max(ba.rect.y + ba.rect.h, bb.rect.y + bb.rect.h);
+      const topY = Math.min(ba.rect.y, bb.rect.y);
+      const downClear = Math.round((z.rect.y + z.rect.h - botY + 24) / 0.75);
+      const upClear = Math.round((topY - z.rect.y + 24) / 0.75);
+      if (downClear > 20) {
+        candidates.push({ dir: 1, drop: downClear });
+        candidates.push({ dir: 1, drop: downClear + 24 });
+      }
+      if (upClear > 20) {
+        candidates.push({ dir: -1, drop: upClear });
+        candidates.push({ dir: -1, drop: upClear + 24 });
+      }
+    }
+  }
+  let best = null;
+  for (const cand of candidates) {
+    const geom = buildSameRowGeom(ba, bb, cand.dir, cand.drop);
+    const { score, badgeRect } = scoreCouplingRoute(geom, pillW, ba, bb, allBlocks, allZones, placedBadges, rectsOverlap);
+    const total = score + cand.drop * 0.4 + (cand.dir < 0 ? 4 : 0);
+    if (!best || total < best.total) best = { geom, badgeRect, total };
+  }
+  return best;
+}
+
+function buildSideArcGeom(ba, bb, side, bulge) {
+  const x1 = side > 0 ? ba.rect.x + ba.rect.w : ba.rect.x;
+  const x2 = side > 0 ? bb.rect.x + bb.rect.w : bb.rect.x;
+  const y1 = ba.rect.y + ba.rect.h * 0.5;
+  const y2 = bb.rect.y + bb.rect.h * 0.5;
+  const cx1 = x1 + side * bulge;
+  const cy1 = y1;
+  const cx2 = x2 + side * bulge;
+  const cy2 = y2;
+  return {
+    x1,
+    y1,
+    cx1,
+    cy1,
+    cx2,
+    cy2,
+    x2,
+    y2,
+    mx: 0.125 * x1 + 0.375 * cx1 + 0.375 * cx2 + 0.125 * x2,
+    my: 0.125 * y1 + 0.375 * cy1 + 0.375 * cy2 + 0.125 * y2,
+  };
+}
+
+function chooseCrossRowCoupling(base, ba, bb, pillW, allBlocks, allZones, placedBadges, rectsOverlap) {
+  const dx = base.x2 - base.x1;
+  const dy = base.y2 - base.y1;
+  const len = Math.max(1, Math.hypot(dx, dy));
+  const bow = Math.min(46, Math.max(22, len * 0.14));
+  const candidates = [];
+  for (const mult of [1, -1, 1.55, -1.55, 2.4, -2.4]) {
+    const nx = (-dy / len) * bow * mult;
+    const ny = (dx / len) * bow * mult;
+    const cx1 = base.cx1 + nx;
+    const cy1 = base.cy1 + ny;
+    const cx2 = base.cx2 + nx;
+    const cy2 = base.cy2 + ny;
+    const curveBase = { x1: base.x1, y1: base.y1, cx1, cy1, cx2, cy2, x2: base.x2, y2: base.y2 };
+    for (const u of [0.5, 0.36, 0.64, 0.25, 0.75]) {
+      const pt = cubicPoint(curveBase, u);
+      candidates.push({
+        geom: { ...curveBase, mx: pt.x, my: pt.y },
+        bias: Math.abs(mult) * 6 + Math.abs(u - 0.5) * 40,
+      });
+    }
+  }
+  const sameCol = Math.abs((ba.rect.x + ba.rect.w * 0.5) - (bb.rect.x + bb.rect.w * 0.5)) < Math.max(ba.rect.w, bb.rect.w) * 0.8;
+  const vGap = Math.max(bb.rect.y - (ba.rect.y + ba.rect.h), ba.rect.y - (bb.rect.y + bb.rect.h));
+  if (sameCol || vGap < 44) {
+    const minBulge = Math.max(48, Math.ceil(pillW * 0.85));
+    for (const side of [-1, 1]) {
+      for (const bulge of [minBulge, minBulge + 30]) {
+        candidates.push({
+          geom: buildSideArcGeom(ba, bb, side, bulge),
+          bias: bulge * 0.12 + 2,
+        });
+      }
+    }
+  }
+  let best = null;
+  for (const cand of candidates) {
+    const { score, badgeRect } = scoreCouplingRoute(cand.geom, pillW, ba, bb, allBlocks, allZones, placedBadges, rectsOverlap);
+    const total = score + cand.bias;
+    if (!best || total < best.total) best = { geom: cand.geom, badgeRect, total };
+  }
+  return best;
+}
+
+export function drawHeatCouplings(ctx, state, inView, edgeCurveGeometry, drawRoundedRect, rectsOverlap) {
   state.renderedHeatCouplings = [];
   const couplings = state.heatReport?.hidden_couplings || [];
   if (!couplings.length) return;
   const hPal = heatPaletteFor(state.theme);
   const selected = state.selectedHeatPair;
+  const allBlocks = state.model?.blocks || [];
+  const allZones = state.model?.zones || [];
+  const placedBadges = [];
 
   const shown = couplings.filter((c, idx) => idx < MAX_DRAWN_COUPLINGS || sameHeatPair(selected, c));
+  const drawnItems = [];
   for (const c of shown) {
     const ba = state.blocksById.get(c.block_a);
     const bb = state.blocksById.get(c.block_b);
@@ -138,48 +299,34 @@ export function drawHeatCouplings(ctx, state, inView, edgeCurveGeometry, drawRou
     const isSelected = sameHeatPair(selected, c);
     const isHovered = sameHeatPair(state.hoveredHeatPair, c);
     const dimmed = Boolean(selected && !isSelected);
+    const label = `⇄ ${c.shared_commits}c`;
+    ctx.save();
+    ctx.font = "700 10px Cascadia Code, Consolas, monospace";
+    const pillW = Math.max(42, Math.ceil(ctx.measureText(label).width) + 14);
+    ctx.restore();
+
     const base = edgeCurveGeometry(ba.rect, bb.rect);
     const sameRow = Math.abs((ba.rect.y + ba.rect.h * 0.5) - (bb.rect.y + bb.rect.h * 0.5)) < Math.max(ba.rect.h, bb.rect.h) * 0.9;
-    let geom;
-    if (sameRow) {
-      // Böj horisontella dolda kopplingsbågar ovanför/under klossarna så brickan aldrig hamnar i ett smalt gap mellan två grannkort.
-      const x1 = ba.rect.x + ba.rect.w * 0.5;
-      const y1 = ba.rect.y + ba.rect.h;
-      const x2 = bb.rect.x + bb.rect.w * 0.5;
-      const y2 = bb.rect.y + bb.rect.h;
-      const span = Math.abs(x2 - x1);
-      const drop = Math.min(72, Math.max(46, span * 0.22));
-      const cx1 = x1;
-      const cy1 = y1 + drop;
-      const cx2 = x2;
-      const cy2 = y2 + drop;
-      const mx = (x1 + x2) * 0.5;
-      const my = 0.125 * y1 + 0.375 * cy1 + 0.375 * cy2 + 0.125 * y2;
-      geom = { x1, y1, cx1, cy1, cx2, cy2, x2, y2, mx, my };
-    } else {
-      const dx = base.x2 - base.x1;
-      const dy = base.y2 - base.y1;
-      const len = Math.max(1, Math.hypot(dx, dy));
-      const bow = Math.min(46, Math.max(22, len * 0.14));
-      const nx = (-dy / len) * bow;
-      const ny = (dx / len) * bow;
-      const cx1 = base.cx1 + nx;
-      const cy1 = base.cy1 + ny;
-      const cx2 = base.cx2 + nx;
-      const cy2 = base.cy2 + ny;
-      const mx = 0.125 * base.x1 + 0.375 * cx1 + 0.375 * cx2 + 0.125 * base.x2;
-      const my = 0.125 * base.y1 + 0.375 * cy1 + 0.375 * cy2 + 0.125 * base.y2;
-      geom = { x1: base.x1, y1: base.y1, cx1, cy1, cx2, cy2, x2: base.x2, y2: base.y2, mx, my };
-    }
-    const { mx, my } = geom;
+    const picked = sameRow
+      ? chooseSameRowCoupling(ba, bb, pillW, allBlocks, allZones, placedBadges, rectsOverlap)
+      : chooseCrossRowCoupling(base, ba, bb, pillW, allBlocks, allZones, placedBadges, rectsOverlap);
+    const { geom, badgeRect } = picked;
+    placedBadges.push(badgeRect);
 
     state.renderedHeatCouplings.push({
       block_a: c.block_a,
       block_b: c.block_b,
       shared_commits: c.shared_commits,
+      pillW,
+      sameRow,
       geom,
     });
+    drawnItems.push({ geom, pillW, label, isSelected, isHovered, dimmed });
+  }
 
+  // Pass 1: alla streckade bågar underst så ingen linje korsar texten i en kopplingsbricka.
+  for (const item of drawnItems) {
+    const { geom, isSelected, isHovered, dimmed } = item;
     ctx.save();
     ctx.globalAlpha = isSelected ? 1 : isHovered ? 0.96 : dimmed ? 0.16 : 0.88;
     ctx.strokeStyle = hPal.couplingStroke;
@@ -190,26 +337,32 @@ export function drawHeatCouplings(ctx, state, inView, edgeCurveGeometry, drawRou
     ctx.bezierCurveTo(geom.cx1, geom.cy1, geom.cx2, geom.cy2, geom.x2, geom.y2);
     ctx.stroke();
     ctx.setLineDash([]);
+    ctx.restore();
+  }
 
-    const label = `⇄ ${c.shared_commits}c`;
-    const pillW = Math.max(38, label.length * 6.5 + 12);
+  // Pass 2: alla brickor överst (valda/hovrade sist).
+  drawnItems.sort((a, b) => Number(a.isSelected || a.isHovered) - Number(b.isSelected || b.isHovered));
+  for (const item of drawnItems) {
+    const { geom, pillW, label, isSelected, isHovered, dimmed } = item;
+    ctx.save();
+    ctx.globalAlpha = isSelected ? 1 : isHovered ? 0.96 : dimmed ? 0.16 : 0.88;
     ctx.fillStyle = hPal.couplingBadgeBg;
     ctx.strokeStyle = hPal.couplingStroke;
     ctx.lineWidth = isSelected ? 1.8 : 1.2;
-    drawRoundedRect(ctx, mx - pillW * 0.5, my - 9.5, pillW, 19, 9.5);
+    drawRoundedRect(ctx, geom.mx - pillW * 0.5, geom.my - 9.5, pillW, 19, 9.5);
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = hPal.couplingBadgeText;
     ctx.font = "700 10px Cascadia Code, Consolas, monospace";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(label, mx, my + 0.4);
+    ctx.fillText(label, geom.mx, geom.my + 0.4);
     ctx.restore();
   }
 }
 
 export function drawBlockHeatOverlay(ctx, b, heatEntry, state, drawRoundedRect) {
-  if (!heatEntry || !heatEntry.commits) return;
+  if (!heatEntry || !heatEntry.commits) return 0;
   const hPal = heatPaletteFor(state.theme);
   const lvl = Math.min(3, Math.max(1, heatEntry.heat_level || 1));
   const fill = lvl === 3 ? hPal.fill3 : lvl === 2 ? hPal.fill2 : hPal.fill1;
@@ -231,7 +384,8 @@ export function drawBlockHeatOverlay(ctx, b, heatEntry, state, drawRoundedRect) 
   ctx.fill();
 
   const badge = `${heatEntry.commits}c`;
-  const badgeW = Math.max(30, badge.length * 6.5 + 10);
+  ctx.font = "700 9.5px Cascadia Code, Consolas, monospace";
+  const badgeW = Math.min(Math.floor(b.rect.w * 0.45), Math.max(30, Math.ceil(ctx.measureText(badge).width) + 12));
   const badgeX = b.rect.x + b.rect.w - badgeW - 10;
   const badgeY = b.rect.y + 31;
   ctx.fillStyle = hPal.pillBg;
@@ -241,8 +395,8 @@ export function drawBlockHeatOverlay(ctx, b, heatEntry, state, drawRoundedRect) 
   ctx.fill();
   ctx.stroke();
   ctx.fillStyle = hPal.pillText;
-  ctx.font = "700 9.5px Cascadia Code, Consolas, monospace";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(badge, badgeX + badgeW * 0.5, badgeY + 8.3);
+  return badgeW;
 }

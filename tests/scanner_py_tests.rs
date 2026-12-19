@@ -294,11 +294,12 @@ fn scans_real_northimprove_read_only_with_zero_parse_errors() {
     // Paritetskontroll mot centrala moduler i NorthImprove/tests/test_architecture.py (synkad 2026-12-19)
     let expected_sets: &[(&str, &[&str])] = &[
         ("validation.py", &[]),
-        ("model.py", &["northimprove.compass_model", "northimprove.validation"]),
+        ("model.py", &["northimprove.arch_model", "northimprove.compass_model", "northimprove.validation"]),
         ("gates.py", &["northimprove.model"]),
         (
             "runner.py",
             &[
+                "northimprove.arch_bridge",
                 "northimprove.command_runner",
                 "northimprove.gates",
                 "northimprove.git_ops",
@@ -309,10 +310,12 @@ fn scans_real_northimprove_read_only_with_zero_parse_errors() {
         (
             "briefing.py",
             &[
+                "northimprove.arch_bridge",
                 "northimprove.eyes",
                 "northimprove.incidents",
                 "northimprove.memory",
                 "northimprove.model",
+                "northimprove.river_map",
                 "northimprove.scorecard",
                 "northimprove.storage",
                 "northimprove.trace",
@@ -325,5 +328,44 @@ fn scans_real_northimprove_read_only_with_zero_parse_errors() {
             .unwrap_or_else(|| panic!("Saknar skannat resultat för {file}"));
         let exp_set: BTreeSet<String> = expected.iter().map(|s| (*s).to_string()).collect();
         assert_eq!(actual, &exp_set, "Avvikande interna beroenden i {file}");
+    }
+}
+
+#[test]
+fn parses_python_312_pep701_nested_fstrings_and_rejects_broken_ones() {
+    let src = r#"from helper import _esc, fmt_item
+
+def render(xs, d, w, color):
+    checks_html = f'<div class="chips">{"".join(f"<span class=\"pill muted\">Krav: {_esc(c)}</span>" for c in xs)}</div>'
+    reused = f"val={d["key"]}"
+    multi = f"""{
+        fmt_item(xs)  # kommentar inuti f-sträng
+    }"""
+    concat = f"a {color}" "b"
+    dbg = f"{xs=}"
+    spec = f"{w:{w}}"
+    hash_in_str = f"{'#ff0000'}"
+    return checks_html + reused + multi + concat + dbg + spec + hash_in_str
+
+def after_render():
+    return 1
+"#;
+    let res = scan_python_source("src/view.py", src).expect("PEP 701 f-strängar ska parsas rent");
+    assert!(res.imports.contains(&"helper::_esc".to_string()));
+    assert!(res.imports.contains(&"helper::fmt_item".to_string()));
+    assert!(res.refs.iter().any(|r| r == "_esc" || r.ends_with("::_esc")), "refs: {:?}", res.refs);
+    assert!(res.refs.iter().any(|r| r == "fmt_item" || r.ends_with("::fmt_item")), "refs: {:?}", res.refs);
+    let after = res
+        .contracts
+        .iter()
+        .find(|c| c.name == "after_render")
+        .expect("after_render kontrakt");
+    assert_eq!(after.line, 15, "radnummer ska bevaras exakt efter PEP 701-normalisering");
+
+    for bad in ["x = f\"unclosed", "x = f\"{}\"", "x = f\"{1 +}\""] {
+        assert!(
+            scan_python_source("src/bad.py", bad).is_err(),
+            "trasig f-sträng måste fortsätta ge fel: {bad}"
+        );
     }
 }

@@ -153,20 +153,26 @@ export function renderHeatPanel(panelEl, appState, handlers) {
   const bulkChip = bulkCount > 0
     ? `<span class="tag">${esc(bulkCount === 1 ? t(lang, "heat.sum_bulk_one") : t(lang, "heat.sum_bulk_many", { n: bulkCount }))}</span>`
     : "";
+  const locale = lang === "en" ? "en-US" : "sv-SE";
+  const fmtNum = (n) => Number(n || 0).toLocaleString(locale);
   const summaryHtml = `<div class="section-block">
     <div class="cleanup-summary-row">
-      <span class="tag">${esc(t(lang, "heat.sum_commits", { n: report.analyzed_commits || 0 }))}</span>
-      <span class="tag">${esc(t(lang, "heat.sum_hot", { n: report.hot_block_count || 0 }))}</span>
+      <span class="tag">${esc(t(lang, "heat.sum_commits", { n: fmtNum(report.analyzed_commits) }))}</span>
+      <span class="tag">${esc(t(lang, "heat.sum_hot", { n: fmtNum(report.hot_block_count) }))}</span>
       <span class="tag">${esc(hiddenLabel)}</span>
       ${bulkChip}
     </div>
   </div>`;
+  const formattedLimit = fmtNum(report.commit_limit || 2000);
+  const capNoticeHtml = report.commit_limit_reached
+    ? `<div class="heat-cap-note" role="status">ⓘ ${esc(t(lang, "heat.cap_notice", { n: formattedLimit }))}</div>`
+    : "";
 
   if ((report.blocks || []).length === 0 && (report.hidden_couplings || []).length === 0) {
     const try90 = days === 30
       ? `<button type="button" class="ghost-btn" data-heat-days="90">${esc(t(lang, "heat.try_90d"))}</button>`
       : "";
-    panelEl.innerHTML = `${header}${summaryHtml}<div class="finding-card green">${esc(t(lang, "heat.empty", { days }))} ${try90}</div>`;
+    panelEl.innerHTML = `${header}${summaryHtml}${capNoticeHtml}<div class="finding-card green">${esc(t(lang, "heat.empty", { days }))} ${try90}</div>`;
     bindHeatChrome(panelEl, handlers);
     return;
   }
@@ -214,7 +220,7 @@ export function renderHeatPanel(panelEl, appState, handlers) {
           return `<div class="heat-card">
             <div class="heat-pair-row">
               <button type="button" class="link-chip" data-jump="${esc(b.block_id)}">${esc(b.block_id)}</button>
-              <span class="tag">${esc(t(lang, "heat.block_meta", { commits: b.commits, add: b.lines_added, del: b.lines_deleted, pct: b.heat_pct }))}</span>
+              <span class="tag">${esc(t(lang, "heat.block_meta", { commits: fmtNum(b.commits), add: fmtNum(b.lines_added), del: fmtNum(b.lines_deleted), pct: b.heat_pct }))}</span>
             </div>
             <div class="heat-bar-track"><div class="heat-bar-fill lvl-${b.heat_level}" style="width:${Math.max(4, b.heat_pct)}%"></div></div>
             <div class="cleanup-subpath">${esc(b.zone_id)}${last}</div>
@@ -224,7 +230,7 @@ export function renderHeatPanel(panelEl, appState, handlers) {
         .join("")
     : `<p class="panel-summary">${esc(t(lang, "heat.blocks_empty"))}</p>`;
 
-  panelEl.innerHTML = `${header}${summaryHtml}
+  panelEl.innerHTML = `${header}${summaryHtml}${capNoticeHtml}
     <div class="section-block">
       <h3 class="section-title">${esc(t(lang, "heat.couplings_title", { n: couplings.length }))}</h3>
       ${couplingsHtml}

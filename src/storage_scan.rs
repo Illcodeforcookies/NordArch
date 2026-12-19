@@ -1,3 +1,4 @@
+use crate::analyzer::ExcludeMatcher;
 use crate::scanner_cs::{parse_sln_projects, scan_axaml_source, scan_csharp_source};
 use crate::scanner_py::scan_python_source;
 use crate::scanner_rs::scan_rust_source;
@@ -8,7 +9,7 @@ use crate::schema::{
     ObservedTestFile,
 };
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 use walkdir::{DirEntry, WalkDir};
 
@@ -178,6 +179,32 @@ pub(super) fn is_pure_test_path(norm_rel: &str) -> bool {
     false
 }
 
+pub(super) fn join_rel_os_path(base: &Path, norm_rel: &str) -> PathBuf {
+    if norm_rel == "." {
+        return base.to_path_buf();
+    }
+    let mut out = base.to_path_buf();
+    for seg in norm_rel.split('/').filter(|s| !s.is_empty() && *s != ".") {
+        out.push(seg);
+    }
+    out
+}
+
+pub(super) fn is_excluded_dir_entry(
+    project_root: &Path,
+    entry: &DirEntry,
+    exclude: &ExcludeMatcher,
+) -> bool {
+    if exclude.is_empty() || entry.depth() == 0 || !entry.file_type().is_dir() {
+        return false;
+    }
+    let Ok(rel) = entry.path().strip_prefix(project_root) else {
+        return false;
+    };
+    let norm = normalize_rel_path(&rel.to_string_lossy());
+    exclude.is_excluded_dir(&norm)
+}
+
 pub(super) fn is_ignored_dir(entry: &DirEntry) -> bool {
     if entry.depth() == 0 || !entry.file_type().is_dir() {
         return false;
@@ -262,6 +289,7 @@ fn is_removed_csproj_using(imp: &str, removed: &[String]) -> bool {
 pub(super) fn load_solutions_in_root(
     project_root: &Path,
     lang_flags: &EnabledLangs,
+    exclude: &ExcludeMatcher,
 ) -> Vec<ObservedSolution> {
     if !lang_flags.cs {
         return Vec::new();
@@ -281,7 +309,10 @@ pub(super) fn load_solutions_in_root(
             .is_some_and(|e| e.eq_ignore_ascii_case("sln"));
         if is_sln {
             if let Ok(rel) = p.strip_prefix(project_root) {
-                sln_paths.push(normalize_rel_path(&rel.to_string_lossy()));
+                let norm = normalize_rel_path(&rel.to_string_lossy());
+                if !exclude.is_excluded(&norm) {
+                    sln_paths.push(norm);
+                }
             }
         }
     }
@@ -294,7 +325,12 @@ pub(super) fn load_solutions_in_root(
             out.push(ObservedSolution {
                 path: info.path,
                 name: info.name,
-                projects: info.projects.into_iter().map(|p| p.path).collect(),
+                projects: info
+                    .projects
+                    .into_iter()
+                    .filter(|p| !exclude.is_excluded(&p.path))
+                    .map(|p| p.path)
+                    .collect(),
             });
         }
     }
@@ -305,6 +341,7 @@ pub(super) fn load_project_test_files(
     project_root: &Path,
     roots: &[String],
     lang_flags: &EnabledLangs,
+    exclude: &ExcludeMatcher,
     cached: &BTreeMap<String, ObservedTestFile>,
 ) -> (Vec<ObservedTestFile>, bool) {
     let mut scan_roots: BTreeSet<std::path::PathBuf> = BTreeSet::new();
@@ -369,10 +406,16 @@ pub(super) fn load_project_test_files(
 
     let mut discovered: BTreeMap<String, (std::path::PathBuf, u64, u128)> = BTreeMap::new();
     for dir in scan_roots {
+        if let Ok(rel) = dir.strip_prefix(project_root) {
+            let dir_rel = normalize_rel_path(&rel.to_string_lossy());
+            if dir_rel != "." && exclude.is_excluded_dir(&dir_rel) {
+                continue;
+            }
+        }
         let walker = WalkDir::new(&dir)
             .follow_links(false)
             .into_iter()
-            .filter_entry(|e| !is_ignored_dir(e));
+            .filter_entry(|e| !is_ignored_dir(e) && !is_excluded_dir_entry(project_root, e, exclude));
         for entry in walker.flatten() {
             if !entry.file_type().is_file() {
                 continue;
@@ -381,7 +424,7 @@ pub(super) fn load_project_test_files(
                 continue;
             };
             let norm = normalize_rel_path(&rel.to_string_lossy());
-            if !is_pure_test_path(&norm) {
+            if exclude.is_excluded(&norm) || !is_pure_test_path(&norm) {
                 continue;
             }
             if detect_enabled_language(&norm, lang_flags).is_none() {

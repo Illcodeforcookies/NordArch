@@ -57,6 +57,7 @@ impl ArchSpec {
                 "meta.roots måste innehålla minst en giltig rotmapp.",
             ));
         }
+        schema_validate::validate_exclude_paths(&self.meta.exclude_paths)?;
         if self.rules.max_file_lines == 0 {
             return Err(SchemaError::new(
                 "rules.max_file_lines måste vara större än 0.",
@@ -92,6 +93,7 @@ impl ArchSpec {
                 project: self.meta.project.trim().to_string(),
                 languages,
                 roots: normalize_paths(&self.meta.roots),
+                exclude_paths: normalize_paths(&self.meta.exclude_paths),
             },
             rules: RulesSpec {
                 max_file_lines: self.rules.max_file_lines,
@@ -151,6 +153,7 @@ impl ArchIncludeSpec {
             )));
         }
         schema_validate::validate_includes(&self.includes)?;
+        schema_validate::validate_exclude_paths(&self.exclude_paths)?;
         schema_validate::validate_forbid_tag_rules(&self.forbid_tag_deps)?;
         schema_validate::validate_rejected_paths(&self.rejected_paths)?;
         schema_validate::validate_allow_duplicate_symbols(&self.allow_duplicate_symbols)?;
@@ -164,6 +167,7 @@ impl ArchIncludeSpec {
         Self {
             schema_version: self.schema_version,
             includes: normalize_paths(&self.includes),
+            exclude_paths: normalize_paths(&self.exclude_paths),
             forbid_tag_deps: normalize_forbid_tag_rules(&self.forbid_tag_deps),
             rejected_paths: normalize_paths(&self.rejected_paths),
             allow_duplicate_symbols: normalize_trimmed_list(&self.allow_duplicate_symbols),
@@ -195,6 +199,9 @@ pub fn merge_arch_includes(
     root.validate_header()?;
     for frag in fragments {
         frag.validate()?;
+        root.meta
+            .exclude_paths
+            .extend(frag.exclude_paths.iter().cloned());
         root.rules
             .forbid_tag_deps
             .extend(frag.forbid_tag_deps.iter().cloned());

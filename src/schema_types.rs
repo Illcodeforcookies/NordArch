@@ -51,6 +51,8 @@ pub struct ArchIncludeSpec {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub includes: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub exclude_paths: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub forbid_tag_deps: Vec<ForbidTagRule>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rejected_paths: Vec<String>,
@@ -93,6 +95,8 @@ pub struct MetaSpec {
     pub languages: Vec<String>,
     #[serde(default)]
     pub roots: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub exclude_paths: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

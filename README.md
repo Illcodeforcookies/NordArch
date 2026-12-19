@@ -21,8 +21,11 @@ NordArch scans your codebase locally and compares reality against a simple, mach
 ## Key Features
 
 - **4 interactive lenses:** Switch seamlessly between **Map**, **Flows**, **Edge Cases**, and **Building Blocks**.
-- **Multi-language support:** Exact pure-Rust AST analysis for **Rust**, **TypeScript/JavaScript**, **Python**, and **C#**.
+- **Multi-language support:** Exact pure-Rust AST analysis for **Rust**, **TypeScript/JavaScript**, **Python**, **C#**, and **SQL (SQLite/PostgreSQL)**.
 - **Folder explorer & 1-click preview:** Browse local repositories and open any code folder in read-only preview mode — even without an existing `docs/arch.json`.
+- **Clickable edges (`why`) & Cleanup (`cleanup`):** Click any dependency arrow to inspect the exact files and symbols behind it, or review possibly unused files, public symbols, and deprecated blocks in one place.
+- **Change heat & hidden Git couplings (`heat`):** Highlight the most frequently changed blocks (30/90 days) and surface blocks that change together in Git without a direct code dependency.
+- **Exclude third-party or generated code:** Skip vendored or generated folders via `meta.exclude_paths`, `nordarch exclude add|remove`, or 1-click **Exclude folder** in the UI — without losing automatic drift detection for the rest of your codebase.
 - **Git history & health trend:** Compare your architecture against previous commits (`diff`), view changes as a ghost overlay on the map, and track architecture health over time (`trend`).
 - **Morning Inbox:** Parallel AI agents can submit proposals to `.nordarch/proposals/` for you to review and approve with a single click in the UI.
 - **Themes & export:** 7 built-in color themes (including *Obsidian Charcoal*, *Nordic Paper*, *High Contrast*, and *Colorblind-safe*) plus 1-click **PNG** and **SVG** export.
@@ -68,9 +71,30 @@ nordarch brief               # Compact summary tailored for AI agents
 nordarch focus <block>       # Details and dependencies for a specific block
 nordarch impact <block>      # Show what is affected when changing a block
 nordarch path <from> <to>    # Show the dependency path between two blocks
+nordarch why <from> <to>     # Explain exact files and symbols behind an edge
+nordarch cleanup             # List possibly unused files/symbols and deprecated blocks
+nordarch heat                # Show change heat & hidden Git couplings (30/90 days)
+nordarch exclude add <glob>  # Exclude a third-party or generated path in arch.json
 nordarch diff                # Compare current architecture against Git baseline
 nordarch trend               # Show architecture health trend over time
 ```
+
+### Excluding Third-Party or Generated Code
+
+To ignore imported third-party libraries or generated folders (preventing false line-limit, cycle, drift, cleanup, and heat noise while keeping drift detection active for all other folders), add `exclude_paths` under `meta` in `docs/arch.json`:
+
+```json
+{
+  "meta": {
+    "roots": ["src"],
+    "exclude_paths": ["src/ThirdParty/**", "vendor/**"]
+  }
+}
+```
+
+> **Note:** `exclude_paths` is primarily intended for imported third-party libraries or generated code. Developers and AI agents must **never** use it to hide cycles, line-limit violations, or other architecture issues in your own code.
+
+You can also manage exclusions directly from the UI (**Excluded paths** in Overview, or 1-click **Exclude folder** / **Exclude file** in the Inbox) or with `nordarch exclude add|remove <glob>`.
 
 ---
 
@@ -106,4 +130,11 @@ cargo run -- check --strict
 
 ## License
 
-This project is licensed under the **MIT** License. All third-party dependencies use permissive open-source licenses only (MIT, Apache-2.0, BSD, ISC, Unlicense/CC0) and are documented in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+This project is licensed under the **Functional Source License, Version 1.1, MIT Future License (`FSL-1.1-MIT`)** — see [LICENSE](LICENSE) for full terms.
+
+- **Free for internal use:** You may use, modify, and run NordArch freely for your own personal or company work, education, and research.
+- **No competing products:** You may not package, sell, or offer NordArch as a competing commercial product or service without a commercial license. For commercial licensing inquiries, please contact the copyright holder.
+- **2-year MIT conversion:** Each released version automatically converts to the **MIT** License two years after its release date.
+- **Trademarks:** The name **NordArch** and its logos remain the property of the copyright holder and may not be used to market competing products.
+
+All third-party dependencies use permissive open-source licenses only (MIT, Apache-2.0, BSD, ISC, Unlicense/CC0) and are documented in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
