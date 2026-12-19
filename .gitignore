@@ -1,0 +1,51 @@
+# Bygg-, paket- och IDE-filer (språkoberoende bas)
+bin/
+obj/
+dist/
+build/
+target/
+node_modules/
+__pycache__/
+.pytest_cache/
+.venv/
+venv/
+.vs/
+.vscode/
+.idea/
+TestResults/
+*.user
+*.suo
+*.tmp
+*.bak
+
+# Loggar och lokala inställningar
+*.log
+logs/
+.cache/
+user-settings.json
+.agents/hooks/.last-stop-check
+
+# NordArch (lokal kodcache och worktree-förslag får aldrig checkas in i Git)
+.nordarch/
+
+# Hemligheter, nycklar och lokala kund-/testdata (får aldrig checkas in i Git)
+.env
+.env.*
+!.env.example
+!.env.template
+!.env.sample
+*.pem
+*.key
+*.p12
+*.pfx
+*.kdbx
+id_rsa
+id_ed25519
+id_ecdsa
+id_dsa
+credentials.json
+secrets.json
+.npmrc
+.pypirc
+secrets/
+tests/data/lokal/

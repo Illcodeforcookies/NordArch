@@ -1,0 +1,303 @@
+{
+  "schema_version": 1,
+  "meta": {
+    "project": "NordArch",
+    "languages": ["rust", "javascript"],
+    "roots": ["src", "ui"]
+  },
+  "rules": {
+    "max_file_lines": 600,
+    "allow_cycles": false,
+    "unmapped_file_mode": "warn_quarantine",
+    "forbid_tag_deps": [
+      {
+        "from_tag": "pure",
+        "to_tags": ["io", "http", "shell", "ui"],
+        "reason": "Ren modell-, skannings- och analyslogik får aldrig dra in disk-, nätverks-, skal- eller UI-sidovärld."
+      }
+    ]
+  },
+  "zones": [
+    {
+      "id": "foundation",
+      "name": "Grundplatta",
+      "layer": 0,
+      "allowed_deps": [],
+      "display": "bus"
+    },
+    {
+      "id": "analysis",
+      "name": "Skanning & Analys",
+      "layer": 1,
+      "allowed_deps": ["foundation"]
+    },
+    {
+      "id": "adapters",
+      "name": "Lagring, CLI-format & Lokal server",
+      "layer": 1,
+      "allowed_deps": ["foundation", "analysis"]
+    },
+    {
+      "id": "interface",
+      "name": "Gränssnitt (CLI & Webbvy)",
+      "layer": 2,
+      "allowed_deps": ["foundation", "analysis", "adapters"]
+    }
+  ],
+  "blocks": [
+    {
+      "id": "schema",
+      "zone": "foundation",
+      "status": "active",
+      "tags": ["pure", "hub"],
+      "summary": "Datamodell för arch.json, layout, observationer och deterministisk sortering (0 interna beroenden).",
+      "paths": ["src/schema*.rs"],
+      "facade": "src/schema.rs",
+      "symbols": ["ArchIncludeSpec", "ArchSpec", "BlockSpec", "CheckFinding", "CheckReport", "CommentStyle", "ContractItem", "ContractKind", "ContractMember", "DocSpec", "LayoutSpec", "LineIndex", "ModuleDecl", "ObservedCsProject", "ObservedDoc", "ObservedFile", "ObservedSnapshot", "ObservedSolution", "ObservedTestFile", "ProposalPayload", "ProposalSpec", "ReexportRef", "RulesSpec", "ScanError", "ScanResult", "SchemaError", "ZoneSpec", "extract_first_doc_line", "extract_preceding_comment", "is_safe_rel_path", "is_valid_id", "is_valid_theme_name", "merge_arch_includes", "normalize_allow_unused_key", "normalize_cycle_key", "normalize_ref_idents", "normalize_rel_path", "normalize_signature", "sort_contracts"]
+    },
+    {
+      "id": "scanner_cs",
+      "zone": "analysis",
+      "status": "active",
+      "tags": ["pure"],
+      "summary": "Exakt C#-lexer, -AST-, .csproj- och Avalonia .axaml-skanner i ren Rust (using, global using, namespace, partial, extensions, [Fact]/[Test]).",
+      "paths": ["src/scanner_cs*.rs"],
+      "facade": "src/scanner_cs.rs",
+      "symbols": ["CsProjInfo", "SlnInfo", "SlnProject", "parse_csproj_usings", "parse_sln_projects", "scan_axaml_source", "scan_csharp_source"]
+    },
+    {
+      "id": "scanner_py",
+      "zone": "analysis",
+      "status": "active",
+      "tags": ["pure"],
+      "summary": "Exakt Python-AST-skanner (rustpython-parser) för importer, radantal, re-exporter och symboler.",
+      "paths": ["src/scanner_py*.rs"],
+      "facade": "src/scanner_py.rs",
+      "symbols": ["scan_python_source"]
+    },
+    {
+      "id": "scanner_rs",
+      "zone": "analysis",
+      "status": "active",
+      "tags": ["pure"],
+      "summary": "Exakt Rust-AST-skanner (syn) för mod/use/pub use, symboler och filtrering av #[cfg(test)].",
+      "paths": ["src/scanner_rs*.rs"],
+      "facade": "src/scanner_rs.rs",
+      "symbols": ["scan_rust_source"]
+    },
+    {
+      "id": "scanner_sql",
+      "zone": "analysis",
+      "status": "active",
+      "tags": ["pure"],
+      "summary": "Exakt SQLite 3- & PostgreSQL-skanner i ren Rust för fristående .sql-filer och inbäddad SQL/injektionskontroll i C#.",
+      "paths": ["src/scanner_sql*.rs"],
+      "facade": "src/scanner_sql.rs",
+      "symbols": ["EmbeddedSqlInfo", "analyze_embedded_sql", "scan_sql_source"]
+    },
+    {
+      "id": "scanner_ts",
+      "zone": "analysis",
+      "status": "active",
+      "tags": ["pure"],
+      "summary": "Exakt TypeScript/JavaScript-AST-skanner (oxc_parser) för ESM, CommonJS, dynamisk import och barrels.",
+      "paths": ["src/scanner_ts*.rs"],
+      "facade": "src/scanner_ts.rs",
+      "symbols": ["scan_ts_source"]
+    },
+    {
+      "id": "analyzer",
+      "zone": "analysis",
+      "status": "active",
+      "tags": ["pure"],
+      "summary": "Filgraf, DFS-cirkelkontroll, zon-/tagg-/fasadregler, transitiv reduktion, impact, patch-motor och klosslayout.",
+      "paths": ["src/analyzer*.rs"],
+      "facade": "src/analyzer.rs",
+      "symbols": ["ApiFileContracts", "ApiReport", "ArchDiffReport", "BlockAddInput", "BlockDiffEntry", "BlockHeatEntry", "BlockMatcher", "BlockTestLink", "BlockUpdateInput", "BriefMatrixItem", "BriefNeighborContracts", "BriefReport", "CleanupReport", "ContractUsage", "ContractUsageStatus", "ContractsBundle", "CycleCutAdvice", "CycleCutCandidate", "DEFAULT_HEAT_DAYS", "DEFAULT_MIN_SHARED_COMMITS", "DeprecatedBlockStatus", "EdgeDetailReport", "EdgeDiffEntry", "EdgeFileLink", "EdgeSymbolHit", "FlowItem", "FlowReport", "FlowStepReport", "GhostBlock", "GitCommitTouch", "GitFileTouch", "HeatReport", "HiddenCouplingEntry", "HotFileEntry", "MatrixCellReport", "MatrixCellStatus", "MatrixEntry", "MatrixReport", "MatrixSetInput", "PatchResult", "RefKind", "RefsReport", "SetupExistingState", "SetupFileAction", "SetupPlan", "SetupStepStatus", "SymbolDefinition", "SymbolReference", "TestMatchKind", "TrendPoint", "TrendReport", "UiSolution", "UiSolutionProject", "UnusedFileCandidate", "UnusedSymbolCandidate", "apply_allow_duplicate", "apply_allow_unused_toggle", "apply_block_add", "apply_block_update", "apply_drift_approve_file", "apply_drift_reject_file", "apply_ignored_cycle_toggle", "apply_matrix_set", "apply_proposal", "attach_block_learnings", "attach_block_tests", "attach_brief_learnings", "attach_focus_tests", "attach_solutions", "build_trend_report", "check_doc_health", "check_path", "compute_api_report", "compute_arch_diff", "compute_block_contracts_bundle", "compute_block_tests", "compute_brief_report", "compute_cleanup_report", "compute_cycle_cuts", "compute_edge_detail", "compute_flow_report", "compute_focus", "compute_heat_report", "compute_impact", "compute_matrix_report", "compute_overview", "compute_refs_report", "compute_ui_model", "cycle_cuts_for_block", "default_learning_doc_path", "evaluate_architecture", "evaluate_architecture_full", "evaluate_architecture_with_docs", "find_matches", "generate_initial_arch", "parse_learning_bullets", "plan_project_setup", "render_ui_model_svg", "transitive_reduction", "trend_point_from_analysis"]
+    },
+    {
+      "id": "storage",
+      "zone": "adapters",
+      "status": "active",
+      "tags": ["io"],
+      "summary": "Skrivskyddad projektläsning (--root/--arch), .nordarch-cache, förslag och atomisk fillås-skrivning.",
+      "paths": ["src/storage*.rs"],
+      "facade": "src/storage.rs",
+      "symbols": ["MAX_HEAT_DAYS", "RecentProject", "StorageError", "UserPrefsSpec", "WorkspaceFingerprint", "append_block_learning_md", "apply_setup_plan", "canonical_clean_path", "collect_git_heat_commits", "collect_git_trend_points", "collect_project_files", "compute_workspace_fingerprint", "default_user_prefs_path", "delete_proposal", "discover_init_inputs", "discover_unindexed_docs", "infer_project_root", "inspect_setup_state", "load_arch_spec", "load_arch_spec_in_root", "load_block_learnings", "load_git_baseline", "load_layout_spec", "load_or_scan_project", "load_proposal", "load_proposals", "load_user_prefs", "mutate_arch_atomic", "mutate_arch_atomic_in_root", "normalize_root_key", "observe_spec_docs", "record_recent_project", "resolve_default_base_ref", "save_user_prefs_atomic", "validate_git_ref", "write_arch_atomic", "write_layout_atomic", "write_observed_cache_atomic", "write_proposal_atomic"]
+    },
+    {
+      "id": "agent_format",
+      "zone": "adapters",
+      "status": "active",
+      "tags": ["pure"],
+      "summary": "Kompakt radtextformatering för Agent-CLI med hårt --max-tokens-tak och --json-stöd.",
+      "paths": ["src/agent_format*.rs"],
+      "facade": "src/agent_format.rs",
+      "symbols": ["DEFAULT_BRIEF_MAX_TOKENS", "FormatOptions", "OutputLang", "estimate_tokens", "format_api", "format_brief", "format_check", "format_check_with_cuts", "format_cleanup", "format_diff", "format_edge_detail", "format_find", "format_flow", "format_focus", "format_heat", "format_impact", "format_init", "format_matrix", "format_overview", "format_patch_result", "format_path", "format_proposal_written", "format_refs", "format_setup", "format_trend"]
+    },
+    {
+      "id": "local_server",
+      "zone": "adapters",
+      "status": "active",
+      "tags": ["io", "http"],
+      "summary": "Lokal HTTP+JSON-server (127.0.0.1 via tiny_http) som serverar inbäddat UI, layout- och arch-API.",
+      "paths": ["src/local_server*.rs"],
+      "facade": "src/local_server.rs",
+      "symbols": ["LocalServerError", "UiServerConfig", "serve_ui", "serve_ui_desktop", "start_ui_server"]
+    },
+    {
+      "id": "main",
+      "zone": "interface",
+      "status": "active",
+      "tags": ["io", "shell"],
+      "summary": "Tunt CLI-skal och fönsterstartare (0 affärslogik) för nordarch init/setup/check/overview/find/focus/brief/api/refs/impact/path/flow/matrix/diff/trend/export/ui samt nordarch-app.",
+      "paths": ["src/lib.rs", "src/main*.rs"],
+      "facade": "src/main.rs",
+      "symbols": ["main"]
+    },
+    {
+      "id": "ui",
+      "zone": "interface",
+      "status": "active",
+      "tags": ["ui"],
+      "summary": "Byggfri HTML5 Canvas + CSS + ES-moduler (Nivå 1–3 zoom, Ctrl+K, Kontraktskort, Live-UI, Dokumentvy, SV/EN, snabbåtgärder, smarta AI-uppdrag).",
+      "paths": ["ui/**"],
+      "facade": "ui/index.html"
+    }
+  ],
+  "docs": [
+    {
+      "id": "agent_setup",
+      "path": "docs/AGENT_SETUP.md",
+      "title": "AI-agentmall & 1-sekunds start",
+      "summary": "Färdig regeltext för AGENTS.md, init-kommandon och 1-rads arkitekturhook på svenska och engelska.",
+      "blocks": ["main", "agent_format"],
+      "tags": ["guide", "agents", "init"]
+    },
+    {
+      "id": "arkitektur",
+      "path": "docs/ARKITEKTUR.md",
+      "title": "Arkitekturöversikt & teknikval",
+      "summary": "Teknikstack (Rust + byggfri Canvas), ägarskaps-split i 4 filer och kvalitetsrytm.",
+      "blocks": ["schema", "analyzer", "storage", "local_server"],
+      "tags": ["architecture", "rules"]
+    },
+    {
+      "id": "decisions",
+      "path": "docs/DECISIONS.md",
+      "title": "Beslutslogg (D1–D21)",
+      "summary": "Kronologisk logg över arkitekturvägval, licensspärr mot LGPL och prestandaoptimeringar.",
+      "blocks": ["schema", "scanner_py", "scanner_rs", "analyzer"],
+      "tags": ["decisions", "license"]
+    },
+    {
+      "id": "gonogo_fas1",
+      "path": "docs/onepage/ONEPAGE_04_FAS1_GO_NOGO.md",
+      "title": "One-Page 04: Fas 1 Go/No-Go",
+      "summary": "Token-duell, fällprov, 500-noders skala och godkänt 6/6 Go/No-Go-utfall.",
+      "blocks": ["analyzer", "scanner_rs", "ui"],
+      "tags": ["gonogo", "benchmark"]
+    },
+    {
+      "id": "handover",
+      "path": "docs/HANDOVER.md",
+      "title": "Överlämningslogg",
+      "summary": "Kort 10-sekundersblick över aktuellt läge, verifieringar och nästa byggsteg.",
+      "blocks": ["main"],
+      "tags": ["status", "handover"]
+    },
+    {
+      "id": "masterplan",
+      "path": "docs/MASTERPLAN.md",
+      "title": "NordArch Masterplan",
+      "summary": "Vision, Nej-lista, Ögon & Måttband samt etappplan för Fas 1–4.",
+      "blocks": ["schema", "analyzer", "main", "ui"],
+      "tags": ["plan", "roadmap"]
+    },
+    {
+      "id": "northimprove_suite",
+      "path": "docs/NORTHIMPROVE_SUITE.md",
+      "title": "NorthImprove-svitkoppling",
+      "summary": "Löskopplat fil- och CLI-kontrakt (docs/arch.json, proposals, check/diff --strict) mot NorthImprove.",
+      "blocks": ["main", "storage", "ui"],
+      "tags": ["suite", "northimprove", "workflow"]
+    },
+    {
+      "id": "onepage_01",
+      "path": "docs/onepage/ONEPAGE_01_KONTRAKT_OCH_ARKITEKTUR.md",
+      "title": "One-Page 01: Kontrakt & Arkitektur",
+      "summary": "Datakontraktet docs/arch.json, ägarskaps-split och regelmodell.",
+      "blocks": ["schema", "analyzer"],
+      "tags": ["onepage", "contract"]
+    },
+    {
+      "id": "onepage_02",
+      "path": "docs/onepage/ONEPAGE_02_UI_STADSPLAN_OCH_LINSER.md",
+      "title": "One-Page 02: UI Stadsplan & Linser",
+      "summary": "Fast Stadsplan, 4 One-Page-linser, Grundplatta och Klosskort.",
+      "blocks": ["ui", "local_server"],
+      "tags": ["onepage", "ui"]
+    },
+    {
+      "id": "onepage_03",
+      "path": "docs/onepage/ONEPAGE_03_AGENT_CLI_OCH_REGLER.md",
+      "title": "One-Page 03: Agent-CLI & Regler",
+      "summary": "Agent-CLI-kommandon, tokenbudgetar och deterministiska arkitekturregler.",
+      "blocks": ["agent_format", "main"],
+      "tags": ["onepage", "cli"]
+    },
+    {
+      "id": "utredning_plan",
+      "path": "docs/onepage/UTREDNING_OCH_PLAN.md",
+      "title": "Förstudie & Utredning",
+      "summary": "Bakgrundsanalys och vägval inför NordArch Fas 1.",
+      "blocks": ["schema", "analyzer"],
+      "tags": ["onepage", "research"]
+    }
+  ],
+  "flows": [
+    {
+      "id": "cli_check",
+      "name": "Arkitekturkontroll via CLI",
+      "trigger": "nordarch check",
+      "budget_ms": 50,
+      "steps": [
+        { "block": "storage", "action": "Läs arch.json och källfiler skrivskyddat", "budget_ms": 15 },
+        { "block": "scanner_rs", "action": "Parsa AST och extrahera beroenden", "budget_ms": 20 },
+        { "block": "analyzer", "action": "Bygg filgraf och kontrollera regler", "budget_ms": 10 },
+        { "block": "agent_format", "action": "Formatera kompakt svar under tokenbudget", "budget_ms": 5 }
+      ]
+    },
+    {
+      "id": "ui_launch",
+      "name": "Starta Fast Stadsplan i Edge --app",
+      "trigger": "nordarch ui",
+      "budget_ms": 500,
+      "steps": [
+        { "block": "storage", "action": "Ladda arch.json + arch.layout.json", "budget_ms": 20 },
+        { "block": "analyzer", "action": "Beräkna skikt, transitiv reduktion och status", "budget_ms": 30 },
+        { "block": "local_server", "action": "Starta 127.0.0.1-server och öppna Edge --app", "budget_ms": 250 },
+        { "block": "ui", "action": "Rendera första bildruta (<= 16.6 ms)", "budget_ms": 200 }
+      ]
+    }
+  ],
+  "matrices": [
+    {
+      "id": "phase1_edges",
+      "name": "Fas 1 — kritiska kantfall",
+      "rows": [
+        "Import i #[cfg(test)]-modul",
+        "Cirkel via re-export (pub use / __init__)",
+        "Fil över 600 rader",
+        "Skrivskyddad skanning av externt repo"
+      ],
+      "cols": ["Förväntad reaktion"],
+      "cells": {
+        "0:0": { "expect": "Ignoreras så 0 falska cirklar uppstår i NordPillar", "owner": "scanner_rs", "test": "tests/scanner_rs_tests.rs" },
+        "1:0": { "expect": "RÖD (exit 1) med exakt filkedja", "owner": "analyzer", "test": "tests/analyzer_tests.rs" },
+        "2:0": { "expect": "RÖD (exit 1) i check; gul varning från 90%", "owner": "analyzer", "test": "tests/analyzer_tests.rs" },
+        "3:0": { "expect": "0 skapade/ändrade filer i målmappen vid --root/--arch", "owner": "storage", "test": "tests/storage_tests.rs" }
+      }
+    }
+  ]
+}

@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NordArch — Fast Stadsplan</title>
+  <link rel="stylesheet" href="/styles.css" />
+  <link rel="modulepreload" href="/i18n.js" />
+  <link rel="modulepreload" href="/i18n_heat.js" />
+  <link rel="modulepreload" href="/i18n_lenses.js" />
+  <link rel="modulepreload" href="/lenses.js" />
+  <link rel="modulepreload" href="/app.js" />
+  <link rel="modulepreload" href="/app_events.js" />
+  <link rel="modulepreload" href="/canvas.js" />
+  <link rel="modulepreload" href="/canvas_draw.js" />
+  <link rel="modulepreload" href="/canvas_heat.js" />
+  <link rel="modulepreload" href="/canvas_theme.js" />
+  <link rel="modulepreload" href="/panel.js" />
+  <link rel="modulepreload" href="/panel_views.js" />
+  <link rel="modulepreload" href="/prefs.js" />
+  <link rel="modulepreload" href="/project_modal.js" />
+  <link rel="modulepreload" href="/contracts.js" />
+  <link rel="modulepreload" href="/cleanup.js" />
+  <link rel="modulepreload" href="/edge_inspector.js" />
+  <link rel="modulepreload" href="/heat.js" />
+  <link rel="modulepreload" href="/prompt.js" />
+  <link rel="modulepreload" href="/spotlight.js" />
+  <link rel="modulepreload" href="/actions.js" />
+  <link rel="modulepreload" href="/export.js" />
+  <link rel="modulepreload" href="/live.js" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="topbar-row">
+        <div class="topbar-group topbar-brand">
+          <span class="brand-mark">NORDARCH</span>
+          <span class="brand-sep">·</span>
+          <h1 id="project-name" class="project-name hidden" data-i18n="loading">Laddar…</h1>
+          <select id="select-project" class="project-select" data-i18n-title="project.switch_title" title="Byt projekt" aria-label="Projekt"></select>
+          <button id="btn-open-project" type="button" class="ghost-btn project-open-btn" data-i18n-title="project.open_title" title="Öppna eller byt till en annan projektmapp">📂 <span data-i18n="project.open_btn">Byt projekt</span></button>
+          <span id="readonly-badge" class="badge badge-readonly hidden" data-i18n="badge.readonly" data-i18n-title="badge.readonly.title" title="Skrivskyddat läge mot externt projekt (--root)">Skrivskyddat</span>
+          <button id="btn-activate-project" type="button" class="primary-btn activate-project-btn hidden" data-i18n-title="project.activate_title" title="Skapa docs/arch.json och aktivera fullt läge i projektet">✦ <span data-i18n="project.activate_btn">Aktivera projekt</span></button>
+          <span id="health-pill" class="badge badge-health">—</span>
+        </div>
+
+        <div class="segmented lens-switch" role="tablist" aria-label="Lins">
+          <button id="btn-lens-map" type="button" class="seg-btn active" data-lens="map" data-i18n="lens.map">Karta</button>
+          <button id="btn-lens-flows" type="button" class="seg-btn" data-lens="flows" data-i18n="lens.flows">Flöden</button>
+          <button id="btn-lens-matrix" type="button" class="seg-btn" data-lens="matrix" data-i18n="lens.matrix">Kantfall</button>
+          <button id="btn-lens-blocks" type="button" class="seg-btn" data-lens="blocks" data-i18n="lens.blocks">Byggklossar</button>
+        </div>
+
+        <div class="topbar-group topbar-actions">
+          <button id="btn-search" type="button" class="search-trigger" data-i18n-title="btn.search.title" title="Öppna sök-strålkastare (Ctrl+K)">
+            <span class="search-icon">⌕</span>
+            <span data-i18n="btn.search">Sök…</span>
+            <kbd>Ctrl+K</kbd>
+          </button>
+          <select id="select-theme" class="theme-select" data-i18n-title="theme.label" title="Tema">
+            <option value="dark" data-i18n="theme.dark">Obsidian Charcoal (Mörkt)</option>
+            <option value="nordic_pine" data-i18n="theme.nordic_pine">Nordic Pine &amp; Brass</option>
+            <option value="nordic_slate" data-i18n="theme.nordic_slate">Nordic Slate</option>
+            <option value="nordic_blueprint" data-i18n="theme.nordic_blueprint">Nordic Blueprint</option>
+            <option value="default" data-i18n="theme.default">Nordic Paper (Ljust)</option>
+            <option value="high_contrast" data-i18n="theme.high_contrast">Högkontrast</option>
+            <option value="colorblind" data-i18n="theme.colorblind">Färgblind</option>
+          </select>
+          <button id="btn-theme" type="button" class="toggle-btn" aria-pressed="false" data-i18n-title="btn.theme.title" title="Växla färgblind-säker palett (Okabe–Ito) + tydliga symboler">
+            <span>👁</span><span data-i18n="btn.theme">Färgblind</span>
+          </button>
+          <div class="segmented lang-switch" role="group" aria-label="Language">
+            <button id="btn-lang-sv" type="button" class="seg-btn active">SV</button>
+            <button id="btn-lang-en" type="button" class="seg-btn">EN</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="topbar-row topbar-sub">
+        <div class="topbar-group topbar-controls">
+          <div class="segmented" role="group" aria-label="Zoomnivå">
+            <button id="btn-zoom-system" type="button" class="seg-btn">
+              <span data-i18n="zoom.system">System</span> <span id="count-zones" class="pill-num">0</span>
+            </button>
+            <button id="btn-zoom-city" type="button" class="seg-btn active">
+              <span data-i18n="zoom.city">Stadsplan</span> <span id="count-blocks" class="pill-num">0</span>
+            </button>
+          </div>
+
+          <button id="btn-problems" type="button" class="toggle-btn" aria-pressed="false" data-i18n-title="btn.problems.title" title="Visa bara röda regelbrott och gula varningar">
+            <span data-i18n="btn.problems">Bara problem</span> <span id="count-problems" class="pill-num">0</span>
+          </button>
+
+          <button id="btn-detours" type="button" class="toggle-btn active" aria-pressed="true" data-i18n-title="btn.detours.title" title="Dölj transitivt redundanta omvägspilar">
+            <span data-i18n="btn.detours">Dölj omvägar</span> <span id="count-redundant" class="pill-num">0</span>
+          </button>
+
+          <button id="btn-drift" type="button" class="toggle-btn" aria-pressed="false" data-i18n-title="btn.drift.title" title="Morgonfack: godkänn/avslå AI-förslag och okända filer">
+            <span data-i18n="btn.drift">Inkorg</span> <span id="count-drift" class="pill-num">0</span>
+          </button>
+
+          <button id="btn-docs" type="button" class="toggle-btn" aria-pressed="false" data-i18n-title="btn.docs.title" title="Visa indexerade arkitekturdokument">
+            <span data-i18n="btn.docs">Dokument</span> <span id="count-docs" class="pill-num">0</span>
+          </button>
+
+          <button id="btn-trend" type="button" class="toggle-btn" aria-pressed="false" data-i18n-title="btn.trend.title" title="Visa arkitektur-hälsotrend över Git-historik">
+            <span data-i18n="btn.trend">Trend</span>
+          </button>
+
+          <button id="btn-cleanup" type="button" class="toggle-btn" aria-pressed="false" data-i18n-title="btn.cleanup.title" title="Visa samlad städkoll för troligen oanvända filer, publika delar och utgående klossar">
+            <span data-i18n="btn.cleanup">Städkoll</span> <span id="count-cleanup" class="pill-num hidden">0</span>
+          </button>
+
+          <button id="btn-heat" type="button" class="toggle-btn" aria-pressed="false" data-i18n-title="btn.heat.title" title="Visa ändringshetta och dolda Git-kopplingar på Stadsplanen">
+            <span data-i18n="btn.heat">Hetta</span> <span id="count-heat" class="pill-num hidden">0</span>
+          </button>
+          <div id="heat-window-group" class="segmented heat-window-group hidden" role="group" data-i18n-aria-label="heat.window_aria" aria-label="Tidsfönster för ändringshetta">
+            <button id="btn-heat-30" type="button" class="seg-btn active">30d</button>
+            <button id="btn-heat-90" type="button" class="seg-btn">90d</button>
+          </div>
+
+          <button id="btn-ghost" type="button" class="toggle-btn" aria-pressed="false" data-i18n-title="btn.ghost.title" title="Jämför arbetskopian mot Git-baslinje">
+            <span data-i18n="btn.ghost">Spöklager</span>
+          </button>
+          <div id="ghost-ref-group" class="ghost-ref-group hidden">
+            <input id="ghost-base-input" type="text" class="ghost-base-input" value="main" aria-label="Git base ref" />
+            <button id="btn-ghost-refresh" type="button" class="ghost-btn" data-i18n="ghost.refresh">Uppdatera</button>
+          </div>
+        </div>
+
+        <div class="topbar-group">
+          <button id="btn-export-png" type="button" class="ghost-btn" data-i18n="btn.export_png" data-i18n-title="btn.export_png.title" title="Spara Stadsplanen som PNG-bild">PNG</button>
+          <button id="btn-export-svg" type="button" class="ghost-btn" data-i18n="btn.export_svg" data-i18n-title="btn.export_svg.title" title="Spara Stadsplanen som SVG-vektorbild">SVG</button>
+          <button id="btn-live" type="button" class="toggle-btn active" aria-pressed="true" data-i18n-title="btn.live.title" title="Automatisk live-uppdatering vid filändringar">
+            <span class="live-dot">●</span> <span data-i18n="btn.live">Live</span>
+          </button>
+          <button id="btn-fit" type="button" class="ghost-btn" data-i18n="btn.fit" data-i18n-title="btn.fit.title" title="Passa in hela kartan i fönstret">Passa in</button>
+          <button id="btn-reset-layout" type="button" class="ghost-btn" data-i18n="btn.reset" data-i18n-title="btn.reset.title" title="Återställ kvarterens sparade positioner">Återställ</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <section id="canvas-stage" class="canvas-stage" aria-label="Fast Stadsplan">
+        <canvas id="map-canvas"></canvas>
+
+        <div id="stage-banner" class="stage-banner hidden">
+          <span id="stage-banner-text"></span>
+          <button id="stage-banner-clear" type="button" class="banner-clear" data-i18n="banner.clear">Rensa</button>
+        </div>
+
+        <div id="ghost-banner" class="ghost-banner hidden">
+          <span id="ghost-banner-text"></span>
+        </div>
+
+        <div class="canvas-hud-bottom">
+          <div class="zoom-controls" role="group" aria-label="Kamerazoom">
+            <button id="btn-zoom-in" type="button">+</button>
+            <button id="btn-zoom-out" type="button">−</button>
+            <button id="btn-zoom-100" type="button">100%</button>
+          </div>
+          <div class="legend" aria-label="Teckenförklaring">
+            <span class="legend-item"><span class="sym-badge green">✓</span> <span data-i18n="legend.ok">OK</span></span>
+            <span class="legend-item"><span class="sym-badge yellow">▲</span> <span data-i18n="legend.yellow">Varning</span></span>
+            <span class="legend-item"><span class="sym-badge red">✕</span> <span data-i18n="legend.red">Brott</span></span>
+            <span class="legend-item"><span class="sym-badge rule">↺</span> <span data-i18n="legend.cycle">Cirkel</span></span>
+            <span class="legend-item"><span class="sym-badge rule">⊘</span> <span data-i18n="legend.dep">Beroende</span></span>
+            <span class="legend-item"><span class="sym-badge rule">↕</span> <span data-i18n="legend.lines">Lång fil</span></span>
+            <span class="legend-item"><span class="port-sample">GP</span> <span data-i18n="legend.bus">Grundplatta</span></span>
+            <span class="legend-item"><span class="drag-sample">⋮⋮</span> <span data-i18n="legend.drag">Dra kvarter</span></span>
+            <button id="btn-legend-help" type="button" class="legend-help-btn" data-i18n-title="legend.help_title" title="Visa fullständig teckenförklaring och projektets 2-bokstavskoder">? <span data-i18n="legend.help_btn">Teckenförklaring</span></button>
+          </div>
+        </div>
+      </section>
+
+      <section id="lens-stage" class="lens-stage hidden" aria-label="One-Page-lins"></section>
+
+      <aside id="side-panel" class="side-panel" aria-label="Sidopanel"></aside>
+    </main>
+  </div>
+
+  <div id="spotlight-backdrop" class="spotlight-backdrop hidden">
+    <div class="spotlight-modal" role="dialog" aria-modal="true" aria-label="Sök-strålkastare">
+      <div class="spotlight-head">
+        <span class="spotlight-icon">⌕</span>
+        <input id="spotlight-input" type="search" data-i18n-placeholder="spotlight.placeholder" placeholder="Sök byggkloss, zon, fil, symbol, dokument eller tagg…" autocomplete="off" />
+        <kbd>Esc</kbd>
+      </div>
+      <div id="spotlight-meta" class="spotlight-meta"></div>
+      <ul id="spotlight-results" class="spotlight-results" role="listbox"></ul>
+    </div>
+  </div>
+
+  <div id="action-modal-backdrop" class="spotlight-backdrop hidden">
+    <div id="action-modal" class="spotlight-modal action-modal" role="dialog" aria-modal="true" aria-label="Snabbåtgärd"></div>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <!--NORDARCH_BOOT-->
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
