@@ -1,24 +1,21 @@
 use nordarch::agent_format::{
-    format_api, format_brief, format_check_with_cuts, format_cleanup, format_diff,
-    format_edge_detail, format_find, format_flow, format_focus, format_heat, format_impact,
-    format_init, format_matrix, format_overview, format_path, format_refs, format_setup,
-    format_trend, FormatOptions, OutputLang, DEFAULT_BRIEF_MAX_TOKENS,
+    format_api, format_brief, format_check_with_cuts, format_cleanup, format_edge_detail,
+    format_find, format_flow, format_focus, format_impact, format_init, format_matrix,
+    format_overview, format_path, format_refs, format_setup, FormatOptions, OutputLang,
+    DEFAULT_BRIEF_MAX_TOKENS,
 };
 use nordarch::analyzer::{
-    attach_brief_learnings, attach_focus_tests, build_trend_report, check_path, compute_api_report,
-    compute_arch_diff, compute_brief_report, compute_cleanup_report, compute_cycle_cuts,
-    compute_edge_detail, compute_flow_report, compute_focus, compute_heat_report, compute_impact,
-    compute_matrix_report, compute_overview, compute_refs_report, compute_ui_model,
-    evaluate_architecture_full, evaluate_architecture_with_docs, find_matches,
-    generate_initial_arch, plan_project_setup, render_ui_model_svg, DEFAULT_HEAT_DAYS,
-    DEFAULT_MIN_SHARED_COMMITS,
+    attach_brief_learnings, attach_focus_tests, check_path, compute_api_report,
+    compute_brief_report, compute_cleanup_report, compute_cycle_cuts, compute_edge_detail,
+    compute_flow_report, compute_focus, compute_impact, compute_matrix_report, compute_overview,
+    compute_refs_report, compute_ui_model, evaluate_architecture_full, find_matches,
+    generate_initial_arch, plan_project_setup, render_ui_model_svg,
 };
 use nordarch::local_server::{serve_ui, UiServerConfig};
-use nordarch::schema::{is_valid_theme_name, Severity};
+use nordarch::schema::is_valid_theme_name;
 use nordarch::storage::{
-    apply_setup_plan, collect_git_heat_commits, collect_git_trend_points, default_user_prefs_path,
-    discover_init_inputs, inspect_setup_state, load_arch_spec_in_root, load_block_learnings,
-    load_git_baseline, load_layout_spec, load_or_scan_project, resolve_default_base_ref,
+    apply_setup_plan, default_user_prefs_path, discover_init_inputs, inspect_setup_state,
+    load_arch_spec_in_root, load_block_learnings, load_layout_spec, load_or_scan_project,
     write_arch_atomic,
 };
 use std::env;
@@ -27,6 +24,7 @@ use std::process;
 
 mod main_args;
 mod main_help;
+mod main_insights;
 mod main_write;
 
 use main_args::{parse_args, CliFlags};
@@ -114,6 +112,7 @@ enum CommandKind {
     Flow(Option<String>),
     Matrix(Option<String>),
     Diff,
+    Review,
     Heat,
     Trend,
     Export,
@@ -191,6 +190,10 @@ fn parse_command(cmd: &str, rest: &[String]) -> Result<CommandKind, String> {
         "diff" => {
             ensure_arg_count(rest, 0, "diff")?;
             Ok(CommandKind::Diff)
+        }
+        "review" => {
+            ensure_arg_count(rest, 0, "review")?;
+            Ok(CommandKind::Review)
         }
         "heat" => {
             ensure_arg_count(rest, 0, "heat")?;
@@ -295,47 +298,27 @@ fn run_cli(args: &[String]) -> Result<i32, String> {
     }
 
     if matches!(cmd, CommandKind::Diff) {
-        let base_ref = match flags.base.clone() {
-            Some(r) => r,
-            None => resolve_default_base_ref(&project_root).map_err(|e| e.to_string())?,
-        };
-        let (resolved_ref, base_spec, base_snap) =
-            load_git_baseline(&project_root, &arch_path, &base_ref).map_err(|e| e.to_string())?;
-        let base_eval = evaluate_architecture_with_docs(
-            &base_spec,
-            &base_snap.files,
-            &base_snap.docs,
-            flags.strict,
-        )
-        .map_err(|e| e.to_string())?;
-        let cur_spec =
-            load_arch_spec_in_root(&project_root, &arch_path).map_err(|e| e.to_string())?;
-        let cur_snap = load_or_scan_project(&project_root, &cur_spec, cache_path.as_deref())
-            .map_err(|e| e.to_string())?;
-        let cur_eval = evaluate_architecture_with_docs(
-            &cur_spec,
-            &cur_snap.files,
-            &cur_snap.docs,
-            flags.strict,
-        )
-        .map_err(|e| e.to_string())?;
-        let diff = compute_arch_diff(&resolved_ref, &base_eval, &cur_eval);
-        println!("{}", format_diff(&diff, &fmt_opts));
-        let has_new_red = flags.strict
-            && diff
-                .findings_added
-                .iter()
-                .any(|f| f.severity == Severity::Red);
-        return Ok(if has_new_red { 1 } else { 0 });
+        return main_insights::run_diff(
+            &project_root,
+            &arch_path,
+            cache_path.as_deref(),
+            &flags,
+            &fmt_opts,
+        );
+    }
+
+    if matches!(cmd, CommandKind::Review) {
+        return main_insights::run_review(
+            &project_root,
+            &arch_path,
+            cache_path.as_deref(),
+            &flags,
+            &fmt_opts,
+        );
     }
 
     if matches!(cmd, CommandKind::Trend) {
-        let spec = load_arch_spec_in_root(&project_root, &arch_path).map_err(|e| e.to_string())?;
-        let points = collect_git_trend_points(&project_root, &arch_path, flags.limit.unwrap_or(6))
-            .map_err(|e| e.to_string())?;
-        let report = build_trend_report(&spec.meta.project, points);
-        println!("{}", format_trend(&report, &fmt_opts));
-        return Ok(0);
+        return main_insights::run_trend(&project_root, &arch_path, &flags, &fmt_opts);
     }
 
     let spec = load_arch_spec_in_root(&project_root, &arch_path).map_err(|e| e.to_string())?;
@@ -352,7 +335,12 @@ fn run_cli(args: &[String]) -> Result<i32, String> {
     .map_err(|e| e.to_string())?;
 
     match cmd {
-        CommandKind::Init | CommandKind::Setup | CommandKind::Ui | CommandKind::Diff | CommandKind::Trend => {
+        CommandKind::Init
+        | CommandKind::Setup
+        | CommandKind::Ui
+        | CommandKind::Diff
+        | CommandKind::Review
+        | CommandKind::Trend => {
             unreachable!()
         }
         CommandKind::Check => {
@@ -462,23 +450,7 @@ fn run_cli(args: &[String]) -> Result<i32, String> {
             println!("{}", format_edge_detail(&report, &fmt_opts));
             Ok(0)
         }
-        CommandKind::Heat => {
-            let days = flags.days.unwrap_or(DEFAULT_HEAT_DAYS);
-            let min_commits = flags.min_commits.unwrap_or(DEFAULT_MIN_SHARED_COMMITS);
-            let (commits, commit_limit_reached) = collect_git_heat_commits(&project_root, days)
-                .map_err(|e| e.to_string())?;
-            let report = compute_heat_report(
-                &analysis,
-                &commits,
-                days,
-                min_commits,
-                flags.zone.as_deref(),
-                commit_limit_reached,
-            )
-            .map_err(|e| e.to_string())?;
-            println!("{}", format_heat(&report, &fmt_opts));
-            Ok(0)
-        }
+        CommandKind::Heat => main_insights::run_heat(&project_root, &analysis, &flags, &fmt_opts),
         CommandKind::Flow(flow_id) => {
             let report = compute_flow_report(&analysis, flow_id.as_deref())
                 .map_err(|e| e.to_string())?;

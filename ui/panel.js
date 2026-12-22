@@ -3,6 +3,7 @@ import { bindPanelLocationAndRefEvents, renderContractsTabHtml } from "./contrac
 import { renderEdgePanel } from "./edge_inspector.js";
 import { renderTrendPanel } from "./export.js";
 import { renderHeatPanel } from "./heat.js";
+import { renderReviewPanel } from "./review.js";
 import { esc, findingIcon, localizeFindingMsg, statusGlyph, t } from "./i18n.js";
 import { renderDocsPanel, renderDriftPanel, renderGhostSummary } from "./panel_views.js";
 import { buildAiMissionPrompt, defaultIntentForBlock, estimateTokens } from "./prompt.js";
@@ -486,6 +487,8 @@ export function renderSidePanel(panelEl, state, handlers) {
         ? `cleanup:${state.cleanupState?.loading ? "1" : "0"}:${state.cleanupState?.report?.unused_file_count || 0}:${state.cleanupState?.report?.unused_symbol_count || 0}:${state.cleanupState?.report?.deprecated_block_count || 0}:${state.cleanupState?.report?.allowed_unused?.length || 0}`
         : state.showHeat
           ? `heat:${state.heatDays}:${state.heatState?.loading ? "1" : "0"}:${state.heatState?.available ? "1" : "0"}:${state.heatState?.report?.hidden_couplings?.length || 0}:${state.selectedHeatPair?.block_a || ""}:${state.selectedHeatPair?.block_b || ""}`
+        : state.showReview
+          ? `review:${state.reviewBaseRef || state.reviewState?.baseRef || ""}:${state.reviewState?.loading ? "1" : "0"}:${state.reviewState?.available ? "1" : "0"}:${state.reviewState?.reasonCode || ""}:${state.reviewState?.report?.verdict || ""}:${state.reviewState?.report?.contract_changes?.length || 0}:${state.reviewState?.report?.new_red_count || 0}:${state.reviewState?.report?.new_yellow_count || 0}:${state.reviewState?.report?.diff?.edges_added?.length || 0}`
         : state.showDrift
         ? "drift"
         : state.showDocs
@@ -508,6 +511,8 @@ export function renderSidePanel(panelEl, state, handlers) {
     renderCleanupPanel(panelEl, state.cleanupState || {}, state.model, lang, handlers, state.cleanupFilter || "");
   } else if (state.showHeat) {
     renderHeatPanel(panelEl, state, handlers);
+  } else if (state.showReview) {
+    renderReviewPanel(panelEl, state, handlers);
   } else if (state.showDrift) {
     renderDriftPanel(panelEl, state.model, lang, handlers);
   } else if (state.showDocs) {

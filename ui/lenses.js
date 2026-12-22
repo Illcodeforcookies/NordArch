@@ -447,6 +447,8 @@ export function updateTopbarView(els, appState) {
   if (els.selectTheme) els.selectTheme.value = appState.theme;
   els.btnGhost?.classList.toggle("active", appState.showGhost);
   els.btnGhost?.setAttribute("aria-pressed", String(appState.showGhost));
+  els.btnReview?.classList.toggle("active", appState.showReview);
+  els.btnReview?.setAttribute("aria-pressed", String(appState.showReview));
   els.ghostRefGroup?.classList.toggle("hidden", !appState.showGhost);
   for (const btn of els.lensBtns) {
     btn.classList.toggle("active", btn.getAttribute("data-lens") === appState.activeLens);

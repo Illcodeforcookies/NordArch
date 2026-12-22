@@ -5,8 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>NordArch — Fast Stadsplan</title>
   <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="/styles_panels.css" />
   <link rel="modulepreload" href="/i18n.js" />
   <link rel="modulepreload" href="/i18n_heat.js" />
+  <link rel="modulepreload" href="/i18n_fas7.js" />
   <link rel="modulepreload" href="/i18n_lenses.js" />
   <link rel="modulepreload" href="/lenses.js" />
   <link rel="modulepreload" href="/app.js" />
@@ -23,6 +25,7 @@
   <link rel="modulepreload" href="/cleanup.js" />
   <link rel="modulepreload" href="/edge_inspector.js" />
   <link rel="modulepreload" href="/heat.js" />
+  <link rel="modulepreload" href="/review.js" />
   <link rel="modulepreload" href="/prompt.js" />
   <link rel="modulepreload" href="/spotlight.js" />
   <link rel="modulepreload" href="/actions.js" />
@@ -121,6 +124,9 @@
 
           <button id="btn-ghost" type="button" class="toggle-btn" aria-pressed="false" data-i18n-title="btn.ghost.title" title="Jämför arbetskopian mot Git-baslinje">
             <span data-i18n="btn.ghost">Spöklager</span>
+          </button>
+          <button id="btn-review" type="button" class="toggle-btn" aria-pressed="false" data-i18n-title="btn.review.title" title="Granska arbetskopian mot Git-bas: brutna kontrakt, nya regelbrott, beroenden och tester">
+            <span data-i18n="btn.review">Granska</span>
           </button>
           <div id="ghost-ref-group" class="ghost-ref-group hidden">
             <input id="ghost-base-input" type="text" class="ghost-base-input" value="main" aria-label="Git base ref" />

@@ -8,6 +8,8 @@ mod agent_format_heat;
 mod agent_format_i18n;
 #[path = "agent_format_lenses.rs"]
 mod agent_format_lenses;
+#[path = "agent_format_review.rs"]
+mod agent_format_review;
 #[path = "agent_format_setup.rs"]
 mod agent_format_setup;
 #[path = "agent_format_trend.rs"]
@@ -22,6 +24,7 @@ pub use agent_format_i18n::OutputLang;
 pub use agent_format_lenses::{
     format_api, format_diff, format_edge_detail, format_flow, format_matrix, format_refs,
 };
+pub use agent_format_review::format_review;
 pub use agent_format_setup::format_setup;
 pub use agent_format_trend::format_trend;
 pub use agent_format_write::{format_patch_result, format_proposal_written};

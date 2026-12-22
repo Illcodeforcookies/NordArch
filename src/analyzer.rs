@@ -58,6 +58,8 @@ mod analyzer_resolve_rs;
 mod analyzer_resolve_sql;
 #[path = "analyzer_resolve_ts.rs"]
 mod analyzer_resolve_ts;
+#[path = "analyzer_review.rs"]
+mod analyzer_review;
 #[path = "analyzer_rules.rs"]
 mod analyzer_rules;
 #[path = "analyzer_setup.rs"]
@@ -126,6 +128,10 @@ pub use analyzer_patch_rules::{
 pub use analyzer_refs::{
     compute_refs_report, ContractUsage, ContractUsageStatus, RefKind, RefsReport, SymbolDefinition,
     SymbolReference,
+};
+pub use analyzer_review::{
+    compute_review_report, ContractChangeEntry, ContractChangeImpact, ContractChangeKind,
+    ReviewBlockTests, ReviewReport, ReviewVerdict,
 };
 pub use analyzer_types::{
     AnalyzerError, ArchitectureAnalysis, BlockEdge, BlockTestLink, CycleCutAdvice,

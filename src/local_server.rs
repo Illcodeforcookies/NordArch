@@ -18,6 +18,8 @@ use tiny_http::{Method, Request, Server};
 mod local_server_http;
 #[path = "local_server_api.rs"]
 mod local_server_api;
+#[path = "local_server_insights.rs"]
+mod local_server_insights;
 #[path = "local_server_write.rs"]
 mod local_server_write;
 #[path = "local_server_open.rs"]
@@ -52,6 +54,9 @@ const STATIC_ASSETS: &[(&str, &str, &str)] = &[
     ("/heat.js", "application/javascript; charset=utf-8", include_str!("../ui/heat.js")),
     ("/canvas_heat.js", "application/javascript; charset=utf-8", include_str!("../ui/canvas_heat.js")),
     ("/i18n_heat.js", "application/javascript; charset=utf-8", include_str!("../ui/i18n_heat.js")),
+    ("/i18n_fas7.js", "application/javascript; charset=utf-8", include_str!("../ui/i18n_fas7.js")),
+    ("/review.js", "application/javascript; charset=utf-8", include_str!("../ui/review.js")),
+    ("/styles_panels.css", "text/css; charset=utf-8", include_str!("../ui/styles_panels.css")),
     ("/prompt.js", "application/javascript; charset=utf-8", include_str!("../ui/prompt.js")),
     ("/i18n.js", "application/javascript; charset=utf-8", include_str!("../ui/i18n.js")),
     ("/i18n_lenses.js", "application/javascript; charset=utf-8", include_str!("../ui/i18n_lenses.js")),
@@ -295,6 +300,9 @@ fn handle_request(
         },
         (Method::Get, "/api/diff") => {
             local_server_api::handle_diff_get(req, &raw_url, state);
+        }
+        (Method::Get, "/api/review") => {
+            local_server_insights::handle_review_get(req, &raw_url, state);
         }
         (Method::Get, "/api/contracts") => {
             local_server_api::handle_contracts_get(req, &raw_url, state);

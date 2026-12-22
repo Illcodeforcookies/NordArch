@@ -2,6 +2,7 @@ import { loadCleanupState } from "./cleanup.js";
 import { toggleSymbolRefsState } from "./contracts.js";
 import { exportCanvasPng, exportModelSvg } from "./export.js";
 import { loadHeatState } from "./heat.js";
+import { loadReviewState } from "./review.js";
 import { t } from "./i18n.js";
 import { copyLocation, openInEditor } from "./live.js";
 import { openLegendModal } from "./panel_views.js";
@@ -13,6 +14,7 @@ export function closeOverlayPanels(appState) {
   appState.showTrend = false;
   appState.showCleanup = false;
   appState.showHeat = false;
+  appState.showReview = false;
   appState.selectedHeatPair = null;
   appState.selectedEdge = null;
 }
@@ -94,6 +96,17 @@ export function createPanelHandlers({
     onSelectHeatPair(blockA, blockB) {
       appState.selectedHeatPair = blockA && blockB ? { block_a: blockA, block_b: blockB } : null;
       syncView();
+    },
+    onCloseReview() {
+      appState.showReview = false;
+      syncView();
+    },
+    onRefreshReview() {
+      loadReviewState(appState, syncView);
+    },
+    onSetReviewBase(baseRef) {
+      appState.reviewBaseRef = String(baseRef || "").trim();
+      loadReviewState(appState, syncView);
     },
     onCloseEdge() {
       appState.selectedEdge = null;
@@ -232,6 +245,9 @@ export function bindAppEvents({
   };
   els.btnHeat30?.addEventListener("click", () => setHeatWindow(30));
   els.btnHeat90?.addEventListener("click", () => setHeatWindow(90));
+  els.btnReview?.addEventListener("click", () =>
+    toggleOverlay("showReview", () => loadReviewState(appState, syncView))
+  );
 
   els.btnExportPng?.addEventListener("click", () => {
     const ok = exportCanvasPng(document.getElementById("map-canvas"), appState.model?.project || "nordarch");

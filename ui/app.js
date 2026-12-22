@@ -5,6 +5,7 @@ import { loadCleanupState } from "./cleanup.js";
 import { ensureBlockContractsState, refreshOpenContractViews } from "./contracts.js";
 import { loadEdgeDetailState } from "./edge_inspector.js";
 import { loadHeatState } from "./heat.js";
+import { loadReviewState } from "./review.js";
 import { applyStaticTranslations, applyTheme, normalizeLang, normalizeTheme, t } from "./i18n.js";
 import { createLensHandlers, loadGhostDiffIntoState, renderLensStage, updateTopbarView } from "./lenses.js";
 import { createLiveController } from "./live.js";
@@ -26,7 +27,7 @@ const els = {
   btnExportPng: byId("btn-export-png"), btnExportSvg: byId("btn-export-svg"),
   btnSearch: byId("btn-search"), btnFit: byId("btn-fit"), btnLive: byId("btn-live"), btnLegendHelp: byId("btn-legend-help"), legendHeatGroup: byId("legend-heat-group"),
   btnResetLayout: byId("btn-reset-layout"), btnTheme: byId("btn-theme"), selectTheme: byId("select-theme"),
-  btnGhost: byId("btn-ghost"), ghostRefGroup: byId("ghost-ref-group"), ghostBaseInput: byId("ghost-base-input"),
+  btnGhost: byId("btn-ghost"), btnReview: byId("btn-review"), ghostRefGroup: byId("ghost-ref-group"), ghostBaseInput: byId("ghost-base-input"),
   btnGhostRefresh: byId("btn-ghost-refresh"), ghostBanner: byId("ghost-banner"), ghostBannerText: byId("ghost-banner-text"),
   canvasStage: byId("canvas-stage"), lensStage: byId("lens-stage"), lensBtns: [...document.querySelectorAll("[data-lens]")],
   btnLangSv: byId("btn-lang-sv"), btnLangEn: byId("btn-lang-en"),
@@ -56,6 +57,9 @@ const appState = {
   heatDays: 30,
   heatState: { loading: false, error: null, available: true, reasonCode: null, reason: null, report: null },
   selectedHeatPair: null,
+  showReview: false,
+  reviewBaseRef: "",
+  reviewState: { loading: false, error: null, available: true, baseRef: null, reasonCode: null, reason: null, report: null },
   showGhost: false,
   ghostBaseRef: "main",
   ghostDiff: null,
@@ -297,6 +301,8 @@ async function loadModel(preserveCamera = false, fitAfter = false) {
     appState.edgeState = { loading: false, error: null, report: null };
     appState.heatState = { loading: false, error: null, available: true, reasonCode: null, reason: null, report: null };
     appState.selectedHeatPair = null;
+    appState.reviewState = { loading: false, error: null, available: true, baseRef: null, reasonCode: null, reason: null, report: null };
+    appState.reviewBaseRef = "";
     if (model.lang) {
       appState.lang = normalizeLang(model.lang);
       safeLocalSet("nordarch.lang", appState.lang);
@@ -320,6 +326,7 @@ async function loadModel(preserveCamera = false, fitAfter = false) {
     refreshOpenContractViews(appState, syncView, showToast);
     if (appState.showCleanup) loadCleanupState(appState, syncView);
     if (appState.showHeat) loadHeatState(appState, syncView);
+    if (appState.showReview) loadReviewState(appState, syncView);
     if (appState.selectedEdge) {
       loadEdgeDetailState(appState, appState.selectedEdge.from, appState.selectedEdge.to, syncView);
     }
