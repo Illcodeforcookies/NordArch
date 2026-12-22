@@ -171,6 +171,13 @@
   - Global normalisering före zonfilter: `max_blast_blocks`, `max_total_lines` och `max_commits` beräknas över samtliga aktiva klossar (exkl. `Planned`/0-fils) innan `norm_zone`-filtrering, och `main_insights.rs`/`local_server_insights.rs` skickar `None` som `zone_filter` till `compute_heat_report` så `--zone` alltid bevarar exakta poäng, skäl och rangordning. Återanvänder `pub(super) fn round_pct` ur `src/analyzer_heat.rs`.
   - Noll nya tredjepartspaket. 3:1-räknare → `3 / 3` (följs direkt av 3:1-städrunda: `ui/panel_overview.js`, delad `load_git_baseline_and_current` i `local_server_insights.rs`, borttagen `_match_sig`-platshållare, stavfel `källkodsrader`, och 20 s TCP-timeout i 3 server-tester → `0 / 3`).
 
+- **D33 (2026-12-22) — Etapp 26 (Fas 7.3): NordArch `1.0.0`, ikon 3A, noll-crate Win32-resurser & Inno Setup 6 på `D:\`:**
+  - Höjde `Cargo.toml` till **`1.0.0`** när samtliga Fas 1–7-etapper passerat dubbelgranskning och generalprov på `NorthImprove`, `NordPillar` och `NordCivil`.
+  - Lade till svit-matchande ikon **3A (Kolonnaden — sten & guld)** med den kompakta vita/guldiga svit-pilen (`ui/favicon.svg` inbäddad via `STATIC_ASSETS` i `src/local_server.rs`, samt 6-storlekars `packaging/nordarch.ico` i `16, 24, 32, 48, 64, 256 px` genererad deterministiskt av `scripts/generate_icon.py` med ren Python stdlib och 4×4-supersampling).
+  - Bäddade in ikon och `VERSIONINFO` (`ProductVersion = 1.0.0`) i både `nordarch.exe` och `nordarch-app.exe` med **0 nya tredjepartscrates**: `build.rs` letar upp Windows SDK:s `rc.exe`, kompilerar `packaging/nordarch.rc` till `nordarch.res` och länkar enbart mot binärerna via `cargo:rustc-link-arg-bins=...`.
+  - Utökade `is_cleanup_ignored_file` i `src/analyzer_cleanup.rs` med `.svg` (jämte `.html`/`.css`) så statiska UI-resurser som `favicon.svg` aldrig ger falska träffar i `nordarch cleanup` (`0/0/0/0`).
+  - Installerade Inno Setup `6.7.3` separat på `D:\Tools\Inno Setup 6` (inget på `C:\`) och skapade reproducerbara `scripts/package.ps1`, `packaging/nordarch.iss` (svenska/engelska, idempotent `HKCU\Environment\Path`-hantering, `ChangesEnvironment=yes`, valbar mapp & avinstallation) samt `packaging/portable/install-portable.ps1` / `uninstall-portable.ps1`. Producerar `dist/NordArch-Setup-1.0.0-x64.exe`, `dist/NordArch-1.0.0-win-x64-portable.zip` och `dist/SHA256SUMS.txt`.
+
 
 
 

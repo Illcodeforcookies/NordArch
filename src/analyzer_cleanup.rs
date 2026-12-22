@@ -308,7 +308,7 @@ fn is_cleanup_ignored_file(file: &ObservedFile) -> bool {
     if matches!(file.language.as_deref(), Some("sql" | "axaml")) {
         return true;
     }
-    if lower.ends_with(".html") || lower.ends_with(".css") {
+    if lower.ends_with(".html") || lower.ends_with(".css") || lower.ends_with(".svg") {
         return true;
     }
     is_test_like_path(&lower)

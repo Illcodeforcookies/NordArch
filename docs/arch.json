@@ -185,7 +185,7 @@
     {
       "id": "decisions",
       "path": "docs/DECISIONS.md",
-      "title": "Beslutslogg (D1–D32)",
+      "title": "Beslutslogg (D1–D33)",
       "summary": "Kronologisk logg över arkitekturvägval, licensspärr mot LGPL och prestandaoptimeringar.",
       "blocks": ["schema", "scanner_py", "scanner_rs", "analyzer"],
       "tags": ["decisions", "license"]

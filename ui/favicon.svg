@@ -1,0 +1,24 @@
+<svg viewBox="0 0 256 256" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="NordArch">
+  <rect x="10" y="10" width="236" height="236" rx="52" fill="#1b1e23" stroke="#495264" stroke-width="10"/>
+  <polygon points="128,34 183,110 165,110 128,58 91,110 73,110" fill="#ece8df"/>
+  <polygon points="128,72 158,110 128,97 98,110" fill="#d9a441"/>
+  <rect x="54" y="117" width="148" height="10" rx="2" fill="#ece8df"/>
+  <rect x="64" y="128" width="128" height="5" rx="1" fill="#d9a441"/>
+  <rect x="65" y="136" width="30" height="7" rx="1.5" fill="#ece8df"/>
+  <rect x="70" y="143" width="20" height="56" fill="#c7c1b4"/>
+  <rect x="75" y="145" width="3.5" height="52" fill="#ece8df" opacity="0.88"/>
+  <rect x="82" y="145" width="3.5" height="52" fill="#8b92a3" opacity="0.6"/>
+  <rect x="65" y="199" width="30" height="7" rx="1.5" fill="#ece8df"/>
+  <rect x="113" y="136" width="30" height="7" rx="1.5" fill="#ece8df"/>
+  <rect x="118" y="143" width="20" height="56" fill="#c7c1b4"/>
+  <rect x="123" y="145" width="3.5" height="52" fill="#ece8df" opacity="0.88"/>
+  <rect x="130" y="145" width="3.5" height="52" fill="#8b92a3" opacity="0.6"/>
+  <rect x="113" y="199" width="30" height="7" rx="1.5" fill="#ece8df"/>
+  <rect x="161" y="136" width="30" height="7" rx="1.5" fill="#ece8df"/>
+  <rect x="166" y="143" width="20" height="56" fill="#c7c1b4"/>
+  <rect x="171" y="145" width="3.5" height="52" fill="#ece8df" opacity="0.88"/>
+  <rect x="178" y="145" width="3.5" height="52" fill="#8b92a3" opacity="0.6"/>
+  <rect x="161" y="199" width="30" height="7" rx="1.5" fill="#ece8df"/>
+  <rect x="54" y="208" width="148" height="8" rx="1.5" fill="#8d96a8"/>
+  <rect x="44" y="217" width="168" height="9" rx="2" fill="#d9a441"/>
+</svg>

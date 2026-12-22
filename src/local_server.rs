@@ -41,6 +41,7 @@ const WORKER_THREADS: usize = 4;
 
 const UI_INDEX_HTML: &str = include_str!("../ui/index.html");
 const STATIC_ASSETS: &[(&str, &str, &str)] = &[
+    ("/favicon.svg", "image/svg+xml", include_str!("../ui/favicon.svg")),
     ("/styles.css", "text/css; charset=utf-8", include_str!("../ui/styles.css")),
     ("/app.js", "application/javascript; charset=utf-8", include_str!("../ui/app.js")),
     ("/app_events.js", "application/javascript; charset=utf-8", include_str!("../ui/app_events.js")),

@@ -1,6 +1,6 @@
 # NordArch — Masterplan
 
-> **Status:** Leveransklar (Fas 1–6 + Fas 7 Etapp 24–25 + 3:1-städrunda klara · skrivskyddade generalprov 18A/18B/18C · `0 / 3` · Etapp 26 näst)  
+> **Status:** **NordArch `1.0.0` leveransklar** (Fas 1–7 inkl. Etapp 26 & 3:1-städrunda klara · skrivskyddade generalprov 18A/18B/18C · lokal installation + Windows-installer & portabel `.zip`)  
 > **Röd tråd:** Två gränssnitt mot en enda deterministisk sanning (`docs/arch.json`) — en 10-sekunders Fast Stadsplan för människan utan hårboll, och ett blixtsnabbt Agent-CLI (`< 50 ms`, 0 fasta tokens) som både bygger och vaktar ren arkitektur från minut 1.
 
 ---
@@ -135,6 +135,6 @@
     - 1-klicks **"Ge AI:n bakläxa"** (SV/EN) som samlar aktuella arkitektur- och kontraktsavvikelser från ändringen i ett färdigt korrigeringsuppdrag. *(3:1-räknare → `2 / 3`.)*
 23. **Etapp 25 (Fas 7.2) — Riskradar ("Var gör nästa timme störst nytta?")**
     - Deterministisk prioritetsmotor (`nordarch hotspots` + **Riskradar**-vy i UI:t) som väger samman ändringshetta, sprängradie (`impact`), klossstorlek och saknad testtäckning till en rankad topp-5-lista (alltid mjuka prioriteringar, exit 0, 0 falska röda larm) — direkt användbar både för produktägaren och `NorthImprove`-loopen. *(3:1-räknare → `3 / 3`, följs av kort 3:1-städrunda.)*
-24. **Etapp 26 (Fas 7.3) — Färdig `.exe` & Windows-paketering (efter Etapp 24–25)**
-    - Bygg och uppdatera skarpa release-binärer (`nordarch.exe` och `nordarch-app.exe` i `D:\.cargo\bin\` via `scripts/install.ps1` + grönt `scripts/verify-release.ps1`).
-    - Skapa reproducerbar Windows-installation (`NordArch-Setup-<version>-x64.exe` / `.msi` med egen ikon, Startmeny-genväg, automatisk `PATH` och avinstallation i Windows Inställningar) samt portabel `.zip` med 1-klicks install/avinstall — så programmet kan installeras utan Rust eller utvecklarverktyg.
+24. **Etapp 26 (Fas 7.3) — Färdig `.exe` & Windows-paketering (`1.0.0`, KLAR)**
+    - Byggt och installerat skarpa `1.0.0`-binärer med ikon **3A (Kolonnaden — sten & guld)** (`nordarch.exe` och `nordarch-app.exe` i `D:\.cargo\bin\` + Startmeny-genväg via `scripts/install.ps1 -CreateShortcut` + grönt `scripts/verify-release.ps1`).
+    - Reproducerbar Windows-installation via `scripts/package.ps1` + Inno Setup 6 (`D:\Tools\Inno Setup 6`): `dist\NordArch-Setup-1.0.0-x64.exe` (svenska/engelska, egen ikon, Startmeny-genväg, automatisk `PATH` och avinstallation) samt `dist\NordArch-1.0.0-win-x64-portable.zip` + `dist\SHA256SUMS.txt`.
