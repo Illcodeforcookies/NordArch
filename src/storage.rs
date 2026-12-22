@@ -29,7 +29,7 @@ pub use storage_docs::{discover_init_inputs, observe_spec_docs, write_arch_atomi
 pub use storage_fingerprint::{
     compute_workspace_fingerprint, compute_workspace_fingerprint_for_spec, WorkspaceFingerprint,
 };
-pub use storage_git::{load_git_baseline, resolve_default_base_ref, validate_git_ref};
+pub use storage_git::{is_git_repo, load_git_baseline, resolve_default_base_ref, validate_git_ref};
 pub use storage_heat::{collect_git_heat_commits, MAX_HEAT_DAYS};
 pub use storage_includes::{
     infer_project_root, load_arch_spec_in_root, mutate_arch_atomic, mutate_arch_atomic_in_root,

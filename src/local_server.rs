@@ -18,6 +18,8 @@ use tiny_http::{Method, Request, Server};
 mod local_server_http;
 #[path = "local_server_api.rs"]
 mod local_server_api;
+#[path = "local_server_insights.rs"]
+mod local_server_insights;
 #[path = "local_server_write.rs"]
 mod local_server_write;
 #[path = "local_server_open.rs"]
@@ -39,6 +41,7 @@ const WORKER_THREADS: usize = 4;
 
 const UI_INDEX_HTML: &str = include_str!("../ui/index.html");
 const STATIC_ASSETS: &[(&str, &str, &str)] = &[
+    ("/favicon.svg", "image/svg+xml", include_str!("../ui/favicon.svg")),
     ("/styles.css", "text/css; charset=utf-8", include_str!("../ui/styles.css")),
     ("/app.js", "application/javascript; charset=utf-8", include_str!("../ui/app.js")),
     ("/app_events.js", "application/javascript; charset=utf-8", include_str!("../ui/app_events.js")),
@@ -46,12 +49,17 @@ const STATIC_ASSETS: &[(&str, &str, &str)] = &[
     ("/canvas_draw.js", "application/javascript; charset=utf-8", include_str!("../ui/canvas_draw.js")),
     ("/canvas_theme.js", "application/javascript; charset=utf-8", include_str!("../ui/canvas_theme.js")),
     ("/panel.js", "application/javascript; charset=utf-8", include_str!("../ui/panel.js")),
+    ("/panel_overview.js", "application/javascript; charset=utf-8", include_str!("../ui/panel_overview.js")),
     ("/contracts.js", "application/javascript; charset=utf-8", include_str!("../ui/contracts.js")),
     ("/cleanup.js", "application/javascript; charset=utf-8", include_str!("../ui/cleanup.js")),
     ("/edge_inspector.js", "application/javascript; charset=utf-8", include_str!("../ui/edge_inspector.js")),
     ("/heat.js", "application/javascript; charset=utf-8", include_str!("../ui/heat.js")),
     ("/canvas_heat.js", "application/javascript; charset=utf-8", include_str!("../ui/canvas_heat.js")),
     ("/i18n_heat.js", "application/javascript; charset=utf-8", include_str!("../ui/i18n_heat.js")),
+    ("/i18n_fas7.js", "application/javascript; charset=utf-8", include_str!("../ui/i18n_fas7.js")),
+    ("/review.js", "application/javascript; charset=utf-8", include_str!("../ui/review.js")),
+    ("/hotspots.js", "application/javascript; charset=utf-8", include_str!("../ui/hotspots.js")),
+    ("/styles_panels.css", "text/css; charset=utf-8", include_str!("../ui/styles_panels.css")),
     ("/prompt.js", "application/javascript; charset=utf-8", include_str!("../ui/prompt.js")),
     ("/i18n.js", "application/javascript; charset=utf-8", include_str!("../ui/i18n.js")),
     ("/i18n_lenses.js", "application/javascript; charset=utf-8", include_str!("../ui/i18n_lenses.js")),
@@ -296,6 +304,9 @@ fn handle_request(
         (Method::Get, "/api/diff") => {
             local_server_api::handle_diff_get(req, &raw_url, state);
         }
+        (Method::Get, "/api/review") => {
+            local_server_insights::handle_review_get(req, &raw_url, state);
+        }
         (Method::Get, "/api/contracts") => {
             local_server_api::handle_contracts_get(req, &raw_url, state);
         }
@@ -313,6 +324,9 @@ fn handle_request(
         }
         (Method::Get, "/api/heat") => {
             local_server_api::handle_heat_get(req, &raw_url, state);
+        }
+        (Method::Get, "/api/hotspots") => {
+            local_server_insights::handle_hotspots_get(req, &raw_url, state);
         }
         (Method::Get, "/api/projects") => {
             local_server_projects::handle_projects_get(req, state);

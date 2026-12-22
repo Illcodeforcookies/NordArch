@@ -24,6 +24,8 @@ mod analyzer_edge_why;
 mod analyzer_graph;
 #[path = "analyzer_heat.rs"]
 mod analyzer_heat;
+#[path = "analyzer_hotspots.rs"]
+mod analyzer_hotspots;
 #[path = "analyzer_init.rs"]
 mod analyzer_init;
 #[path = "analyzer_init_blocks.rs"]
@@ -58,6 +60,8 @@ mod analyzer_resolve_rs;
 mod analyzer_resolve_sql;
 #[path = "analyzer_resolve_ts.rs"]
 mod analyzer_resolve_ts;
+#[path = "analyzer_review.rs"]
+mod analyzer_review;
 #[path = "analyzer_rules.rs"]
 mod analyzer_rules;
 #[path = "analyzer_setup.rs"]
@@ -95,6 +99,10 @@ pub use analyzer_heat::{
     HiddenCouplingEntry, HotFileEntry, DEFAULT_HEAT_DAYS, DEFAULT_MIN_SHARED_COMMITS,
     MAX_HEAT_COMMITS,
 };
+pub use analyzer_hotspots::{
+    compute_hotspots_report, HotspotBlockEntry, HotspotScoringMode, HotspotsReport, RiskLevel,
+    DEFAULT_HOTSPOTS_LIMIT,
+};
 pub use analyzer_tests_map::compute_block_tests;
 pub use analyzer_diff::{
     compute_arch_diff, ArchDiffReport, BlockDiffEntry, EdgeDiffEntry, GhostBlock,
@@ -126,6 +134,10 @@ pub use analyzer_patch_rules::{
 pub use analyzer_refs::{
     compute_refs_report, ContractUsage, ContractUsageStatus, RefKind, RefsReport, SymbolDefinition,
     SymbolReference,
+};
+pub use analyzer_review::{
+    compute_review_report, ContractChangeEntry, ContractChangeImpact, ContractChangeKind,
+    ReviewBlockTests, ReviewReport, ReviewVerdict,
 };
 pub use analyzer_types::{
     AnalyzerError, ArchitectureAnalysis, BlockEdge, BlockTestLink, CycleCutAdvice,

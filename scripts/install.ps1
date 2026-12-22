@@ -105,6 +105,7 @@ if ($CreateShortcut) {
         $sc = $shell.CreateShortcut($lnkPath)
         $sc.TargetPath = $targetAppExe
         $sc.WorkingDirectory = $cleanTargetDir
+        $sc.IconLocation = "$targetAppExe,0"
         $sc.Description = "NordArch — Stadsplan för kodarkitektur"
         $sc.Save()
         Write-Host "Skapade Startmeny-genväg: $lnkPath" -ForegroundColor Green

@@ -4,10 +4,14 @@ mod agent_format_brief;
 mod agent_format_cleanup;
 #[path = "agent_format_heat.rs"]
 mod agent_format_heat;
+#[path = "agent_format_hotspots.rs"]
+mod agent_format_hotspots;
 #[path = "agent_format_i18n.rs"]
 mod agent_format_i18n;
 #[path = "agent_format_lenses.rs"]
 mod agent_format_lenses;
+#[path = "agent_format_review.rs"]
+mod agent_format_review;
 #[path = "agent_format_setup.rs"]
 mod agent_format_setup;
 #[path = "agent_format_trend.rs"]
@@ -18,10 +22,12 @@ mod agent_format_write;
 pub use agent_format_brief::{format_brief, DEFAULT_BRIEF_MAX_TOKENS};
 pub use agent_format_cleanup::format_cleanup;
 pub use agent_format_heat::format_heat;
+pub use agent_format_hotspots::format_hotspots;
 pub use agent_format_i18n::OutputLang;
 pub use agent_format_lenses::{
     format_api, format_diff, format_edge_detail, format_flow, format_matrix, format_refs,
 };
+pub use agent_format_review::format_review;
 pub use agent_format_setup::format_setup;
 pub use agent_format_trend::format_trend;
 pub use agent_format_write::{format_patch_result, format_proposal_written};

@@ -39,6 +39,17 @@ pub fn validate_git_ref(raw: &str) -> Result<String, StorageError> {
     Ok(trimmed.to_string())
 }
 
+pub fn is_git_repo(project_root: &Path) -> bool {
+    Command::new("git")
+        .arg("-C")
+        .arg(project_root)
+        .args(["rev-parse", "--show-toplevel"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
 pub fn resolve_default_base_ref(project_root: &Path) -> Result<String, StorageError> {
     for candidate in ["main", "master", "HEAD~1", "HEAD"] {
         if verify_commit_exists(project_root, candidate) {

@@ -6,14 +6,15 @@ use crate::analyzer::{
 };
 use crate::storage::{
     collect_git_heat_commits, collect_git_trend_points_with_fallback_spec,
-    compute_workspace_fingerprint, compute_workspace_fingerprint_for_spec, load_git_baseline,
-    load_layout_spec, load_or_scan_project, resolve_default_base_ref, MAX_HEAT_DAYS,
+    compute_workspace_fingerprint, compute_workspace_fingerprint_for_spec, load_layout_spec,
+    load_or_scan_project, MAX_HEAT_DAYS,
 };
 use tiny_http::Request;
 
 use super::local_server_http::{
     query_param, resolve_runtime_spec, respond_error, respond_json, respond_text, UiRuntimeState,
 };
+use super::local_server_insights::load_git_baseline_and_current;
 
 fn load_current_analysis(state: &UiRuntimeState) -> Result<ArchitectureAnalysis, String> {
     let config = &state.config;
@@ -219,24 +220,11 @@ pub(super) fn handle_diff_get(req: Request, raw_url: &str, state: &UiRuntimeStat
         return;
     }
 
-    let diff_res = (|| -> Result<_, String> {
-        let base_ref = match requested.clone() {
-            Some(r) => r,
-            None => resolve_default_base_ref(&config.project_root).map_err(|e| e.to_string())?,
-        };
-        let (resolved_ref, base_spec, base_snap) =
-            load_git_baseline(&config.project_root, &config.arch_path, &base_ref)
-                .map_err(|e| e.to_string())?;
-        let base_eval = evaluate_architecture_with_docs(
-            &base_spec,
-            &base_snap.files,
-            &base_snap.docs,
-            false,
-        )
-        .map_err(|e| e.to_string())?;
-        let cur_eval = load_current_analysis(state)?;
-        Ok(compute_arch_diff(&resolved_ref, &base_eval, &cur_eval))
-    })();
+    let diff_res = load_git_baseline_and_current(state, requested.as_deref()).map(
+        |(resolved_ref, base_eval, cur_eval, _)| {
+            compute_arch_diff(&resolved_ref, &base_eval, &cur_eval)
+        },
+    );
 
     let body = match diff_res {
         Ok(diff) => serde_json::json!({ "available": true, "diff": diff }).to_string(),

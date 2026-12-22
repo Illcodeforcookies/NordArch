@@ -113,7 +113,7 @@
       "summary": "Filgraf, DFS-cirkelkontroll, zon-/tagg-/fasadregler, transitiv reduktion, impact, patch-motor och klosslayout.",
       "paths": ["src/analyzer*.rs"],
       "facade": "src/analyzer.rs",
-      "symbols": ["ApiFileContracts", "ApiReport", "ArchDiffReport", "BlockAddInput", "BlockDiffEntry", "BlockHeatEntry", "BlockMatcher", "BlockTestLink", "BlockUpdateInput", "BriefMatrixItem", "BriefNeighborContracts", "BriefReport", "CleanupReport", "ContractUsage", "ContractUsageStatus", "ContractsBundle", "CycleCutAdvice", "CycleCutCandidate", "DEFAULT_HEAT_DAYS", "DEFAULT_MIN_SHARED_COMMITS", "DeprecatedBlockStatus", "EdgeDetailReport", "EdgeDiffEntry", "EdgeFileLink", "EdgeSymbolHit", "ExcludeMatcher", "FlowItem", "FlowReport", "FlowStepReport", "GhostBlock", "GitCommitTouch", "GitFileTouch", "HeatReport", "HiddenCouplingEntry", "HotFileEntry", "MAX_HEAT_COMMITS", "MatrixCellReport", "MatrixCellStatus", "MatrixEntry", "MatrixReport", "MatrixSetInput", "PatchResult", "RefKind", "RefsReport", "SetupExistingState", "SetupFileAction", "SetupPlan", "SetupStepStatus", "SymbolDefinition", "SymbolReference", "TestMatchKind", "TrendPoint", "TrendReport", "UiSolution", "UiSolutionProject", "UnusedFileCandidate", "UnusedSymbolCandidate", "apply_allow_duplicate", "apply_allow_unused_toggle", "apply_block_add", "apply_block_update", "apply_drift_approve_file", "apply_drift_reject_file", "apply_exclude_path_toggle", "apply_ignored_cycle_toggle", "apply_matrix_set", "apply_proposal", "attach_block_learnings", "attach_block_tests", "attach_brief_learnings", "attach_focus_tests", "attach_solutions", "build_trend_report", "check_doc_health", "check_path", "compute_api_report", "compute_arch_diff", "compute_block_contracts_bundle", "compute_block_tests", "compute_brief_report", "compute_cleanup_report", "compute_cycle_cuts", "compute_edge_detail", "compute_flow_report", "compute_focus", "compute_heat_report", "compute_impact", "compute_matrix_report", "compute_overview", "compute_refs_report", "compute_ui_model", "cycle_cuts_for_block", "default_learning_doc_path", "evaluate_architecture", "evaluate_architecture_full", "evaluate_architecture_with_docs", "find_matches", "generate_initial_arch", "parse_learning_bullets", "plan_project_setup", "render_ui_model_svg", "transitive_reduction", "trend_point_from_analysis"]
+      "symbols": ["ApiFileContracts", "ApiReport", "ArchDiffReport", "BlockAddInput", "BlockDiffEntry", "BlockHeatEntry", "BlockMatcher", "BlockTestLink", "BlockUpdateInput", "BriefMatrixItem", "BriefNeighborContracts", "BriefReport", "CleanupReport", "ContractChangeEntry", "ContractChangeImpact", "ContractChangeKind", "ContractUsage", "ContractUsageStatus", "ContractsBundle", "CycleCutAdvice", "CycleCutCandidate", "DEFAULT_HEAT_DAYS", "DEFAULT_HOTSPOTS_LIMIT", "DEFAULT_MIN_SHARED_COMMITS", "DeprecatedBlockStatus", "EdgeDetailReport", "EdgeDiffEntry", "EdgeFileLink", "EdgeSymbolHit", "ExcludeMatcher", "FlowItem", "FlowReport", "FlowStepReport", "GhostBlock", "GitCommitTouch", "GitFileTouch", "HeatReport", "HiddenCouplingEntry", "HotFileEntry", "HotspotBlockEntry", "HotspotScoringMode", "HotspotsReport", "MAX_HEAT_COMMITS", "MatrixCellReport", "MatrixCellStatus", "MatrixEntry", "MatrixReport", "MatrixSetInput", "PatchResult", "RefKind", "RefsReport", "ReviewBlockTests", "ReviewReport", "ReviewVerdict", "RiskLevel", "SetupExistingState", "SetupFileAction", "SetupPlan", "SetupStepStatus", "SymbolDefinition", "SymbolReference", "TestMatchKind", "TrendPoint", "TrendReport", "UiSolution", "UiSolutionProject", "UnusedFileCandidate", "UnusedSymbolCandidate", "apply_allow_duplicate", "apply_allow_unused_toggle", "apply_block_add", "apply_block_update", "apply_drift_approve_file", "apply_drift_reject_file", "apply_exclude_path_toggle", "apply_ignored_cycle_toggle", "apply_matrix_set", "apply_proposal", "attach_block_learnings", "attach_block_tests", "attach_brief_learnings", "attach_focus_tests", "attach_solutions", "build_trend_report", "check_doc_health", "check_path", "compute_api_report", "compute_arch_diff", "compute_block_contracts_bundle", "compute_block_tests", "compute_brief_report", "compute_cleanup_report", "compute_cycle_cuts", "compute_edge_detail", "compute_flow_report", "compute_focus", "compute_heat_report", "compute_hotspots_report", "compute_impact", "compute_matrix_report", "compute_overview", "compute_refs_report", "compute_review_report", "compute_ui_model", "cycle_cuts_for_block", "default_learning_doc_path", "evaluate_architecture", "evaluate_architecture_full", "evaluate_architecture_with_docs", "find_matches", "generate_initial_arch", "parse_learning_bullets", "plan_project_setup", "render_ui_model_svg", "transitive_reduction", "trend_point_from_analysis"]
     },
     {
       "id": "storage",
@@ -123,7 +123,7 @@
       "summary": "Skrivskyddad projektläsning (--root/--arch), .nordarch-cache, förslag och atomisk fillås-skrivning.",
       "paths": ["src/storage*.rs"],
       "facade": "src/storage.rs",
-      "symbols": ["MAX_HEAT_DAYS", "RecentProject", "StorageError", "UserPrefsSpec", "WorkspaceFingerprint", "append_block_learning_md", "apply_setup_plan", "canonical_clean_path", "collect_git_heat_commits", "collect_git_trend_points", "collect_project_files", "compute_workspace_fingerprint", "default_user_prefs_path", "delete_proposal", "discover_init_inputs", "discover_unindexed_docs", "infer_project_root", "inspect_setup_state", "load_arch_spec", "load_arch_spec_in_root", "load_block_learnings", "load_git_baseline", "load_layout_spec", "load_or_scan_project", "load_proposal", "load_proposals", "load_user_prefs", "mutate_arch_atomic", "mutate_arch_atomic_in_root", "normalize_root_key", "observe_spec_docs", "record_recent_project", "resolve_default_base_ref", "save_user_prefs_atomic", "validate_git_ref", "write_arch_atomic", "write_layout_atomic", "write_observed_cache_atomic", "write_proposal_atomic"]
+      "symbols": ["MAX_HEAT_DAYS", "RecentProject", "StorageError", "UserPrefsSpec", "WorkspaceFingerprint", "append_block_learning_md", "apply_setup_plan", "canonical_clean_path", "collect_git_heat_commits", "collect_git_trend_points", "collect_project_files", "compute_workspace_fingerprint", "default_user_prefs_path", "delete_proposal", "discover_init_inputs", "discover_unindexed_docs", "infer_project_root", "inspect_setup_state", "is_git_repo", "load_arch_spec", "load_arch_spec_in_root", "load_block_learnings", "load_git_baseline", "load_layout_spec", "load_or_scan_project", "load_proposal", "load_proposals", "load_user_prefs", "mutate_arch_atomic", "mutate_arch_atomic_in_root", "normalize_root_key", "observe_spec_docs", "record_recent_project", "resolve_default_base_ref", "save_user_prefs_atomic", "validate_git_ref", "write_arch_atomic", "write_layout_atomic", "write_observed_cache_atomic", "write_proposal_atomic"]
     },
     {
       "id": "agent_format",
@@ -133,7 +133,7 @@
       "summary": "Kompakt radtextformatering för Agent-CLI med hårt --max-tokens-tak och --json-stöd.",
       "paths": ["src/agent_format*.rs"],
       "facade": "src/agent_format.rs",
-      "symbols": ["DEFAULT_BRIEF_MAX_TOKENS", "FormatOptions", "OutputLang", "estimate_tokens", "format_api", "format_brief", "format_check", "format_check_with_cuts", "format_cleanup", "format_diff", "format_edge_detail", "format_find", "format_flow", "format_focus", "format_heat", "format_impact", "format_init", "format_matrix", "format_overview", "format_patch_result", "format_path", "format_proposal_written", "format_refs", "format_setup", "format_trend"]
+      "symbols": ["DEFAULT_BRIEF_MAX_TOKENS", "FormatOptions", "OutputLang", "estimate_tokens", "format_api", "format_brief", "format_check", "format_check_with_cuts", "format_cleanup", "format_diff", "format_edge_detail", "format_find", "format_flow", "format_focus", "format_heat", "format_hotspots", "format_impact", "format_init", "format_matrix", "format_overview", "format_patch_result", "format_path", "format_proposal_written", "format_refs", "format_review", "format_setup", "format_trend"]
     },
     {
       "id": "local_server",
@@ -150,7 +150,7 @@
       "zone": "interface",
       "status": "active",
       "tags": ["io", "shell"],
-      "summary": "Tunt CLI-skal och fönsterstartare (0 affärslogik) för nordarch init/setup/check/overview/find/focus/brief/api/refs/cleanup/exclude/impact/path/why/flow/matrix/diff/heat/trend/export/ui samt nordarch-app.",
+      "summary": "Tunt CLI-skal och fönsterstartare (0 affärslogik) för nordarch init/setup/check/overview/find/focus/brief/api/refs/cleanup/exclude/impact/path/why/flow/matrix/diff/review/heat/hotspots/trend/export/ui samt nordarch-app.",
       "paths": ["src/lib.rs", "src/main*.rs"],
       "facade": "src/main.rs",
       "symbols": ["main"]
@@ -160,7 +160,7 @@
       "zone": "interface",
       "status": "active",
       "tags": ["ui"],
-      "summary": "Byggfri HTML5 Canvas + CSS + ES-moduler (Nivå 1–3 zoom, Ctrl+K, Kontraktskort, Städkoll, Klickbara pilar, Hetta, Undantagna sökvägar, Live-UI, Dokumentvy, SV/EN, snabbåtgärder, smarta AI-uppdrag).",
+      "summary": "Byggfri HTML5 Canvas + CSS + ES-moduler (Nivå 1–3 zoom, Ctrl+K, Kontraktskort, Städkoll, Klickbara pilar, Hetta, Granska, Riskradar, Undantagna sökvägar, Live-UI, Dokumentvy, SV/EN, snabbåtgärder, smarta AI-uppdrag).",
       "paths": ["ui/**"],
       "facade": "ui/index.html"
     }
@@ -185,7 +185,7 @@
     {
       "id": "decisions",
       "path": "docs/DECISIONS.md",
-      "title": "Beslutslogg (D1–D30)",
+      "title": "Beslutslogg (D1–D33)",
       "summary": "Kronologisk logg över arkitekturvägval, licensspärr mot LGPL och prestandaoptimeringar.",
       "blocks": ["schema", "scanner_py", "scanner_rs", "analyzer"],
       "tags": ["decisions", "license"]
