@@ -1,6 +1,6 @@
 # NordArch — Masterplan
 
-> **Status:** Leveransklar (Fas 1–6 · Etapp 1–23 + D29 `meta.exclude_paths` + D30 PEP 701 klara · skrivskyddade generalprov 18A/18B/18C + 3:1-städrunda · `1 / 3` · Fas 7 planerad)  
+> **Status:** Leveransklar (Fas 1–6 + Fas 7 Etapp 24–25 + 3:1-städrunda klara · skrivskyddade generalprov 18A/18B/18C · `0 / 3` · Etapp 26 näst)  
 > **Röd tråd:** Två gränssnitt mot en enda deterministisk sanning (`docs/arch.json`) — en 10-sekunders Fast Stadsplan för människan utan hårboll, och ett blixtsnabbt Agent-CLI (`< 50 ms`, 0 fasta tokens) som både bygger och vaktar ren arkitektur från minut 1.
 
 ---

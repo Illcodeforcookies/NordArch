@@ -381,12 +381,12 @@ fn match_contracts(
 
     // Prioritera samma fil före tvärfils-parning (bevarar ändå flytt inom samma kloss via steg 3–4).
     let passes = [
-        (true, true, true),   // samma path, kind, norm_sig, members_key
-        (true, true, false),  // samma path, kind, norm_sig
-        (false, true, true),  // valfri path (flytt), kind, norm_sig, members_key
-        (false, true, false), // valfri path (flytt), kind, norm_sig
+        (true, true),   // samma path, kind, norm_sig, members_key
+        (true, false),  // samma path, kind, norm_sig
+        (false, true),  // valfri path (flytt), kind, norm_sig, members_key
+        (false, false), // valfri path (flytt), kind, norm_sig
     ];
-    for (same_path, _match_sig, match_members) in passes {
+    for (same_path, match_members) in passes {
         for (bi, b) in base_list.iter().enumerate() {
             if base_used[bi] {
                 continue;

@@ -1,8 +1,9 @@
 use crate::analyzer::{
     compute_heat_report, compute_hotspots_report, compute_review_report,
-    evaluate_architecture_full, evaluate_architecture_with_docs, DEFAULT_HEAT_DAYS,
-    DEFAULT_HOTSPOTS_LIMIT, DEFAULT_MIN_SHARED_COMMITS,
+    evaluate_architecture_full, evaluate_architecture_with_docs, ArchitectureAnalysis,
+    DEFAULT_HEAT_DAYS, DEFAULT_HOTSPOTS_LIMIT, DEFAULT_MIN_SHARED_COMMITS,
 };
+use crate::schema::ObservedTestFile;
 use crate::storage::{
     collect_git_heat_commits, is_git_repo, load_git_baseline, load_or_scan_project,
     resolve_default_base_ref, MAX_HEAT_DAYS,
@@ -13,6 +14,38 @@ use tiny_http::Request;
 use super::local_server_http::{
     query_param, resolve_runtime_spec, respond_error, respond_json, UiRuntimeState,
 };
+
+pub(super) fn load_git_baseline_and_current(
+    state: &UiRuntimeState,
+    requested_base: Option<&str>,
+) -> Result<(String, ArchitectureAnalysis, ArchitectureAnalysis, Vec<ObservedTestFile>), String> {
+    let config = &state.config;
+    let base_ref = match requested_base {
+        Some(r) => r.to_string(),
+        None => resolve_default_base_ref(&config.project_root).map_err(|e| e.to_string())?,
+    };
+    let (resolved_ref, base_spec, base_snap) =
+        load_git_baseline(&config.project_root, &config.arch_path, &base_ref)
+            .map_err(|e| e.to_string())?;
+    let base_eval = evaluate_architecture_with_docs(
+        &base_spec,
+        &base_snap.files,
+        &base_snap.docs,
+        false,
+    )
+    .map_err(|e| e.to_string())?;
+    let cur_spec = resolve_runtime_spec(state)?;
+    let cur_snap = load_or_scan_project(
+        &config.project_root,
+        &cur_spec,
+        config.cache_path.as_deref(),
+    )
+    .map_err(|e| e.to_string())?;
+    let cur_eval =
+        evaluate_architecture_with_docs(&cur_spec, &cur_snap.files, &cur_snap.docs, false)
+            .map_err(|e| e.to_string())?;
+    Ok((resolved_ref, base_eval, cur_eval, cur_snap.test_files))
+}
 
 fn classify_git_reason_code(project_root: &Path, reason: &str) -> &'static str {
     let lower = reason.to_ascii_lowercase();
@@ -45,38 +78,11 @@ pub(super) fn handle_review_get(req: Request, raw_url: &str, state: &UiRuntimeSt
         return;
     }
 
-    let review_res = (|| -> Result<_, String> {
-        let base_ref = match requested.clone() {
-            Some(r) => r,
-            None => resolve_default_base_ref(&config.project_root).map_err(|e| e.to_string())?,
-        };
-        let (resolved_ref, base_spec, base_snap) =
-            load_git_baseline(&config.project_root, &config.arch_path, &base_ref)
-                .map_err(|e| e.to_string())?;
-        let base_eval = evaluate_architecture_with_docs(
-            &base_spec,
-            &base_snap.files,
-            &base_snap.docs,
-            false,
-        )
-        .map_err(|e| e.to_string())?;
-        let cur_spec = resolve_runtime_spec(state)?;
-        let cur_snap = load_or_scan_project(
-            &config.project_root,
-            &cur_spec,
-            config.cache_path.as_deref(),
-        )
-        .map_err(|e| e.to_string())?;
-        let cur_eval =
-            evaluate_architecture_with_docs(&cur_spec, &cur_snap.files, &cur_snap.docs, false)
-                .map_err(|e| e.to_string())?;
-        Ok(compute_review_report(
-            &resolved_ref,
-            &base_eval,
-            &cur_eval,
-            &cur_snap.test_files,
-        ))
-    })();
+    let review_res = load_git_baseline_and_current(state, requested.as_deref()).map(
+        |(resolved_ref, base_eval, cur_eval, cur_tests)| {
+            compute_review_report(&resolved_ref, &base_eval, &cur_eval, &cur_tests)
+        },
+    );
 
     let body = match review_res {
         Ok(report) => serde_json::json!({ "available": true, "report": report }).to_string(),

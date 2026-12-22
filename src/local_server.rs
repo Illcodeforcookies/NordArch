@@ -48,6 +48,7 @@ const STATIC_ASSETS: &[(&str, &str, &str)] = &[
     ("/canvas_draw.js", "application/javascript; charset=utf-8", include_str!("../ui/canvas_draw.js")),
     ("/canvas_theme.js", "application/javascript; charset=utf-8", include_str!("../ui/canvas_theme.js")),
     ("/panel.js", "application/javascript; charset=utf-8", include_str!("../ui/panel.js")),
+    ("/panel_overview.js", "application/javascript; charset=utf-8", include_str!("../ui/panel_overview.js")),
     ("/contracts.js", "application/javascript; charset=utf-8", include_str!("../ui/contracts.js")),
     ("/cleanup.js", "application/javascript; charset=utf-8", include_str!("../ui/cleanup.js")),
     ("/edge_inspector.js", "application/javascript; charset=utf-8", include_str!("../ui/edge_inspector.js")),

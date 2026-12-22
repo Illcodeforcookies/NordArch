@@ -160,7 +160,7 @@
       "zone": "interface",
       "status": "active",
       "tags": ["ui"],
-      "summary": "Byggfri HTML5 Canvas + CSS + ES-moduler (Nivå 1–3 zoom, Ctrl+K, Kontraktskort, Städkoll, Klickbara pilar, Hetta, Undantagna sökvägar, Live-UI, Dokumentvy, SV/EN, snabbåtgärder, smarta AI-uppdrag).",
+      "summary": "Byggfri HTML5 Canvas + CSS + ES-moduler (Nivå 1–3 zoom, Ctrl+K, Kontraktskort, Städkoll, Klickbara pilar, Hetta, Granska, Riskradar, Undantagna sökvägar, Live-UI, Dokumentvy, SV/EN, snabbåtgärder, smarta AI-uppdrag).",
       "paths": ["ui/**"],
       "facade": "ui/index.html"
     }
@@ -185,7 +185,7 @@
     {
       "id": "decisions",
       "path": "docs/DECISIONS.md",
-      "title": "Beslutslogg (D1–D30)",
+      "title": "Beslutslogg (D1–D32)",
       "summary": "Kronologisk logg över arkitekturvägval, licensspärr mot LGPL och prestandaoptimeringar.",
       "blocks": ["schema", "scanner_py", "scanner_rs", "analyzer"],
       "tags": ["decisions", "license"]

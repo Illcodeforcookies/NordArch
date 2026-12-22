@@ -72,7 +72,7 @@ export const FAS7_DICT = {
     "hotspots.metric_blast": "Beroende",
     "hotspots.metric_blast_title": "Antal andra byggklossar som transitivt beror på denna kloss",
     "hotspots.metric_lines": "Rader",
-    "hotspots.metric_lines_title": "Totalt antal källkodsader i klossen",
+    "hotspots.metric_lines_title": "Totalt antal källkodsrader i klossen",
     "hotspots.metric_tests": "Tester",
     "hotspots.metric_tests_title": "Antal kopplade testfiler",
     "hotspots.metric_score": "{score}/100",

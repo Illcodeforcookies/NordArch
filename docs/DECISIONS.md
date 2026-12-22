@@ -160,6 +160,17 @@
 - **D30 (2026-12-19) — Python 3.12 PEP 701 f-sträng-stöd i `scanner_py`:**
   - Lade till ren Rust-fallback `src/scanner_py_pep701.rs` (`0` nya tredjepartspaket, 0 overhead när `ast::Suite::parse` redan lyckas) som normaliserar giltiga PEP 701-f-strängar (nästlade f-strängar, återanvända/escapade citattecken, flerradiga kommentarer inne i `{...}`, implicit konkatenering, debug `{x=}` och nästlade format-specs) med exakt bevarat radantal och bevarade symbolreferenser, samt avvisar trasiga f-strängar. Löste stop-hook-felet mot riktiga `NorthImprove/src/northimprove/dashboard.py`. Verifierat med `6/6` i `tests/scanner_py_tests.rs` och `2/2` i `tests/traps_real_repos_tests.rs`.
 
+- **D31 (2026-12-22) — Etapp 24 (Fas 7.1): Leverans- & kontraktsvakt (`nordarch review` & `GET /api/review`):**
+  - Ny ren analysmodul `src/analyzer_review.rs` (tagg `pure`, 0 IO) återanvänder `compute_arch_diff`, `compute_block_tests` och `normalize_signature` för att beräkna trafikljusutlåtande (`ok`/`warn`/`block`), kontraktsdiff (`Removed`, `SignatureChanged`, `MemberRemoved`, `MemberChanged`, `MemberAdded`, `Added`), externa `callers`, nya fynd, nya beroenden (inkl. `e.from` i `touched_blocks`) samt otestade berörda klossar.
+  - Samma-fil-prioritet i `match_contracts` förhindrar felparning när flera filer i samma kloss delar symbolnamn, samtidigt som flytt av symbol inom samma kloss bevaras utan falsklarm och endast entydig 1-mot-1 tvärfils-rest av samma `ContractKind` paras ihop.
+  - `is_git_repo` lades i `src/storage_git.rs` så `local_server_insights.rs` slipper egna `Command::new("git")`-anrop. `ui/i18n_fas7.js` bevakas i `tests/architecture_guard_tests.rs`. `review` är skrivskyddat (exit `0` normalt, exit `1` med `--strict` vid `block`).
+  - Noll nya tredjepartspaket. 3:1-räknare → `2 / 3`.
+
+- **D32 (2026-12-22) — Etapp 25 (Fas 7.2): Riskradar (`nordarch hotspots` & `GET /api/hotspots`):**
+  - Ny ren analysmodul `src/analyzer_hotspots.rs` (tagg `pure`) väger deterministiskt samman `heat_score`, `impact_score` (transitiv omvänd BFS), `size_score` (`+15` vid fil `>= 90%` av radtak), `test_gap_score` (`0->100, 1->40, 2->15, >=3->0`) och `finding_bonus` (`+10` röd, `+5` gul) med heltalsviktning `35/25/20/20` i `combined`-läge och `40/30/30` i `structural`-läge (utan Git eller vid `0` commits). Alltid exit `0`.
+  - Global normalisering före zonfilter: `max_blast_blocks`, `max_total_lines` och `max_commits` beräknas över samtliga aktiva klossar (exkl. `Planned`/0-fils) innan `norm_zone`-filtrering, och `main_insights.rs`/`local_server_insights.rs` skickar `None` som `zone_filter` till `compute_heat_report` så `--zone` alltid bevarar exakta poäng, skäl och rangordning. Återanvänder `pub(super) fn round_pct` ur `src/analyzer_heat.rs`.
+  - Noll nya tredjepartspaket. 3:1-räknare → `3 / 3` (följs direkt av 3:1-städrunda: `ui/panel_overview.js`, delad `load_git_baseline_and_current` i `local_server_insights.rs`, borttagen `_match_sig`-platshållare, stavfel `källkodsrader`, och 20 s TCP-timeout i 3 server-tester → `0 / 3`).
+
 
 
 
