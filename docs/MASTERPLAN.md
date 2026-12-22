@@ -1,6 +1,6 @@
 # NordArch — Masterplan
 
-> **Status:** Leveransklar (Fas 1–6 · Etapp 1–23 + D29 `meta.exclude_paths` klara · skrivskyddade generalprov 18A/18B/18C + 3:1-städrunda · `1 / 3`)  
+> **Status:** Leveransklar (Fas 1–6 · Etapp 1–23 + D29 `meta.exclude_paths` + D30 PEP 701 klara · skrivskyddade generalprov 18A/18B/18C + 3:1-städrunda · `1 / 3` · Fas 7 planerad)  
 > **Röd tråd:** Två gränssnitt mot en enda deterministisk sanning (`docs/arch.json`) — en 10-sekunders Fast Stadsplan för människan utan hårboll, och ett blixtsnabbt Agent-CLI (`< 50 ms`, 0 fasta tokens) som både bygger och vaktar ren arkitektur från minut 1.
 
 ---
@@ -126,3 +126,15 @@
     - Valbar Git-värmelins (30/90 dagar) på Stadsplanen samt temporal kopplingsanalys mellan byggklossar som ofta ändras tillsammans utan kodpil.
 21. **D29 — Undantagna tredjeparts-/vendored sökvägar (`meta.exclude_paths`)**
     - Valfritt, bakåtkompatibelt glob-fält i `docs/arch.json` och `includes`-fragment som deterministiskt hoppar över tredjeparts-/genererade mappar i skanning, regler, dokumenthälsa, `cleanup`, `heat`, `diff`, `trend`, fingeravtryck och cache — hanterbart via `nordarch exclude add|remove`, `POST /api/exclude`, Översiktspanelen och 1-klicks **Undanta mapp** i Drift-inkorgen.
+
+### Fas 7 — Leveransvakt, Riskradar & Windows-paketering (Stretchgoals)
+*(Körs i 3:1-rytm från `1 / 3` -> Etapp 24 (`2 / 3`), Etapp 25 (`3 / 3`) följt av kort 3:1-städrunda, och därefter Etapp 26 för färdig Windows-paketering och uppdaterade `.exe`-binärer. 100 % lokalt, deterministiskt och utan nya tunga beroenden.)*
+
+22. **Etapp 24 (Fas 7.1) — Leverans- & kontraktsvakt ("Granska AI:ns jobb på 10 sekunder")**
+    - Samlad **Granska ändring**-vy i UI:t samt `nordarch review` mot `main`/vald bascommit: visar berörda byggklossar, nya/borttagna beroenden, brutna eller ändrade publika kontrakt (`api diff`), nya röda/gula arkitekturfynd och täckande testfiler.
+    - 1-klicks **"Ge AI:n bakläxa"** (SV/EN) som samlar aktuella arkitektur- och kontraktsavvikelser från ändringen i ett färdigt korrigeringsuppdrag. *(3:1-räknare → `2 / 3`.)*
+23. **Etapp 25 (Fas 7.2) — Riskradar ("Var gör nästa timme störst nytta?")**
+    - Deterministisk prioritetsmotor (`nordarch hotspots` + **Riskradar**-vy i UI:t) som väger samman ändringshetta, sprängradie (`impact`), klossstorlek och saknad testtäckning till en rankad topp-5-lista (alltid mjuka prioriteringar, exit 0, 0 falska röda larm) — direkt användbar både för produktägaren och `NorthImprove`-loopen. *(3:1-räknare → `3 / 3`, följs av kort 3:1-städrunda.)*
+24. **Etapp 26 (Fas 7.3) — Färdig `.exe` & Windows-paketering (efter Etapp 24–25)**
+    - Bygg och uppdatera skarpa release-binärer (`nordarch.exe` och `nordarch-app.exe` i `D:\.cargo\bin\` via `scripts/install.ps1` + grönt `scripts/verify-release.ps1`).
+    - Skapa reproducerbar Windows-installation (`NordArch-Setup-<version>-x64.exe` / `.msi` med egen ikon, Startmeny-genväg, automatisk `PATH` och avinstallation i Windows Inställningar) samt portabel `.zip` med 1-klicks install/avinstall — så programmet kan installeras utan Rust eller utvecklarverktyg.
