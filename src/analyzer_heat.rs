@@ -129,7 +129,7 @@ fn update_latest_date(slot: &mut Option<String>, candidate: &str) {
     }
 }
 
-fn round_pct(num: usize, den: usize) -> u8 {
+pub(super) fn round_pct(num: usize, den: usize) -> u8 {
     if den == 0 {
         return 0;
     }

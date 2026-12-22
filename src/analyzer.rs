@@ -24,6 +24,8 @@ mod analyzer_edge_why;
 mod analyzer_graph;
 #[path = "analyzer_heat.rs"]
 mod analyzer_heat;
+#[path = "analyzer_hotspots.rs"]
+mod analyzer_hotspots;
 #[path = "analyzer_init.rs"]
 mod analyzer_init;
 #[path = "analyzer_init_blocks.rs"]
@@ -96,6 +98,10 @@ pub use analyzer_heat::{
     compute_heat_report, BlockHeatEntry, GitCommitTouch, GitFileTouch, HeatReport,
     HiddenCouplingEntry, HotFileEntry, DEFAULT_HEAT_DAYS, DEFAULT_MIN_SHARED_COMMITS,
     MAX_HEAT_COMMITS,
+};
+pub use analyzer_hotspots::{
+    compute_hotspots_report, HotspotBlockEntry, HotspotScoringMode, HotspotsReport, RiskLevel,
+    DEFAULT_HOTSPOTS_LIMIT,
 };
 pub use analyzer_tests_map::compute_block_tests;
 pub use analyzer_diff::{

@@ -1,14 +1,16 @@
-use nordarch::agent_format::{format_diff, format_heat, format_review, format_trend, FormatOptions};
+use nordarch::agent_format::{
+    format_diff, format_heat, format_hotspots, format_review, format_trend, FormatOptions,
+};
 use nordarch::analyzer::{
-    build_trend_report, compute_arch_diff, compute_heat_report, compute_review_report,
-    evaluate_architecture_with_docs, ArchitectureAnalysis, ReviewVerdict, DEFAULT_HEAT_DAYS,
-    DEFAULT_MIN_SHARED_COMMITS,
+    build_trend_report, compute_arch_diff, compute_heat_report, compute_hotspots_report,
+    compute_review_report, evaluate_architecture_with_docs, ArchitectureAnalysis, ReviewVerdict,
+    DEFAULT_HEAT_DAYS, DEFAULT_HOTSPOTS_LIMIT, DEFAULT_MIN_SHARED_COMMITS,
 };
 use crate::main_args::CliFlags;
 use nordarch::schema::{ObservedTestFile, Severity};
 use nordarch::storage::{
-    collect_git_heat_commits, collect_git_trend_points, load_arch_spec_in_root, load_git_baseline,
-    load_or_scan_project, resolve_default_base_ref,
+    collect_git_heat_commits, collect_git_trend_points, is_git_repo, load_arch_spec_in_root,
+    load_git_baseline, load_or_scan_project, resolve_default_base_ref,
 };
 use std::path::Path;
 
@@ -98,6 +100,46 @@ pub(crate) fn run_heat(
     )
     .map_err(|e| e.to_string())?;
     println!("{}", format_heat(&report, fmt_opts));
+    Ok(0)
+}
+
+pub(crate) fn run_hotspots(
+    project_root: &Path,
+    analysis: &ArchitectureAnalysis,
+    test_files: &[ObservedTestFile],
+    flags: &CliFlags,
+    fmt_opts: &FormatOptions,
+) -> Result<i32, String> {
+    let days = flags.days.unwrap_or(DEFAULT_HEAT_DAYS);
+    let limit = flags.limit.unwrap_or(DEFAULT_HOTSPOTS_LIMIT);
+    let heat_report = if is_git_repo(project_root) {
+        match collect_git_heat_commits(project_root, days) {
+            Ok((commits, commit_limit_reached)) => Some(
+                compute_heat_report(
+                    analysis,
+                    &commits,
+                    days,
+                    DEFAULT_MIN_SHARED_COMMITS,
+                    None,
+                    commit_limit_reached,
+                )
+                .map_err(|e| e.to_string())?,
+            ),
+            Err(_) => None,
+        }
+    } else {
+        None
+    };
+    let report = compute_hotspots_report(
+        analysis,
+        test_files,
+        heat_report.as_ref(),
+        days,
+        flags.zone.as_deref(),
+        limit,
+    )
+    .map_err(|e| e.to_string())?;
+    println!("{}", format_hotspots(&report, fmt_opts));
     Ok(0)
 }
 

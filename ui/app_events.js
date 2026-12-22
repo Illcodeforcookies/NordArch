@@ -3,6 +3,7 @@ import { toggleSymbolRefsState } from "./contracts.js";
 import { exportCanvasPng, exportModelSvg } from "./export.js";
 import { loadHeatState } from "./heat.js";
 import { loadReviewState } from "./review.js";
+import { loadHotspotsState } from "./hotspots.js";
 import { t } from "./i18n.js";
 import { copyLocation, openInEditor } from "./live.js";
 import { openLegendModal } from "./panel_views.js";
@@ -15,6 +16,7 @@ export function closeOverlayPanels(appState) {
   appState.showCleanup = false;
   appState.showHeat = false;
   appState.showReview = false;
+  appState.showHotspots = false;
   appState.selectedHeatPair = null;
   appState.selectedEdge = null;
 }
@@ -107,6 +109,21 @@ export function createPanelHandlers({
     onSetReviewBase(baseRef) {
       appState.reviewBaseRef = String(baseRef || "").trim();
       loadReviewState(appState, syncView);
+    },
+    onCloseHotspots() {
+      appState.showHotspots = false;
+      syncView();
+    },
+    onRefreshHotspots() {
+      loadHotspotsState(appState, syncView);
+    },
+    onSetHotspotsDays(days) {
+      appState.hotspotsDays = days === 90 ? 90 : 30;
+      loadHotspotsState(appState, syncView);
+    },
+    onToggleHotspotsAll() {
+      appState.hotspotsShowAll = !appState.hotspotsShowAll;
+      syncView();
     },
     onCloseEdge() {
       appState.selectedEdge = null;
@@ -247,6 +264,9 @@ export function bindAppEvents({
   els.btnHeat90?.addEventListener("click", () => setHeatWindow(90));
   els.btnReview?.addEventListener("click", () =>
     toggleOverlay("showReview", () => loadReviewState(appState, syncView))
+  );
+  els.btnHotspots?.addEventListener("click", () =>
+    toggleOverlay("showHotspots", () => loadHotspotsState(appState, syncView))
   );
 
   els.btnExportPng?.addEventListener("click", () => {

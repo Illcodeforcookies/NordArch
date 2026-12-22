@@ -4,6 +4,7 @@ import { renderEdgePanel } from "./edge_inspector.js";
 import { renderTrendPanel } from "./export.js";
 import { renderHeatPanel } from "./heat.js";
 import { renderReviewPanel } from "./review.js";
+import { renderHotspotsPanel } from "./hotspots.js";
 import { esc, findingIcon, localizeFindingMsg, statusGlyph, t } from "./i18n.js";
 import { renderDocsPanel, renderDriftPanel, renderGhostSummary } from "./panel_views.js";
 import { buildAiMissionPrompt, defaultIntentForBlock, estimateTokens } from "./prompt.js";
@@ -489,6 +490,8 @@ export function renderSidePanel(panelEl, state, handlers) {
           ? `heat:${state.heatDays}:${state.heatState?.loading ? "1" : "0"}:${state.heatState?.available ? "1" : "0"}:${state.heatState?.report?.hidden_couplings?.length || 0}:${state.selectedHeatPair?.block_a || ""}:${state.selectedHeatPair?.block_b || ""}`
         : state.showReview
           ? `review:${state.reviewBaseRef || state.reviewState?.baseRef || ""}:${state.reviewState?.loading ? "1" : "0"}:${state.reviewState?.available ? "1" : "0"}:${state.reviewState?.reasonCode || ""}:${state.reviewState?.report?.verdict || ""}:${state.reviewState?.report?.contract_changes?.length || 0}:${state.reviewState?.report?.new_red_count || 0}:${state.reviewState?.report?.new_yellow_count || 0}:${state.reviewState?.report?.diff?.edges_added?.length || 0}`
+        : state.showHotspots
+          ? `hotspots:${lang}:${state.hotspotsDays}:${state.hotspotsState?.loading ? "1" : "0"}:${state.hotspotsState?.error ? "err" : "ok"}:${state.hotspotsState?.report?.project || ""}:${state.hotspotsState?.report?.window_days || ""}:${state.hotspotsState?.report?.analyzed_commits || 0}:${state.hotspotsState?.report?.scoring_mode || ""}:${state.hotspotsState?.report?.blocks?.length || 0}`
         : state.showDrift
         ? "drift"
         : state.showDocs
@@ -513,6 +516,8 @@ export function renderSidePanel(panelEl, state, handlers) {
     renderHeatPanel(panelEl, state, handlers);
   } else if (state.showReview) {
     renderReviewPanel(panelEl, state, handlers);
+  } else if (state.showHotspots) {
+    renderHotspotsPanel(panelEl, state, handlers);
   } else if (state.showDrift) {
     renderDriftPanel(panelEl, state.model, lang, handlers);
   } else if (state.showDocs) {

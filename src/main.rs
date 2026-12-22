@@ -114,6 +114,7 @@ enum CommandKind {
     Diff,
     Review,
     Heat,
+    Hotspots,
     Trend,
     Export,
     Ui,
@@ -198,6 +199,10 @@ fn parse_command(cmd: &str, rest: &[String]) -> Result<CommandKind, String> {
         "heat" => {
             ensure_arg_count(rest, 0, "heat")?;
             Ok(CommandKind::Heat)
+        }
+        "hotspots" => {
+            ensure_arg_count(rest, 0, "hotspots")?;
+            Ok(CommandKind::Hotspots)
         }
         "trend" => {
             ensure_arg_count(rest, 0, "trend")?;
@@ -451,6 +456,13 @@ fn run_cli(args: &[String]) -> Result<i32, String> {
             Ok(0)
         }
         CommandKind::Heat => main_insights::run_heat(&project_root, &analysis, &flags, &fmt_opts),
+        CommandKind::Hotspots => main_insights::run_hotspots(
+            &project_root,
+            &analysis,
+            &snapshot.test_files,
+            &flags,
+            &fmt_opts,
+        ),
         CommandKind::Flow(flow_id) => {
             let report = compute_flow_report(&analysis, flow_id.as_deref())
                 .map_err(|e| e.to_string())?;
