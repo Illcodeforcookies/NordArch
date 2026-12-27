@@ -8,11 +8,11 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use walkdir::WalkDir;
 
-use super::storage_write::write_bytes_atomic;
-use super::{
+use super::storage_scan::{
     apply_cs_projects_to_files, detect_language_by_ext, is_ignored_dir, is_pure_test_path,
-    join_rel_os_path, scan_single_file, StorageError,
+    join_rel_os_path, scan_bytes_to_observed,
 };
+use super::storage_write::{write_bytes_atomic, StorageError};
 
 const MAX_HEADINGS_PER_DOC: usize = 12;
 const MAX_INIT_DOCS: usize = 12;
@@ -130,14 +130,17 @@ pub fn discover_init_inputs(
         }
 
         let size_bytes = entry.metadata().map(|m| m.len()).unwrap_or(0);
-        let observed = scan_single_file(
+        let bytes = std::fs::read(entry.path()).map_err(|e| {
+            StorageError::new(format!("Kunde inte läsa fil {}: {e}", entry.path().display()))
+        })?;
+        let observed = scan_bytes_to_observed(
             &norm_rel,
-            entry.path(),
+            &bytes,
             None,
             Some(lang_str),
             size_bytes,
             0,
-        )?;
+        );
         files.push(observed);
     }
 

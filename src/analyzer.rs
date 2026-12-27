@@ -1,6 +1,6 @@
 use crate::schema::{
     normalize_rel_path, ArchSpec, BlockSpec, CheckFinding, CheckReport, ObservedDoc, ObservedFile,
-    Severity, UnmappedFileMode, ZoneSpec,
+    ObservedSnapshot, PortfolioProjectCard, Severity, UnmappedFileMode, ZoneSpec,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -44,6 +44,8 @@ mod analyzer_patch;
 mod analyzer_patch_rules;
 #[path = "analyzer_path.rs"]
 mod analyzer_path;
+#[path = "analyzer_portfolio.rs"]
+mod analyzer_portfolio;
 #[path = "analyzer_query.rs"]
 mod analyzer_query;
 #[path = "analyzer_refs.rs"]
@@ -348,6 +350,30 @@ pub fn check_path(
     to_target: &str,
 ) -> Result<PathDecision, AnalyzerError> {
     analyzer_path::check_path(analysis, from_target, to_target)
+}
+
+pub fn build_portfolio_project_card(
+    name: &str,
+    root: &str,
+    is_current: bool,
+    spec: &ArchSpec,
+    snapshot: Option<&ObservedSnapshot>,
+    pending_proposals: usize,
+    active_mission: Option<String>,
+) -> PortfolioProjectCard {
+    let eval = snapshot.map(|snap| {
+        evaluate_architecture_full(spec, &snap.files, &snap.docs, &snap.unindexed_docs, false)
+    });
+    let eval_ref = eval.as_ref().map(|res| res.as_ref());
+    analyzer_portfolio::build_portfolio_project_card_from_analysis(
+        name,
+        root,
+        is_current,
+        spec,
+        eval_ref,
+        pending_proposals,
+        active_mission,
+    )
 }
 
 fn build_block_edges(
