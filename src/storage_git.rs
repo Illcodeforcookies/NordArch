@@ -1,8 +1,9 @@
 use super::storage_includes::canonicalize_or_abs;
-use super::{
+use super::storage_scan::{
     apply_cs_projects_to_files, detect_enabled_language, is_pure_test_path,
-    scan_bytes_to_observed, EnabledLangs, StorageError, IGNORED_DIRS,
+    scan_bytes_to_observed, EnabledLangs, IGNORED_DIRS,
 };
+use super::storage_write::StorageError;
 use crate::analyzer::{BlockMatcher, ExcludeMatcher};
 use crate::scanner_cs::parse_csproj_usings;
 use crate::schema::{
@@ -61,16 +62,24 @@ pub fn resolve_default_base_ref(project_root: &Path) -> Result<String, StorageEr
     ))
 }
 
-pub(super) fn verify_commit_exists(project_root: &Path, git_ref: &str) -> bool {
+pub(super) fn resolve_commit_sha(
+    project_root: &Path,
+    git_ref: &str,
+) -> Result<String, StorageError> {
     let rev = format!("{git_ref}^{{commit}}");
-    Command::new("git")
-        .arg("-C")
-        .arg(project_root)
-        .args(["rev-parse", "--verify", "--quiet", &rev])
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .is_ok_and(|s| s.success())
+    let raw = run_git_bytes(project_root, &["rev-parse", "--verify", "--quiet", &rev])
+        .map_err(|_| StorageError::new(format!("Okänd Git-commit/branch: '{git_ref}'.")))?;
+    let sha = String::from_utf8_lossy(&raw).trim().to_ascii_lowercase();
+    if sha.len() != 40 || !sha.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(StorageError::new(format!(
+            "Oväntat SHA-svar för Git-ref '{git_ref}': '{sha}'."
+        )));
+    }
+    Ok(sha)
+}
+
+pub(super) fn verify_commit_exists(project_root: &Path, git_ref: &str) -> bool {
+    resolve_commit_sha(project_root, git_ref).is_ok()
 }
 
 pub(super) fn run_git_bytes(project_root: &Path, args: &[&str]) -> Result<Vec<u8>, StorageError> {
@@ -131,7 +140,7 @@ pub(super) fn resolve_repo_prefix_and_verify(
     resolve_repo_prefix(project_root)
 }
 
-fn resolve_repo_paths_and_verify(
+pub(super) fn resolve_repo_paths_and_verify(
     project_root: &Path,
     arch_path: &Path,
     git_ref: &str,
@@ -186,7 +195,7 @@ fn git_show_text(project_root: &Path, git_ref: &str, git_path: &str) -> Result<S
         .map_err(|_| StorageError::new(format!("Ogiltig UTF-8 i '{spec}'.")))
 }
 
-fn load_git_arch_spec(
+pub(super) fn load_git_arch_spec(
     project_root: &Path,
     git_ref: &str,
     repo_prefix: &str,

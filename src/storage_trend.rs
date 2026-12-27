@@ -110,7 +110,11 @@ pub fn collect_git_trend_points_with_fallback_spec(
 
     for entry in &entries {
         let (_resolved, spec, snap) =
-            match super::load_git_baseline(project_root, arch_path, &entry.commit) {
+            match super::storage_git_cache::load_git_baseline_read_only_cached(
+                project_root,
+                arch_path,
+                &entry.commit,
+            ) {
                 Ok(baseline) => baseline,
                 Err(err) => {
                     last_err = Some(err.message);
