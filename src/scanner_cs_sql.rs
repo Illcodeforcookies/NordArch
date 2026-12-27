@@ -46,11 +46,7 @@ pub(super) fn scan_cs_sql_signals(
                 info = analyze_embedded_sql(&format!("{text} __interp__"));
             }
             if info.is_sql {
-                signals.imports.insert("sql_db_use::embedded_sql".to_string());
-                for tbl in info.table_refs {
-                    signals.imports.insert(format!("sql_ref::{tbl}"));
-                    signals.refs.insert(tbl);
-                }
+                record_embedded_sql_info(&mut signals, info);
                 if active_interp || is_concat_neighbor(tokens, i, i) {
                     let kind = if active_interp { "interp" } else { "concat" };
                     signals.imports.insert(format!("sql_unsafe::{line}:{kind}"));
@@ -82,11 +78,7 @@ pub(super) fn scan_cs_sql_signals(
         }
         if info.is_sql {
             let line = index.line_of_byte(tokens[chain_start].start);
-            signals.imports.insert("sql_db_use::embedded_sql".to_string());
-            for tbl in info.table_refs {
-                signals.imports.insert(format!("sql_ref::{tbl}"));
-                signals.refs.insert(tbl);
-            }
+            record_embedded_sql_info(&mut signals, info);
             if dyn_concat {
                 signals.imports.insert(format!("sql_unsafe::{line}:concat"));
             } else if is_format_call(tokens, chain_start) && has_format_placeholder(&merged) {
@@ -97,6 +89,25 @@ pub(super) fn scan_cs_sql_signals(
     }
 
     signals
+}
+
+fn record_embedded_sql_info(
+    signals: &mut CsSqlSignals,
+    info: crate::scanner_sql::EmbeddedSqlInfo,
+) {
+    signals
+        .imports
+        .insert("sql_db_use::embedded_sql".to_string());
+    for tbl in info.table_refs {
+        signals.imports.insert(format!("sql_ref::{tbl}"));
+        signals.refs.insert(tbl);
+    }
+    for tbl in info.read_tables {
+        signals.imports.insert(format!("sql_read::{tbl}"));
+    }
+    for tbl in info.write_tables {
+        signals.imports.insert(format!("sql_write::{tbl}"));
+    }
 }
 
 fn detect_db_driver(imp: &str) -> Option<&'static str> {

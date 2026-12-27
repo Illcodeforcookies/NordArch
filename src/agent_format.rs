@@ -18,6 +18,8 @@ mod agent_format_setup;
 mod agent_format_state;
 #[path = "agent_format_trend.rs"]
 mod agent_format_trend;
+#[path = "agent_format_v2_deep.rs"]
+mod agent_format_v2_deep;
 #[path = "agent_format_v2_rails.rs"]
 mod agent_format_v2_rails;
 #[path = "agent_format_write.rs"]
@@ -38,8 +40,9 @@ pub use agent_format_trend::format_trend;
 pub use agent_format_write::{format_patch_result, format_proposal_written};
 
 use crate::analyzer::{
-    CycleCutAdvice, FindReport, FocusFile, FocusReport, ImpactReport, MissionCheckReport,
-    OverviewReport, PathDecision, RemediationPlanReport, TaskContextReport,
+    CycleCutAdvice, DataflowReport, FindReport, FocusFile, FocusReport, ImpactReport,
+    MissionCheckReport, OverviewReport, PathDecision, RemediationPlanReport, SplitReport,
+    TaskContextReport, WhatIfReport,
 };
 use crate::schema::{ArchSpec, BlockStatus, CheckReport, Severity};
 use agent_format_i18n::{
@@ -410,6 +413,30 @@ pub fn format_remediation_plan(report: &RemediationPlanReport, opts: &FormatOpti
     let l = labels_for(opts.lang);
     let lines = agent_format_v2_rails::remediation_plan_lines(report, opts.lang);
     apply_section_token_budget(&lines, opts.max_tokens, l.use_json_hint, opts.lang == OutputLang::Sv)
+}
+
+pub fn format_whatif(report: &WhatIfReport, opts: &FormatOptions) -> String {
+    if opts.json {
+        return to_pretty_json(report);
+    }
+    let (lines, hint, more) = agent_format_v2_deep::whatif_lines(report, opts.lang);
+    apply_token_budget(&lines, opts.max_tokens, hint, more)
+}
+
+pub fn format_split(report: &SplitReport, opts: &FormatOptions) -> String {
+    if opts.json {
+        return to_pretty_json(report);
+    }
+    let (lines, hint, more) = agent_format_v2_deep::split_lines(report, opts.lang);
+    apply_token_budget(&lines, opts.max_tokens, hint, more)
+}
+
+pub fn format_dataflow(report: &DataflowReport, opts: &FormatOptions) -> String {
+    if opts.json {
+        return to_pretty_json(report);
+    }
+    let (lines, hint, more) = agent_format_v2_deep::dataflow_lines(report, opts.lang);
+    apply_token_budget(&lines, opts.max_tokens, hint, more)
 }
 
 pub(super) fn severity_label(sev: Severity) -> &'static str {

@@ -2,7 +2,7 @@ use crate::analyzer::{BlockMatcher, ExcludeMatcher};
 use crate::scanner_cs::parse_csproj_usings;
 use crate::schema::{
     normalize_rel_path, strip_utf8_bom, ArchSpec, MissionSpec, ObservedCsProject, ObservedFile,
-    ObservedSnapshot, ObservedSolution, ObservedTestFile, PortfolioReport,
+    ObservedSnapshot, ObservedSolution, ObservedTestFile, PerfReport, PortfolioReport,
     OBSERVED_SCANNER_VERSION,
 };
 #[path = "storage_docs.rs"]
@@ -21,6 +21,8 @@ mod storage_includes;
 mod storage_learnings;
 #[path = "storage_mission.rs"]
 mod storage_mission;
+#[path = "storage_perf.rs"]
+mod storage_perf;
 #[path = "storage_portfolio.rs"]
 mod storage_portfolio;
 #[path = "storage_scan.rs"]
@@ -111,6 +113,10 @@ pub fn collect_git_changed_files(
     base_ref: Option<&str>,
 ) -> Result<Vec<String>, StorageError> {
     storage_mission::collect_git_changed_files(project_root, base_ref)
+}
+
+pub fn load_perf_report(project_root: &Path) -> Result<Option<PerfReport>, StorageError> {
+    storage_perf::load_perf_report(project_root)
 }
 
 pub fn load_or_scan_project(
