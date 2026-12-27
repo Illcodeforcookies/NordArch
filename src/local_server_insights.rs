@@ -6,7 +6,7 @@ use crate::analyzer::{
 };
 use crate::schema::ObservedTestFile;
 use crate::storage::{
-    collect_git_heat_commits, is_git_repo, load_git_baseline, load_or_scan_project,
+    collect_git_heat_commits, is_git_repo, load_git_baseline_cached, load_or_scan_project,
     resolve_default_base_ref, MAX_HEAT_DAYS,
 };
 use std::path::Path;
@@ -25,9 +25,18 @@ pub(super) fn load_git_baseline_and_current(
         Some(r) => r.to_string(),
         None => resolve_default_base_ref(&config.project_root).map_err(|e| e.to_string())?,
     };
-    let (resolved_ref, base_spec, base_snap) =
-        load_git_baseline(&config.project_root, &config.arch_path, &base_ref)
-            .map_err(|e| e.to_string())?;
+    let git_cache_dir = if config.arch_write_enabled && config.cache_path.is_some() {
+        Some(config.project_root.join(".nordarch").join("git_cache"))
+    } else {
+        None
+    };
+    let (resolved_ref, base_spec, base_snap) = load_git_baseline_cached(
+        &config.project_root,
+        &config.arch_path,
+        &base_ref,
+        git_cache_dir.as_deref(),
+    )
+    .map_err(|e| e.to_string())?;
     let base_eval = evaluate_architecture_with_docs(
         &base_spec,
         &base_snap.files,

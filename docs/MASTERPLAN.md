@@ -1,6 +1,6 @@
 # NordArch — Masterplan
 
-> **Status:** **NordArch `1.0.0` leveransklar** (Fas 1–7 inkl. Etapp 26 & 3:1-städrunda klara · skrivskyddade generalprov 18A/18B/18C · lokal installation + Windows-installer & portabel `.zip`)  
+> **Status:** **NordArch `2.0.0` leveransklar** (Fas 1–7 + NordArch 2.0: commit-cache, portfölj, AI-räls, simulering & lugnt 3-läges UI)  
 > **Röd tråd:** Två gränssnitt mot en enda deterministisk sanning (`docs/arch.json`) — en 10-sekunders Fast Stadsplan för människan utan hårboll, och ett blixtsnabbt Agent-CLI (`< 50 ms`, 0 fasta tokens) som både bygger och vaktar ren arkitektur från minut 1.
 
 ---

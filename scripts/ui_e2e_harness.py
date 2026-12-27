@@ -249,12 +249,13 @@ def start_headless_edge(profile_dir: Path):
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
-    deadline = time.time() + 15.0
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    deadline = time.time() + 45.0
     targets = None
     last_err = None
     while time.time() < deadline:
         try:
-            with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/list", timeout=2) as resp:
+            with opener.open(f"http://127.0.0.1:{port}/json/list", timeout=2) as resp:
                 targets = json.loads(resp.read().decode("utf-8"))
                 if any(t.get("type") == "page" and "webSocketDebuggerUrl" in t for t in targets):
                     break

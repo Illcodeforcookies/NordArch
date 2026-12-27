@@ -29,7 +29,8 @@ pub use schema_types::{
     ZoneSpec,
 };
 pub use schema_v2::{
-    FlowPerfMeasurement, MissionSpec, PerfReport, PortfolioProjectCard, PortfolioReport,
+    slugify_mission_id, FlowPerfMeasurement, MissionSpec, PerfReport, PortfolioProjectCard,
+    PortfolioReport,
 };
 
 impl ArchSpec {

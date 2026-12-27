@@ -5,7 +5,7 @@ use nordarch::agent_format::{
     DEFAULT_BRIEF_MAX_TOKENS,
 };
 use nordarch::analyzer::{
-    attach_brief_learnings, attach_focus_tests, check_path, compute_api_report,
+    attach_brief_learnings, attach_flow_perf, attach_focus_tests, check_path, compute_api_report,
     compute_brief_report, compute_cleanup_report, compute_cycle_cuts, compute_edge_detail,
     compute_flow_report, compute_focus, compute_impact, compute_matrix_report, compute_overview,
     compute_refs_report, compute_ui_model, evaluate_architecture_full, find_matches,
@@ -16,7 +16,7 @@ use nordarch::schema::is_valid_theme_name;
 use nordarch::storage::{
     apply_setup_plan, default_user_prefs_path, discover_init_inputs, inspect_setup_state,
     load_arch_spec_in_root, load_block_learnings, load_layout_spec, load_or_scan_project,
-    write_arch_atomic,
+    load_perf_report, write_arch_atomic,
 };
 use std::env;
 use std::path::{Path, PathBuf};
@@ -25,6 +25,7 @@ use std::process;
 mod main_args;
 mod main_help;
 mod main_insights;
+mod main_v2;
 mod main_write;
 
 use main_args::{parse_args, CliFlags};
@@ -119,6 +120,12 @@ enum CommandKind {
     Trend,
     Export,
     Ui,
+    Mission(Vec<String>),
+    Task(String),
+    Plan,
+    WhatIf(Vec<String>),
+    Split(String),
+    Dataflow,
 }
 
 fn parse_command(cmd: &str, rest: &[String]) -> Result<CommandKind, String> {
@@ -219,10 +226,13 @@ fn parse_command(cmd: &str, rest: &[String]) -> Result<CommandKind, String> {
             ensure_arg_count(rest, 0, "export")?;
             Ok(CommandKind::Export)
         }
-        "ui" => {
-            ensure_arg_count(rest, 0, "ui")?;
-            Ok(CommandKind::Ui)
-        }
+        "ui" => { ensure_arg_count(rest, 0, "ui")?; Ok(CommandKind::Ui) }
+        "mission" => Ok(CommandKind::Mission(rest.to_vec())),
+        "task" => { ensure_arg_count(rest, 1, "task <fråga>")?; Ok(CommandKind::Task(rest[0].clone())) }
+        "plan" => { ensure_arg_count(rest, 0, "plan")?; Ok(CommandKind::Plan) }
+        "whatif" => Ok(CommandKind::WhatIf(rest.to_vec())),
+        "split" => { ensure_arg_count(rest, 1, "split <kloss>")?; Ok(CommandKind::Split(rest[0].clone())) }
+        "dataflow" => { ensure_arg_count(rest, 0, "dataflow")?; Ok(CommandKind::Dataflow) }
         _ => Err(format!(
             "Okänt kommando: '{cmd}'. Kör `nordarch --help`."
         )),
@@ -329,6 +339,17 @@ fn run_cli(args: &[String]) -> Result<i32, String> {
         );
     }
 
+    if let CommandKind::Mission(ref m_args) = cmd {
+        return main_v2::run_mission_command(
+            m_args,
+            &project_root,
+            &arch_path,
+            cache_path.as_deref(),
+            &flags,
+            &fmt_opts,
+        );
+    }
+
     if matches!(cmd, CommandKind::Trend) {
         return main_insights::run_trend(&project_root, &arch_path, &flags, &fmt_opts);
     }
@@ -352,7 +373,8 @@ fn run_cli(args: &[String]) -> Result<i32, String> {
         | CommandKind::Ui
         | CommandKind::Diff
         | CommandKind::Review
-        | CommandKind::Trend => {
+        | CommandKind::Trend
+        | CommandKind::Mission(_) => {
             unreachable!()
         }
         CommandKind::Check => {
@@ -474,11 +496,21 @@ fn run_cli(args: &[String]) -> Result<i32, String> {
             main_insights::run_state(&analysis, target_block.as_deref(), &flags, &fmt_opts)
         }
         CommandKind::Flow(flow_id) => {
-            let report = compute_flow_report(&analysis, flow_id.as_deref())
+            let mut report = compute_flow_report(&analysis, flow_id.as_deref())
                 .map_err(|e| e.to_string())?;
+            match load_perf_report(&project_root) {
+                Ok(Some(perf)) => attach_flow_perf(&mut report, &perf),
+                Ok(None) => {}
+                Err(err) => eprintln!("Varning: kunde inte läsa .nordarch/perf.json: {err}"),
+            }
             println!("{}", format_flow(&report, &fmt_opts));
             Ok(0)
         }
+        CommandKind::Task(query) => main_v2::run_task(&project_root, &analysis, &snapshot.test_files, &query, &flags, &fmt_opts),
+        CommandKind::Plan => main_v2::run_plan(&analysis, &flags, &fmt_opts),
+        CommandKind::WhatIf(ref w_args) => main_v2::run_whatif(&analysis, &snapshot.test_files, w_args, &fmt_opts),
+        CommandKind::Split(ref block_id) => main_v2::run_split(&analysis, block_id, &flags, &fmt_opts),
+        CommandKind::Dataflow => main_v2::run_dataflow(&analysis, &fmt_opts),
         CommandKind::Matrix(filter) => {
             let report = compute_matrix_report(&analysis, filter.as_deref(), flags.gaps)
                 .map_err(|e| e.to_string())?;

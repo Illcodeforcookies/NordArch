@@ -328,48 +328,18 @@ pub fn evaluate_architecture_full(
     })
 }
 
-pub fn transitive_reduction(edges: &[(String, String)]) -> TransitiveReduction {
-    analyzer_graph::compute_transitive_reduction(edges)
-}
-
-pub fn compute_overview(
-    analysis: &ArchitectureAnalysis,
-    zone_filter: Option<&str>,
-) -> Result<OverviewReport, AnalyzerError> {
-    analyzer_query::compute_overview(analysis, zone_filter)
-}
-
-pub fn find_matches(
-    analysis: &ArchitectureAnalysis,
-    query: &str,
-    zone_filter: Option<&str>,
-) -> Result<FindReport, AnalyzerError> {
-    analyzer_query::find_matches(analysis, query, zone_filter)
-}
-
-pub fn compute_focus(
-    analysis: &ArchitectureAnalysis,
-    target: &str,
-    depth: Option<usize>,
-) -> Result<FocusReport, AnalyzerError> {
-    analyzer_query::compute_focus(analysis, target, depth)
-}
-
-pub fn compute_impact(
-    analysis: &ArchitectureAnalysis,
-    target: &str,
-    depth: Option<usize>,
-) -> Result<ImpactReport, AnalyzerError> {
-    analyzer_path::compute_impact(analysis, target, depth)
-}
-
-pub fn check_path(
-    analysis: &ArchitectureAnalysis,
-    from_target: &str,
-    to_target: &str,
-) -> Result<PathDecision, AnalyzerError> {
-    analyzer_path::check_path(analysis, from_target, to_target)
-}
+pub fn transitive_reduction(edges: &[(String, String)]) -> TransitiveReduction { analyzer_graph::compute_transitive_reduction(edges) }
+pub fn compute_overview(analysis: &ArchitectureAnalysis, zone_filter: Option<&str>) -> Result<OverviewReport, AnalyzerError> { analyzer_query::compute_overview(analysis, zone_filter) }
+pub fn find_matches(analysis: &ArchitectureAnalysis, query: &str, zone_filter: Option<&str>) -> Result<FindReport, AnalyzerError> { analyzer_query::find_matches(analysis, query, zone_filter) }
+pub fn compute_focus(analysis: &ArchitectureAnalysis, target: &str, depth: Option<usize>) -> Result<FocusReport, AnalyzerError> { analyzer_query::compute_focus(analysis, target, depth) }
+pub fn compute_impact(analysis: &ArchitectureAnalysis, target: &str, depth: Option<usize>) -> Result<ImpactReport, AnalyzerError> { analyzer_path::compute_impact(analysis, target, depth) }
+pub fn check_path(analysis: &ArchitectureAnalysis, from_target: &str, to_target: &str) -> Result<PathDecision, AnalyzerError> { analyzer_path::check_path(analysis, from_target, to_target) }
+pub fn evaluate_mission_check(mission: &MissionSpec, analysis: &ArchitectureAnalysis, changed_files: &[String], review: Option<&ReviewReport>) -> MissionCheckReport { analyzer_mission::evaluate_mission_check(mission, analysis, changed_files, review) }
+pub fn compute_task_context(analysis: &ArchitectureAnalysis, test_files: &[ObservedTestFile], learnings: &BTreeMap<String, Vec<String>>, query: &str, max_blocks: usize) -> TaskContextReport { analyzer_task::compute_task_context(analysis, test_files, learnings, query, max_blocks) }
+pub fn compute_remediation_plan(analysis: &ArchitectureAnalysis, max_steps: usize) -> RemediationPlanReport { analyzer_remediate::compute_remediation_plan(analysis, max_steps) }
+pub fn compute_block_split(analysis: &ArchitectureAnalysis, block_id: &str, target_groups: usize) -> Result<SplitReport, AnalyzerError> { analyzer_split::compute_block_split(analysis, block_id, target_groups) }
+pub fn compute_dataflow_report(analysis: &ArchitectureAnalysis) -> DataflowReport { analyzer_dataflow::compute_dataflow_report(analysis) }
+pub fn attach_flow_perf(report: &mut FlowReport, perf: &PerfReport) { analyzer_lenses::attach_flow_perf(report, perf); }
 
 pub fn build_portfolio_project_card(
     name: &str,
@@ -385,40 +355,8 @@ pub fn build_portfolio_project_card(
     });
     let eval_ref = eval.as_ref().map(|res| res.as_ref());
     analyzer_portfolio::build_portfolio_project_card_from_analysis(
-        name,
-        root,
-        is_current,
-        spec,
-        eval_ref,
-        pending_proposals,
-        active_mission,
+        name, root, is_current, spec, eval_ref, pending_proposals, active_mission,
     )
-}
-
-pub fn evaluate_mission_check(
-    mission: &MissionSpec,
-    analysis: &ArchitectureAnalysis,
-    changed_files: &[String],
-    review: Option<&ReviewReport>,
-) -> MissionCheckReport {
-    analyzer_mission::evaluate_mission_check(mission, analysis, changed_files, review)
-}
-
-pub fn compute_task_context(
-    analysis: &ArchitectureAnalysis,
-    test_files: &[ObservedTestFile],
-    learnings: &BTreeMap<String, Vec<String>>,
-    query: &str,
-    max_blocks: usize,
-) -> TaskContextReport {
-    analyzer_task::compute_task_context(analysis, test_files, learnings, query, max_blocks)
-}
-
-pub fn compute_remediation_plan(
-    analysis: &ArchitectureAnalysis,
-    max_steps: usize,
-) -> RemediationPlanReport {
-    analyzer_remediate::compute_remediation_plan(analysis, max_steps)
 }
 
 pub fn simulate_whatif(
@@ -427,22 +365,6 @@ pub fn simulate_whatif(
     op: &WhatIfOp,
 ) -> Result<WhatIfReport, AnalyzerError> {
     analyzer_whatif::simulate_whatif_with(analysis, test_files, op, evaluate_architecture_full)
-}
-
-pub fn compute_block_split(
-    analysis: &ArchitectureAnalysis,
-    block_id: &str,
-    target_groups: usize,
-) -> Result<SplitReport, AnalyzerError> {
-    analyzer_split::compute_block_split(analysis, block_id, target_groups)
-}
-
-pub fn compute_dataflow_report(analysis: &ArchitectureAnalysis) -> DataflowReport {
-    analyzer_dataflow::compute_dataflow_report(analysis)
-}
-
-pub fn attach_flow_perf(report: &mut FlowReport, perf: &PerfReport) {
-    analyzer_lenses::attach_flow_perf(report, perf);
 }
 
 fn build_block_edges(

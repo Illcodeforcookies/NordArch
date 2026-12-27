@@ -12,7 +12,7 @@ use crate::main_args::CliFlags;
 use nordarch::schema::{ObservedTestFile, Severity};
 use nordarch::storage::{
     collect_git_heat_commits, collect_git_trend_points, is_git_repo, load_arch_spec_in_root,
-    load_git_baseline, load_or_scan_project, resolve_default_base_ref,
+    load_git_baseline_cached, load_or_scan_project, resolve_default_base_ref,
 };
 use std::path::Path;
 
@@ -26,8 +26,18 @@ fn load_baseline_and_current(
         Some(r) => r,
         None => resolve_default_base_ref(project_root).map_err(|e| e.to_string())?,
     };
-    let (resolved_ref, base_spec, base_snap) =
-        load_git_baseline(project_root, arch_path, &base_ref).map_err(|e| e.to_string())?;
+    let git_cache_dir = if flags.root.is_none() && cache_path.is_some() {
+        Some(project_root.join(".nordarch").join("git_cache"))
+    } else {
+        None
+    };
+    let (resolved_ref, base_spec, base_snap) = load_git_baseline_cached(
+        project_root,
+        arch_path,
+        &base_ref,
+        git_cache_dir.as_deref(),
+    )
+    .map_err(|e| e.to_string())?;
     let base_eval = evaluate_architecture_with_docs(
         &base_spec,
         &base_snap.files,

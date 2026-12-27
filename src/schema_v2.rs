@@ -160,6 +160,36 @@ fn validate_non_neg_ms(value: f64, label: &str) -> Result<(), SchemaError> {
     Ok(())
 }
 
+pub fn slugify_mission_id(raw: &str) -> String {
+    let mut out = String::new();
+    let mut prev_dash = false;
+    for ch in raw.chars() {
+        let mapped = match ch {
+            'å' | 'ä' | 'Å' | 'Ä' => Some('a'),
+            'ö' | 'Ö' => Some('o'),
+            c if c.is_ascii_alphanumeric() => Some(c.to_ascii_lowercase()),
+            '_' => Some('_'),
+            _ => None,
+        };
+        if let Some(c) = mapped {
+            out.push(c);
+            prev_dash = false;
+        } else if !prev_dash && !out.is_empty() {
+            out.push('-');
+            prev_dash = true;
+        }
+        if out.len() >= 48 {
+            break;
+        }
+    }
+    let trimmed = out.trim_matches('-').to_string();
+    if trimmed.is_empty() {
+        "mission".to_string()
+    } else {
+        trimmed
+    }
+}
+
 pub(super) fn validate_perf(report: &PerfReport) -> Result<(), SchemaError> {
     if report.schema_version != 1 {
         return Err(SchemaError::new(format!(

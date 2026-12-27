@@ -46,6 +46,12 @@ nordarch check --strict
   - Visa flödesbudget eller kantfallsluckor: `nordarch flow [id]` / `nordarch matrix --gaps`
   - Jämför mot Git-baslinje & hälsotrend: `nordarch diff --base main --strict` / `nordarch trend --limit 6`
   - Lämna förslag till Morgonfacket (utan att mutera `docs/arch.json`): `nordarch proposal add ...` (t.ex. `learning <kloss> --rule "..."` eller `allow-dup <symbol>`)
+  - Aktivt uppdragslås & omfångsvakt: `nordarch mission start|show|check|clear`
+  - Deterministisk uppgiftsstart: `nordarch task "<fråga>" [--limit N]`
+  - Guidad åtgärdsplan (minsta sprängradie först): `nordarch plan [--limit N]`
+  - Minnes-simulator före kodändring: `nordarch whatif move|edge ...`
+  - Föreslå renaste delning av stor kloss: `nordarch split <kloss> [--groups N]`
+  - SQL läs/skriv-karta & mjuka `.axaml`-bindningstips: `nordarch dataflow`
   - Exportera Stadsplanen som fristående SVG: `nordarch export --format svg --out docs/stadsplan.svg`
 - Läs alltid de faktiska filerna du ändrar före redigering — kontrakt och sammanfattningar ersätter inte källkod.
 - Före leverans/commit: `nordarch check --strict` och `nordarch review --base main --strict` ska passera utan blockerande avvikelser.

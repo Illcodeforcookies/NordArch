@@ -32,6 +32,13 @@ pub(crate) struct CliFlags {
     pub(crate) show_detours: bool,
     pub(crate) kind: Option<String>,
     pub(crate) pure_only: bool,
+    pub(crate) title: Option<String>,
+    pub(crate) blocks: Option<String>,
+    pub(crate) paths: Option<String>,
+    pub(crate) groups: Option<usize>,
+    pub(crate) forbid_new_edges_out: bool,
+    pub(crate) allow_breaking: bool,
+    pub(crate) allow_new_red: bool,
 }
 
 impl Default for CliFlags {
@@ -65,6 +72,13 @@ impl Default for CliFlags {
             show_detours: false,
             kind: None,
             pure_only: false,
+            title: None,
+            blocks: None,
+            paths: None,
+            groups: None,
+            forbid_new_edges_out: false,
+            allow_breaking: false,
+            allow_new_red: false,
         }
     }
 }
@@ -86,6 +100,28 @@ pub(crate) fn parse_args(args: &[String]) -> Result<(String, Vec<String>, CliFla
             "--gaps" => flags.gaps = true,
             "--show-detours" => flags.show_detours = true,
             "--pure" => flags.pure_only = true,
+            "--forbid-new-edges-out" => flags.forbid_new_edges_out = true,
+            "--allow-breaking" => flags.allow_breaking = true,
+            "--allow-new-red" => flags.allow_new_red = true,
+            "--title" => {
+                flags.title = Some(next_value(args, &mut i, "--title")?);
+            }
+            "--blocks" => {
+                flags.blocks = Some(next_value(args, &mut i, "--blocks")?);
+            }
+            "--paths" => {
+                flags.paths = Some(next_value(args, &mut i, "--paths")?);
+            }
+            "--groups" => {
+                let raw = next_value(args, &mut i, "--groups")?;
+                let parsed: usize = raw
+                    .parse()
+                    .map_err(|_| format!("Ogiltigt heltal för --groups: '{raw}'"))?;
+                if !(2..=4).contains(&parsed) {
+                    return Err("--groups måste vara mellan 2 och 4.".to_string());
+                }
+                flags.groups = Some(parsed);
+            }
             "--kind" => {
                 flags.kind = Some(next_value(args, &mut i, "--kind")?);
             }

@@ -455,6 +455,12 @@ bindAppEvents({
 
 loadModel(false)
   .then(() => {
+    if (els.selectProject && els.selectProject.options.length === 0 && appState.model?.project) {
+      const opt = document.createElement("option");
+      opt.value = "";
+      opt.textContent = appState.model.project;
+      els.selectProject.appendChild(opt);
+    }
     projectSwitcher.loadProjectsList(true);
     liveCtrl.start();
   })

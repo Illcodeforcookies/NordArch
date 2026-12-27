@@ -241,7 +241,15 @@ export function drawFlowEdgesOverlay(ctx, state, overlay, edgeCurveGeometry, dra
     const pillW = Math.max(42, Math.ceil(ctx.measureText(label).width) + 12);
     const pillH = 17;
     const pillX = geom.horizontal ? geom.mx - pillW * 0.5 : geom.mx + 10;
-    const pillY = geom.my - pillH * 0.5;
+    let pillY = geom.my - pillH * 0.5;
+    for (const blk of state.blocksById.values()) {
+      const br = blk.rect;
+      const hitX = pillX < br.x + br.w + 10 && pillX + pillW > br.x - 10;
+      const hitBadgeY = pillY < br.y + 8 && pillY + pillH > br.y - 22;
+      if (hitX && hitBadgeY) {
+        pillY = br.y + 14;
+      }
+    }
 
     ctx.fillStyle = se.over ? pal.pillOverBg : pal.pillBg;
     ctx.strokeStyle = se.over ? pal.pillOverBorder : pal.pillBorder;

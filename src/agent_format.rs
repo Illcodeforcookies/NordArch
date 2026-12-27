@@ -389,52 +389,32 @@ pub fn format_path(decision: &PathDecision, opts: &FormatOptions) -> String {
 }
 
 pub fn format_mission_check(report: &MissionCheckReport, opts: &FormatOptions) -> String {
-    if opts.json {
-        return to_pretty_json(report);
-    }
+    if opts.json { return to_pretty_json(report); }
     let l = labels_for(opts.lang);
-    let lines = agent_format_v2_rails::mission_check_lines(report, opts.lang);
-    apply_token_budget(&lines, opts.max_tokens, l.use_json_hint, l.more_word)
+    apply_token_budget(&agent_format_v2_rails::mission_check_lines(report, opts.lang), opts.max_tokens, l.use_json_hint, l.more_word)
 }
-
 pub fn format_task_context(report: &TaskContextReport, opts: &FormatOptions) -> String {
-    if opts.json {
-        return to_pretty_json(report);
-    }
+    if opts.json { return to_pretty_json(report); }
     let l = labels_for(opts.lang);
-    let lines = agent_format_v2_rails::task_context_lines(report, opts.lang);
-    apply_section_token_budget(&lines, opts.max_tokens, l.use_json_hint, opts.lang == OutputLang::Sv)
+    apply_section_token_budget(&agent_format_v2_rails::task_context_lines(report, opts.lang), opts.max_tokens, l.use_json_hint, opts.lang == OutputLang::Sv)
 }
-
 pub fn format_remediation_plan(report: &RemediationPlanReport, opts: &FormatOptions) -> String {
-    if opts.json {
-        return to_pretty_json(report);
-    }
+    if opts.json { return to_pretty_json(report); }
     let l = labels_for(opts.lang);
-    let lines = agent_format_v2_rails::remediation_plan_lines(report, opts.lang);
-    apply_section_token_budget(&lines, opts.max_tokens, l.use_json_hint, opts.lang == OutputLang::Sv)
+    apply_section_token_budget(&agent_format_v2_rails::remediation_plan_lines(report, opts.lang), opts.max_tokens, l.use_json_hint, opts.lang == OutputLang::Sv)
 }
-
 pub fn format_whatif(report: &WhatIfReport, opts: &FormatOptions) -> String {
-    if opts.json {
-        return to_pretty_json(report);
-    }
+    if opts.json { return to_pretty_json(report); }
     let (lines, hint, more) = agent_format_v2_deep::whatif_lines(report, opts.lang);
     apply_token_budget(&lines, opts.max_tokens, hint, more)
 }
-
 pub fn format_split(report: &SplitReport, opts: &FormatOptions) -> String {
-    if opts.json {
-        return to_pretty_json(report);
-    }
+    if opts.json { return to_pretty_json(report); }
     let (lines, hint, more) = agent_format_v2_deep::split_lines(report, opts.lang);
     apply_token_budget(&lines, opts.max_tokens, hint, more)
 }
-
 pub fn format_dataflow(report: &DataflowReport, opts: &FormatOptions) -> String {
-    if opts.json {
-        return to_pretty_json(report);
-    }
+    if opts.json { return to_pretty_json(report); }
     let (lines, hint, more) = agent_format_v2_deep::dataflow_lines(report, opts.lang);
     apply_token_budget(&lines, opts.max_tokens, hint, more)
 }
