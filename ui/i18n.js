@@ -1,6 +1,7 @@
 import { FAS7_DICT } from "./i18n_fas7.js";
 import { HEAT_DICT } from "./i18n_heat.js";
 import { LENS_DICT } from "./i18n_lenses.js";
+import { V2_DICT } from "./i18n_v2.js";
 
 const DICT = {
   sv: {
@@ -347,8 +348,8 @@ const DICT = {
   },
 };
 
-DICT.sv = { ...DICT.sv, ...LENS_DICT.sv, ...HEAT_DICT.sv, ...FAS7_DICT.sv };
-DICT.en = { ...DICT.en, ...LENS_DICT.en, ...HEAT_DICT.en, ...FAS7_DICT.en };
+DICT.sv = { ...DICT.sv, ...LENS_DICT.sv, ...HEAT_DICT.sv, ...FAS7_DICT.sv, ...V2_DICT.sv };
+DICT.en = { ...DICT.en, ...LENS_DICT.en, ...HEAT_DICT.en, ...FAS7_DICT.en, ...V2_DICT.en };
 
 export function normalizeLang(raw) {
   return raw === "en" ? "en" : "sv";

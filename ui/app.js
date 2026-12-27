@@ -12,9 +12,11 @@ import { applyStaticTranslations, applyTheme, normalizeLang, normalizeTheme, t }
 import { createLensHandlers, loadGhostDiffIntoState, renderLensStage, updateTopbarView } from "./lenses.js";
 import { createLiveController } from "./live.js";
 import { renderSidePanel } from "./panel.js";
+import { loadPortfolioState, renderPortfolioStage } from "./portfolio.js";
 import { createPrefsController, safeLocalGet, safeLocalSet } from "./prefs.js";
 import { createProjectSwitcher } from "./project_modal.js";
 import { createSpotlight } from "./spotlight.js";
+import { loadDataflowState, loadMissionState, loadPlanState } from "./v2_panels.js";
 
 const byId = (id) => document.getElementById(id);
 const els = {
@@ -29,6 +31,13 @@ const els = {
   btnExportPng: byId("btn-export-png"), btnExportSvg: byId("btn-export-svg"),
   btnSearch: byId("btn-search"), btnFit: byId("btn-fit"), btnLive: byId("btn-live"), btnLegendHelp: byId("btn-legend-help"), legendHeatGroup: byId("legend-heat-group"),
   btnResetLayout: byId("btn-reset-layout"), btnTheme: byId("btn-theme"), selectTheme: byId("select-theme"),
+  modeBtns: [...document.querySelectorAll("[data-mode]")], badgeApprove: byId("badge-approve"), approveStatusPill: byId("approve-status-pill"),
+  subbarMap: byId("subbar-map"), subbarApprove: byId("subbar-approve"), subbarNext: byId("subbar-next"),
+  btnToolsMenu: byId("btn-tools-menu"), toolsPopover: byId("tools-popover"),
+  selectMapFlow: byId("select-map-flow"), btnWhatif: byId("btn-whatif"), btnMission: byId("btn-mission"),
+  btnPlan: byId("btn-plan"), btnDataflow: byId("btn-dataflow"),
+  lensReturnBar: byId("lens-return-bar"), lensActiveBadge: byId("lens-active-badge"), btnBackToMap: byId("btn-back-to-map"),
+  workspace: byId("workspace"), portfolioStage: byId("portfolio-stage"),
   btnGhost: byId("btn-ghost"), btnReview: byId("btn-review"), btnHotspots: byId("btn-hotspots"), btnState: byId("btn-state"), ghostRefGroup: byId("ghost-ref-group"), ghostBaseInput: byId("ghost-base-input"),
   btnGhostRefresh: byId("btn-ghost-refresh"), ghostBanner: byId("ghost-banner"), ghostBannerText: byId("ghost-banner-text"),
   canvasStage: byId("canvas-stage"), lensStage: byId("lens-stage"), lensBtns: [...document.querySelectorAll("[data-lens]")],
@@ -46,6 +55,23 @@ const appState = {
   theme: normalizeTheme(safeLocalGet("nordarch.theme", "dark")),
   zoomLevel: "city",
   activeLens: "map",
+  decisionMode: "map",
+  lastApproveTab: "review",
+  lastNextTab: "plan",
+  toolsMenuOpen: false,
+  showPortfolio: false,
+  portfolioState: { loading: false, error: null, fallback: false, report: null },
+  activeFlowId: null,
+  showMission: false,
+  missionState: { loading: false, error: null, notAvailable: false, data: null },
+  showWhatif: false,
+  whatifState: { op: "move_block", loading: false, error: null, notAvailable: false, result: null },
+  showPlan: false,
+  planState: { loading: false, error: null, notAvailable: false, report: null },
+  showDataflow: false,
+  dataflowState: { loading: false, error: null, notAvailable: false, report: null },
+  splitGroups: 2,
+  splitState: { blockId: null, groups: 2, loading: false, error: null, notAvailable: false, report: null },
   onlyProblems: false,
   hideDetours: true,
   showDrift: false,
@@ -209,8 +235,26 @@ function syncView() {
     ghostDiff: appState.showGhost ? appState.ghostDiff : null,
     heatReport: appState.showHeat && appState.heatState?.available ? appState.heatState.report : null,
     selectedHeatPair: appState.showHeat ? appState.selectedHeatPair : null,
+    activeFlowId: appState.activeFlowId || null,
   });
-  if (appState.activeLens !== "map") {
+  if (appState.showPortfolio) {
+    renderPortfolioStage(els.portfolioStage, appState, {
+      onRefreshPortfolio: () => loadPortfolioState(appState, syncView),
+      onBrowseFolder: () => projectSwitcher?.openProjectModal(),
+      onClosePortfolio: () => {
+        appState.showPortfolio = false;
+        syncView();
+      },
+      onOpenProject: async (root) => {
+        if (!root) return;
+        const ok = await projectSwitcher?.switchProject(root, false);
+        if (ok) {
+          appState.showPortfolio = false;
+          syncView();
+        }
+      },
+    });
+  } else if (appState.activeLens !== "map") {
     renderLensStage(
       els.lensStage,
       appState,
@@ -318,6 +362,11 @@ async function loadModel(preserveCamera = false, fitAfter = false) {
     appState.stateAudit = { loading: false, error: null, report: null };
     appState.stateKind = "default";
     appState.statePureOnly = false;
+    appState.activeFlowId = null;
+    appState.splitState = { blockId: null, groups: 2, loading: false, error: null, notAvailable: false, report: null };
+    appState.missionState = { loading: false, error: null, notAvailable: false, data: null };
+    appState.planState = { loading: false, error: null, notAvailable: false, report: null };
+    appState.dataflowState = { loading: false, error: null, notAvailable: false, report: null };
     if (model.lang) {
       appState.lang = normalizeLang(model.lang);
       safeLocalSet("nordarch.lang", appState.lang);
@@ -344,6 +393,9 @@ async function loadModel(preserveCamera = false, fitAfter = false) {
     if (appState.showReview) loadReviewState(appState, syncView);
     if (appState.showHotspots) loadHotspotsState(appState, syncView);
     if (appState.showState) loadStateAudit(appState, syncView);
+    if (appState.showMission) loadMissionState(appState, syncView);
+    if (appState.showPlan) loadPlanState(appState, syncView);
+    if (appState.showDataflow) loadDataflowState(appState, syncView);
     if (appState.selectedEdge) {
       loadEdgeDetailState(appState, appState.selectedEdge.from, appState.selectedEdge.to, syncView);
     }
@@ -368,7 +420,7 @@ const liveCtrl = createLiveController({
 
 projectSwitcher = createProjectSwitcher({
   selectProject: els.selectProject,
-  btnOpenProject: els.btnOpenProject,
+  btnOpenProject: null,
   btnActivateProject: els.btnActivateProject,
   actionBackdrop: els.actionBackdrop,
   actionModal: els.actionModal,
@@ -377,6 +429,13 @@ projectSwitcher = createProjectSwitcher({
   loadModel,
   liveCtrl,
 });
+
+function openPortfolio() {
+  appState.toolsMenuOpen = false;
+  appState.showPortfolio = !appState.showPortfolio;
+  if (appState.showPortfolio) loadPortfolioState(appState, syncView);
+  else syncView();
+}
 
 bindAppEvents({
   els,
@@ -389,6 +448,7 @@ bindAppEvents({
   selectBlockAndSync,
   fetchTrendData,
   fetchGhostDiff,
+  openPortfolio,
   syncView,
   showToast,
 });

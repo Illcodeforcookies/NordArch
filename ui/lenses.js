@@ -1,4 +1,6 @@
+import { buildActiveFlowOverlay } from "./canvas_flows.js";
 import { esc, statusGlyph, t } from "./i18n.js";
+import { updateCalmTopbarControls } from "./v2_panels.js";
 
 function buildHealthMap(model) {
   const map = new Map();
@@ -51,7 +53,10 @@ function renderFlowsLens(container, model, lang, onlyProblems, handlers) {
             <h3>${esc(fl.name)} <span class="tag">${esc(fl.id)}</span></h3>
             <p class="panel-summary">${esc(t(lang, "flow.trigger", { trigger: fl.trigger }))}</p>
           </div>
-          <span class="badge badge-health ${over ? "red" : "green"}">${esc(t(lang, "flow.budget", { sum: stepsSum, max: fl.budget_ms }))} · ${esc(t(lang, over ? "flow.over" : "flow.ok"))}</span>
+          <div class="flow-card-actions">
+            <button type="button" class="link-chip btn-flow-map" data-flow-id="${esc(fl.id)}">${esc(t(lang, "flow.show_flow_map"))}</button>
+            <span class="badge badge-health ${over ? "red" : "green"}">${esc(t(lang, "flow.budget", { sum: stepsSum, max: fl.budget_ms }))} · ${esc(t(lang, over ? "flow.over" : "flow.ok"))}</span>
+          </div>
         </div>
         <div class="flow-steps-list">${rows}</div>
       </article>`;
@@ -74,6 +79,9 @@ function renderFlowsLens(container, model, lang, onlyProblems, handlers) {
   });
   container.querySelectorAll(".btn-lens-map").forEach((btn) => {
     btn.addEventListener("click", () => handlers.onShowOnMap(btn.getAttribute("data-block")));
+  });
+  container.querySelectorAll(".btn-flow-map").forEach((btn) => {
+    btn.addEventListener("click", () => handlers.onShowFlowOnMap?.(btn.getAttribute("data-flow-id")));
   });
 }
 
@@ -348,8 +356,13 @@ export function createLensHandlers({ appState, panelHandlers, mapCanvas, actions
   return {
     onSelectBlock: panelHandlers.onSelectBlock,
     onShowOnMap(blockId) {
-      appState.activeLens = "map";
+      Object.assign(appState, { decisionMode: "map", activeLens: "map", showPortfolio: false });
       panelHandlers.onSelectBlock(blockId);
+      mapCanvas.fitAll();
+    },
+    onShowFlowOnMap(flowId) {
+      Object.assign(appState, { decisionMode: "map", activeLens: "map", showPortfolio: false, zoomLevel: "city", activeFlowId: flowId || null });
+      syncView();
       mapCanvas.fitAll();
     },
     onToggleMatrixGaps(val) {
@@ -457,11 +470,10 @@ export function updateTopbarView(els, appState) {
   for (const btn of els.lensBtns) {
     btn.classList.toggle("active", btn.getAttribute("data-lens") === appState.activeLens);
   }
-  const onMap = appState.activeLens === "map";
-  els.canvasStage?.classList.toggle("hidden", !onMap);
-  els.lensStage?.classList.toggle("hidden", onMap);
+  const flowOverlay = appState.activeFlowId ? buildActiveFlowOverlay(m, appState.activeFlowId) : null;
+  updateCalmTopbarControls(els, appState, flowOverlay);
 
-  if (appState.showGhost && els.ghostBanner && els.ghostBannerText) {
+  if (appState.showGhost && els.ghostBanner && els.ghostBannerText && !appState.showPortfolio) {
     els.ghostBanner.classList.remove("hidden");
     els.ghostBannerText.textContent = ghostBannerText(appState);
   } else {
@@ -480,6 +492,8 @@ export function updateTopbarView(els, appState) {
       a: appState.selectedHeatPair.block_a,
       b: appState.selectedHeatPair.block_b,
     });
+  } else if (flowOverlay && appState.activeLens === "map" && !appState.showPortfolio) {
+    // Banner text set inside updateCalmTopbarControls.
   } else if (appState.showHeat && appState.heatState?.available && appState.heatState?.report) {
     const hLen = (appState.heatState.report.hidden_couplings || []).length;
     els.stageBanner.classList.remove("hidden");

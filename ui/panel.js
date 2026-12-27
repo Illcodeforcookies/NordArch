@@ -16,6 +16,14 @@ import {
 } from "./panel_overview.js";
 import { renderDocsPanel, renderDriftPanel } from "./panel_views.js";
 import { buildAiMissionPrompt, defaultIntentForBlock, estimateTokens } from "./prompt.js";
+import {
+  bindSplitTabEvents,
+  renderDataflowPanel,
+  renderMissionPanel,
+  renderPlanPanel,
+  renderSplitTabHtml,
+  renderWhatifPanel,
+} from "./v2_panels.js";
 
 function statusLabel(health, status, lang) {
   if (status === "planned") return t(lang, "status.planned");
@@ -69,7 +77,7 @@ function renderBlockPanel(panelEl, state, handlers) {
   const contractsEntry = state.contractsCache?.[primary.id] || null;
   const contractsBundle = contractsEntry?.bundle || null;
   const includeNeighbors = Boolean(state.includeNeighborContracts);
-  const blockTab = state.blockTab === "contracts" ? "contracts" : "overview";
+  const blockTab = state.blockTab === "contracts" ? "contracts" : state.blockTab === "split" ? "split" : "overview";
   const intentValue = customIntent !== null ? customIntent : defaultIntentForBlock(primary, lang);
   const promptOpts = { includeNeighborContracts: includeNeighbors, contractsBundle };
   const promptText = buildAiMissionPrompt(model, selectedIds, intentValue, lang, promptOpts);
@@ -189,11 +197,14 @@ function renderBlockPanel(panelEl, state, handlers) {
   const tabsHtml = `<div class="segmented panel-tabs" role="tablist">
     <button id="tab-block-overview" type="button" class="seg-btn${blockTab === "overview" ? " active" : ""}">${esc(t(lang, "block.tab.overview"))}</button>
     <button id="tab-block-contracts" type="button" class="seg-btn${blockTab === "contracts" ? " active" : ""}">${esc(t(lang, "block.tab.contracts", { n: contractCount }))}</button>
+    <button id="tab-block-split" type="button" class="seg-btn${blockTab === "split" ? " active" : ""}">${esc(t(lang, "split.tab"))}</button>
   </div>`;
 
   const bodyHtml = blockTab === "contracts"
     ? `<div id="contracts-tab-body">${renderContractsTabHtml(primary, contractsBundle, state.contractsFilter, state.contractsLoading, state.contractsError, lang, { expandedRefKey: state.expandedRefKey, refsCache: state.refsCache, refsLoading: state.refsLoading })}</div>`
-    : `<div class="section-block">
+    : blockTab === "split"
+      ? `<div id="split-tab-body">${renderSplitTabHtml(primary, state.splitState, state.splitGroups, lang)}</div>`
+      : `<div class="section-block">
       <h3 class="section-title">${esc(t(lang, "block.files", { n: primary.file_count }))}${esc(facadeTxt)}</h3>
       <div class="file-list">${filesHtml}</div>
     </div>
@@ -247,6 +258,8 @@ function renderBlockPanel(panelEl, state, handlers) {
 
   panelEl.querySelector("#tab-block-overview")?.addEventListener("click", () => handlers.onBlockTabChange("overview"));
   panelEl.querySelector("#tab-block-contracts")?.addEventListener("click", () => handlers.onBlockTabChange("contracts"));
+  panelEl.querySelector("#tab-block-split")?.addEventListener("click", () => handlers.onBlockTabChange("split"));
+  bindSplitTabEvents(panelEl, primary, state.splitState, lang, handlers);
   bindContractsFilter(panelEl, primary, contractsBundle, state, lang, handlers);
   bindPanelLocationAndRefEvents(panelEl, handlers);
 
@@ -289,7 +302,15 @@ export function renderSidePanel(panelEl, state, handlers) {
   const lang = state.lang || "sv";
   const viewKey = !state.model
     ? "loading"
-    : state.showTrend
+    : state.showMission
+      ? `mission:${lang}:${state.missionState?.loading ? "1" : "0"}:${state.missionState?.notAvailable ? "na" : "ok"}:${state.missionState?.data?.active ? "on" : "off"}`
+      : state.showWhatif
+        ? `whatif:${lang}:${state.whatifState?.op || "move_block"}:${state.whatifState?.loading ? "1" : "0"}:${state.whatifState?.notAvailable ? "na" : "ok"}:${state.whatifState?.result ? "r" : "e"}`
+        : state.showPlan
+          ? `plan:${lang}:${state.planState?.loading ? "1" : "0"}:${state.planState?.notAvailable ? "na" : "ok"}:${state.planState?.report?.steps?.length || 0}`
+          : state.showDataflow
+            ? `dataflow:${lang}:${state.dataflowState?.loading ? "1" : "0"}:${state.dataflowState?.notAvailable ? "na" : "ok"}:${state.dataflowState?.report?.tables?.length || 0}`
+            : state.showTrend
       ? `trend:${state.trendState?.loading ? "1" : "0"}:${state.trendState?.report?.points?.length || 0}`
       : state.showCleanup
         ? `cleanup:${state.cleanupState?.loading ? "1" : "0"}:${state.cleanupState?.report?.unused_file_count || 0}:${state.cleanupState?.report?.unused_symbol_count || 0}:${state.cleanupState?.report?.deprecated_block_count || 0}:${state.cleanupState?.report?.allowed_unused?.length || 0}`
@@ -317,7 +338,15 @@ export function renderSidePanel(panelEl, state, handlers) {
     panelEl.innerHTML = `<p class="panel-summary">${esc(t(lang, "panel.loading"))}</p>`;
     return;
   }
-  if (state.showTrend) {
+  if (state.showMission) {
+    renderMissionPanel(panelEl, state, handlers);
+  } else if (state.showWhatif) {
+    renderWhatifPanel(panelEl, state, handlers);
+  } else if (state.showPlan) {
+    renderPlanPanel(panelEl, state, handlers);
+  } else if (state.showDataflow) {
+    renderDataflowPanel(panelEl, state, handlers);
+  } else if (state.showTrend) {
     renderTrendPanel(panelEl, state.trendState || {}, lang, handlers);
   } else if (state.showCleanup) {
     renderCleanupPanel(panelEl, state.cleanupState || {}, state.model, lang, handlers, state.cleanupFilter || "");
