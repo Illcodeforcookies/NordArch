@@ -1,7 +1,7 @@
 use crate::analyzer::{BlockMatcher, ExcludeMatcher};
 use crate::scanner_cs::parse_csproj_usings;
 use crate::schema::{
-    normalize_rel_path, strip_utf8_bom, ArchSpec, ObservedCsProject, ObservedFile,
+    normalize_rel_path, strip_utf8_bom, ArchSpec, MissionSpec, ObservedCsProject, ObservedFile,
     ObservedSnapshot, ObservedSolution, ObservedTestFile, PortfolioReport,
     OBSERVED_SCANNER_VERSION,
 };
@@ -19,6 +19,8 @@ mod storage_heat;
 mod storage_includes;
 #[path = "storage_learnings.rs"]
 mod storage_learnings;
+#[path = "storage_mission.rs"]
+mod storage_mission;
 #[path = "storage_portfolio.rs"]
 mod storage_portfolio;
 #[path = "storage_scan.rs"]
@@ -87,6 +89,28 @@ pub fn collect_portfolio_report(
     projects: &[RecentProject],
 ) -> PortfolioReport {
     storage_portfolio::collect_portfolio_report(current_root, projects)
+}
+
+pub fn load_mission_spec(project_root: &Path) -> Result<Option<MissionSpec>, StorageError> {
+    storage_mission::load_mission_spec(project_root)
+}
+
+pub fn write_mission_atomic(
+    project_root: &Path,
+    spec: &MissionSpec,
+) -> Result<PathBuf, StorageError> {
+    storage_mission::write_mission_atomic(project_root, spec)
+}
+
+pub fn clear_mission_file(project_root: &Path) -> Result<bool, StorageError> {
+    storage_mission::clear_mission_file(project_root)
+}
+
+pub fn collect_git_changed_files(
+    project_root: &Path,
+    base_ref: Option<&str>,
+) -> Result<Vec<String>, StorageError> {
+    storage_mission::collect_git_changed_files(project_root, base_ref)
 }
 
 pub fn load_or_scan_project(
