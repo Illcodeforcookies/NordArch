@@ -5,6 +5,7 @@ import { renderTrendPanel } from "./export.js";
 import { renderHeatPanel } from "./heat.js";
 import { renderReviewPanel } from "./review.js";
 import { renderHotspotsPanel } from "./hotspots.js";
+import { renderStatePanel } from "./state.js";
 import { esc, findingIcon, localizeFindingMsg, statusGlyph, t } from "./i18n.js";
 import {
   bindCycleRuleButtons,
@@ -298,6 +299,8 @@ export function renderSidePanel(panelEl, state, handlers) {
           ? `review:${state.reviewBaseRef || state.reviewState?.baseRef || ""}:${state.reviewState?.loading ? "1" : "0"}:${state.reviewState?.available ? "1" : "0"}:${state.reviewState?.reasonCode || ""}:${state.reviewState?.report?.verdict || ""}:${state.reviewState?.report?.contract_changes?.length || 0}:${state.reviewState?.report?.new_red_count || 0}:${state.reviewState?.report?.new_yellow_count || 0}:${state.reviewState?.report?.diff?.edges_added?.length || 0}`
         : state.showHotspots
           ? `hotspots:${lang}:${state.hotspotsDays}:${state.hotspotsState?.loading ? "1" : "0"}:${state.hotspotsState?.error ? "err" : "ok"}:${state.hotspotsState?.report?.project || ""}:${state.hotspotsState?.report?.window_days || ""}:${state.hotspotsState?.report?.analyzed_commits || 0}:${state.hotspotsState?.report?.scoring_mode || ""}:${state.hotspotsState?.report?.blocks?.length || 0}`
+        : state.showState
+          ? `state:${lang}:${state.stateKind}:${state.statePureOnly ? "1" : "0"}:${state.stateAudit?.loading ? "1" : "0"}:${state.stateAudit?.error ? "err" : "ok"}:${state.stateAudit?.report?.project || ""}:${state.stateAudit?.report?.total_matched || 0}`
         : state.showDrift
         ? "drift"
         : state.showDocs
@@ -324,6 +327,8 @@ export function renderSidePanel(panelEl, state, handlers) {
     renderReviewPanel(panelEl, state, handlers);
   } else if (state.showHotspots) {
     renderHotspotsPanel(panelEl, state, handlers);
+  } else if (state.showState) {
+    renderStatePanel(panelEl, state, handlers);
   } else if (state.showDrift) {
     renderDriftPanel(panelEl, state.model, lang, handlers);
   } else if (state.showDocs) {

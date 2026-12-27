@@ -40,6 +40,7 @@ nordarch check --strict
   - Samlad städkoll (oanvända filer, publika delar, utgående klossar): `nordarch cleanup`
   - Ändringshetta & dolda Git-kopplingar (skrivskyddat): `nordarch heat [--days 30|90]`
   - Riskradar — prioritera var nästa insats gör störst nytta: `nordarch hotspots [--days 30|90]`
+  - Sök implicita tillstånd (globalt minne, klocka/slump/miljö, valfritt `--kind flags`): `nordarch state [--pure]` *(slå valfritt på `"forbid_pure_implicit_state": true` under `rules` i `docs/arch.json` för automatisk vakt i `"pure"`-klossar)*
   - Leverans- & kontraktsvakt mot Git-baslinje: `nordarch review --base main [--strict]`
   - Undanta tredjeparts-/genererade sökvägar i `meta.exclude_paths`: `nordarch exclude add|remove <mönster>` *(primärt för importerad tredjepartskod eller genererade filer — **använd aldrig** för att dölja cirklar, radgränsbrott eller andra arkitekturfel i projektets egen kod).*
   - Visa flödesbudget eller kantfallsluckor: `nordarch flow [id]` / `nordarch matrix --gaps`
@@ -69,6 +70,7 @@ nordarch check --strict
   - Combined cleanup hints (unused files/symbols, deprecated blocks): `nordarch cleanup`
   - Change heat & hidden Git couplings (read-only): `nordarch heat [--days 30|90]`
   - Risk radar — prioritize where the next hour helps most: `nordarch hotspots [--days 30|90]`
+  - Search implicit state (global state, clock/random/env, optional `--kind flags`): `nordarch state [--pure]` *(optionally set `"forbid_pure_implicit_state": true` under `rules` in `docs/arch.json` to guard `"pure"` blocks automatically)*
   - Delivery & contract guard against Git baseline: `nordarch review --base main [--strict]`
   - Exclude third-party/generated paths in `meta.exclude_paths`: `nordarch exclude add|remove <pattern>` *(primarily for imported third-party code or generated files — **never** use it to hide cycles, line-limit violations, or other architecture issues in your own code).*
   - Inspect flow budgets or matrix gaps: `nordarch flow [id]` / `nordarch matrix --gaps`

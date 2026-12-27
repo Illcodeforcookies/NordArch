@@ -2,7 +2,7 @@ use super::schema_contracts::ContractItem;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
-pub const OBSERVED_SCANNER_VERSION: u32 = 10;
+pub const OBSERVED_SCANNER_VERSION: u32 = 11;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ObservedCsProject {
@@ -89,6 +89,26 @@ fn is_zero_u128(v: &u128) -> bool {
     *v == 0
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
+#[serde(rename_all = "snake_case")]
+pub enum StateSignalKind {
+    GlobalMutable,
+    GlobalShared,
+    EnvClockRandom,
+    FlagCluster,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
+pub struct StateSignal {
+    pub kind: StateSignalKind,
+    pub line: usize,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub detail: String,
+    #[serde(default, skip_serializing_if = "is_zero_usize")]
+    pub count: usize,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ObservedFile {
     pub path: String,
@@ -113,6 +133,8 @@ pub struct ObservedFile {
     pub contracts: Vec<ContractItem>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub refs: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub state_signals: Vec<StateSignal>,
     #[serde(default, skip_serializing_if = "is_zero_usize")]
     pub ignored_test_items: usize,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -152,6 +174,8 @@ pub struct ScanResult {
     pub contracts: Vec<ContractItem>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub refs: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub state_signals: Vec<StateSignal>,
     #[serde(default)]
     pub ignored_test_items: usize,
 }

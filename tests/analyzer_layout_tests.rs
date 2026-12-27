@@ -30,6 +30,7 @@ fn sample_spec() -> ArchSpec {
             allow_unused: vec![],
             ignored_cycles: vec![],
             sql_allowed_tags: vec![],
+            forbid_pure_implicit_state: false,
         },
         zones: vec![
             ZoneSpec {
@@ -331,6 +332,7 @@ fn ui_model_500_nodes_has_zero_overlaps_and_fast_layout() {
             allow_unused: vec![],
             ignored_cycles: vec![],
             sql_allowed_tags: vec![],
+            forbid_pure_implicit_state: false,
         },
         zones,
         blocks,

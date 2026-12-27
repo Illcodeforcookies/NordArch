@@ -44,6 +44,10 @@ fn default_schema_version() -> u32 {
     1
 }
 
+fn is_false(v: &bool) -> bool {
+    !*v
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ArchIncludeSpec {
     #[serde(default = "default_schema_version")]
@@ -64,6 +68,8 @@ pub struct ArchIncludeSpec {
     pub ignored_cycles: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sql_allowed_tags: Vec<String>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub forbid_pure_implicit_state: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub zones: Vec<ZoneSpec>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -116,6 +122,8 @@ pub struct RulesSpec {
     pub ignored_cycles: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sql_allowed_tags: Vec<String>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub forbid_pure_implicit_state: bool,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]

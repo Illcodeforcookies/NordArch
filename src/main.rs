@@ -115,6 +115,7 @@ enum CommandKind {
     Review,
     Heat,
     Hotspots,
+    State(Option<String>),
     Trend,
     Export,
     Ui,
@@ -203,6 +204,12 @@ fn parse_command(cmd: &str, rest: &[String]) -> Result<CommandKind, String> {
         "hotspots" => {
             ensure_arg_count(rest, 0, "hotspots")?;
             Ok(CommandKind::Hotspots)
+        }
+        "state" => {
+            if rest.len() > 1 {
+                return Err("Fel antal argument för `state [kloss]`.".to_string());
+            }
+            Ok(CommandKind::State(rest.first().cloned()))
         }
         "trend" => {
             ensure_arg_count(rest, 0, "trend")?;
@@ -463,6 +470,9 @@ fn run_cli(args: &[String]) -> Result<i32, String> {
             &flags,
             &fmt_opts,
         ),
+        CommandKind::State(target_block) => {
+            main_insights::run_state(&analysis, target_block.as_deref(), &flags, &fmt_opts)
+        }
         CommandKind::Flow(flow_id) => {
             let report = compute_flow_report(&analysis, flow_id.as_deref())
                 .map_err(|e| e.to_string())?;

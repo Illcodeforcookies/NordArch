@@ -451,6 +451,8 @@ export function updateTopbarView(els, appState) {
   els.btnReview?.setAttribute("aria-pressed", String(appState.showReview));
   els.btnHotspots?.classList.toggle("active", appState.showHotspots);
   els.btnHotspots?.setAttribute("aria-pressed", String(appState.showHotspots));
+  els.btnState?.classList.toggle("active", appState.showState);
+  els.btnState?.setAttribute("aria-pressed", String(appState.showState));
   els.ghostRefGroup?.classList.toggle("hidden", !appState.showGhost);
   for (const btn of els.lensBtns) {
     btn.classList.toggle("active", btn.getAttribute("data-lens") === appState.activeLens);

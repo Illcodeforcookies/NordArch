@@ -66,6 +66,8 @@ mod analyzer_review;
 mod analyzer_rules;
 #[path = "analyzer_setup.rs"]
 mod analyzer_setup;
+#[path = "analyzer_state.rs"]
+mod analyzer_state;
 #[path = "analyzer_svg.rs"]
 mod analyzer_svg;
 #[path = "analyzer_tests_map.rs"]
@@ -114,6 +116,10 @@ pub use analyzer_matcher::{BlockMatcher, ExcludeMatcher};
 pub use analyzer_query::attach_focus_tests;
 pub use analyzer_setup::{
     plan_project_setup, SetupExistingState, SetupFileAction, SetupPlan, SetupStepStatus,
+};
+pub use analyzer_state::{
+    compute_state_report, StateBlockSummary, StateFindingEntry, StateKindFilter, StateReport,
+    DEFAULT_STATE_LIMIT,
 };
 pub use analyzer_svg::render_ui_model_svg;
 pub use analyzer_trend::{
@@ -197,6 +203,8 @@ pub fn evaluate_architecture_full(
         f.symbols.dedup();
         f.refs.sort();
         f.refs.dedup();
+        f.state_signals.sort();
+        f.state_signals.dedup();
         files_by_path.insert(f.path.clone(), f);
     }
     let files: Vec<ObservedFile> = files_by_path.into_values().collect();
@@ -257,6 +265,7 @@ pub fn evaluate_architecture_full(
         &mut findings,
     );
     analyzer_rules::check_sql_rules(&norm_spec, &files, &block_map, &mut findings);
+    analyzer_rules::check_pure_state_rules(&norm_spec, &files, &block_map, strict, &mut findings);
 
     let mut ordered_findings: Vec<CheckFinding> = findings.into_iter().collect();
     ordered_findings.sort_by(|a, b| {

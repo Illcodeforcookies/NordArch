@@ -1,5 +1,7 @@
 #[path = "scanner_ts_contracts.rs"]
 mod scanner_ts_contracts;
+#[path = "scanner_ts_state.rs"]
+mod scanner_ts_state;
 
 use crate::schema::{
     normalize_ref_idents, normalize_rel_path, strip_utf8_bom, ReexportRef, ScanError, ScanResult,
@@ -46,6 +48,7 @@ pub fn scan_ts_source(rel_path: &str, source: &str) -> Result<ScanResult, ScanEr
     collector.visit_program(&parsed.program);
 
     let contracts = scanner_ts_contracts::extract_ts_contracts(clean, &parsed.program);
+    let state_signals = scanner_ts_state::extract_ts_state_signals(clean, &parsed.program);
     let refs = normalize_ref_idents(collector.refs);
     Ok(ScanResult {
         path: norm_path,
@@ -56,6 +59,7 @@ pub fn scan_ts_source(rel_path: &str, source: &str) -> Result<ScanResult, ScanEr
         symbols: collector.symbols.into_iter().collect(),
         contracts,
         refs,
+        state_signals,
         ignored_test_items: 0,
     })
 }

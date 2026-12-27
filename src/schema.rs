@@ -14,7 +14,8 @@ pub use schema_contracts::{
 
 pub use schema_observed::{
     ModuleDecl, ObservedCsProject, ObservedDoc, ObservedFile, ObservedSnapshot, ObservedSolution,
-    ObservedTestFile, ReexportRef, ScanError, ScanResult, OBSERVED_SCANNER_VERSION,
+    ObservedTestFile, ReexportRef, ScanError, ScanResult, StateSignal, StateSignalKind,
+    OBSERVED_SCANNER_VERSION,
 };
 
 pub use schema_types::{
@@ -105,6 +106,7 @@ impl ArchSpec {
                 allow_unused: normalize_allow_unused(&self.rules.allow_unused),
                 ignored_cycles: normalize_ignored_cycles(&self.rules.ignored_cycles),
                 sql_allowed_tags: normalize_trimmed_list(&self.rules.sql_allowed_tags),
+                forbid_pure_implicit_state: self.rules.forbid_pure_implicit_state,
             },
             zones: normalize_zones(&self.zones),
             blocks: normalize_blocks(&self.blocks),
@@ -174,6 +176,7 @@ impl ArchIncludeSpec {
             allow_unused: normalize_allow_unused(&self.allow_unused),
             ignored_cycles: normalize_ignored_cycles(&self.ignored_cycles),
             sql_allowed_tags: normalize_trimmed_list(&self.sql_allowed_tags),
+            forbid_pure_implicit_state: self.forbid_pure_implicit_state,
             zones: normalize_zones(&self.zones),
             blocks: normalize_blocks(&self.blocks),
             flows: normalize_flows(&self.flows),
@@ -220,6 +223,7 @@ pub fn merge_arch_includes(
         root.rules
             .sql_allowed_tags
             .extend(frag.sql_allowed_tags.iter().cloned());
+        root.rules.forbid_pure_implicit_state |= frag.forbid_pure_implicit_state;
         root.zones.extend(frag.zones.iter().cloned());
         root.blocks.extend(frag.blocks.iter().cloned());
         root.flows.extend(frag.flows.iter().cloned());

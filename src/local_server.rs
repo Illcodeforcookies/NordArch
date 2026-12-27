@@ -59,6 +59,7 @@ const STATIC_ASSETS: &[(&str, &str, &str)] = &[
     ("/i18n_fas7.js", "application/javascript; charset=utf-8", include_str!("../ui/i18n_fas7.js")),
     ("/review.js", "application/javascript; charset=utf-8", include_str!("../ui/review.js")),
     ("/hotspots.js", "application/javascript; charset=utf-8", include_str!("../ui/hotspots.js")),
+    ("/state.js", "application/javascript; charset=utf-8", include_str!("../ui/state.js")),
     ("/styles_panels.css", "text/css; charset=utf-8", include_str!("../ui/styles_panels.css")),
     ("/prompt.js", "application/javascript; charset=utf-8", include_str!("../ui/prompt.js")),
     ("/i18n.js", "application/javascript; charset=utf-8", include_str!("../ui/i18n.js")),
@@ -327,6 +328,9 @@ fn handle_request(
         }
         (Method::Get, "/api/hotspots") => {
             local_server_insights::handle_hotspots_get(req, &raw_url, state);
+        }
+        (Method::Get, "/api/state") => {
+            local_server_insights::handle_state_get(req, &raw_url, state);
         }
         (Method::Get, "/api/projects") => {
             local_server_projects::handle_projects_get(req, state);

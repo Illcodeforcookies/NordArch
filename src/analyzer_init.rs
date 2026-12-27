@@ -49,6 +49,7 @@ pub fn generate_initial_arch(discovery: &InitDiscovery, lang_sv: bool) -> ArchSp
             allow_unused: Vec::new(),
             ignored_cycles: Vec::new(),
             sql_allowed_tags: Vec::new(),
+            forbid_pure_implicit_state: false,
         },
         zones: vec![ZoneSpec {
             id: "core".to_string(),
@@ -228,6 +229,7 @@ pub fn generate_initial_arch(discovery: &InitDiscovery, lang_sv: bool) -> ArchSp
             allow_unused: Vec::new(),
             ignored_cycles: Vec::new(),
             sql_allowed_tags: Vec::new(),
+            forbid_pure_implicit_state: false,
         },
         zones,
         blocks,

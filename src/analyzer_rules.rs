@@ -280,3 +280,64 @@ pub(super) fn check_sql_rules(
         }
     }
 }
+
+pub(super) fn check_pure_state_rules(
+    spec: &ArchSpec,
+    files: &[ObservedFile],
+    block_map: &BTreeMap<&str, &BlockSpec>,
+    strict: bool,
+    findings: &mut BTreeSet<CheckFinding>,
+) {
+    if !spec.rules.forbid_pure_implicit_state {
+        return;
+    }
+    for f in files {
+        if f.state_signals.is_empty() {
+            continue;
+        }
+        let is_pure = f
+            .block_id
+            .as_deref()
+            .and_then(|bid| block_map.get(bid))
+            .is_some_and(|b| b.tags.iter().any(|t| t == "pure"));
+        if !is_pure {
+            continue;
+        }
+        for sig in &f.state_signals {
+            match sig.kind {
+                crate::schema::StateSignalKind::GlobalMutable
+                | crate::schema::StateSignalKind::GlobalShared => {
+                    let detail = if sig.detail.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" ({})", sig.detail)
+                    };
+                    findings.insert(CheckFinding {
+                        severity: Severity::Red,
+                        rule: "pure_global_state".to_string(),
+                        message: format!(
+                            "Dolt globalt/delat tillstånd '{}'{} på rad {} i ren kloss ('pure'): {}",
+                            sig.name, detail, sig.line, f.path
+                        ),
+                        path: Some(f.path.clone()),
+                        block_id: f.block_id.clone(),
+                    });
+                }
+                crate::schema::StateSignalKind::EnvClockRandom => {
+                    let sev = if strict { Severity::Red } else { Severity::Yellow };
+                    findings.insert(CheckFinding {
+                        severity: sev,
+                        rule: "pure_env_state".to_string(),
+                        message: format!(
+                            "Dold klocka/slump/miljö '{}' på rad {} i ren kloss ('pure'): {}",
+                            sig.name, sig.line, f.path
+                        ),
+                        path: Some(f.path.clone()),
+                        block_id: f.block_id.clone(),
+                    });
+                }
+                crate::schema::StateSignalKind::FlagCluster => {}
+            }
+        }
+    }
+}

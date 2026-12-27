@@ -30,6 +30,8 @@ pub(crate) struct CliFlags {
     pub(crate) out: Option<PathBuf>,
     pub(crate) theme: Option<String>,
     pub(crate) show_detours: bool,
+    pub(crate) kind: Option<String>,
+    pub(crate) pure_only: bool,
 }
 
 impl Default for CliFlags {
@@ -61,6 +63,8 @@ impl Default for CliFlags {
             out: None,
             theme: None,
             show_detours: false,
+            kind: None,
+            pure_only: false,
         }
     }
 }
@@ -81,6 +85,10 @@ pub(crate) fn parse_args(args: &[String]) -> Result<(String, Vec<String>, CliFla
             "--force" => flags.force = true,
             "--gaps" => flags.gaps = true,
             "--show-detours" => flags.show_detours = true,
+            "--pure" => flags.pure_only = true,
+            "--kind" => {
+                flags.kind = Some(next_value(args, &mut i, "--kind")?);
+            }
             "--limit" => {
                 let raw = next_value(args, &mut i, "--limit")?;
                 let parsed: usize = raw

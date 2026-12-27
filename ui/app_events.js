@@ -4,6 +4,7 @@ import { exportCanvasPng, exportModelSvg } from "./export.js";
 import { loadHeatState } from "./heat.js";
 import { loadReviewState } from "./review.js";
 import { loadHotspotsState } from "./hotspots.js";
+import { loadStateAudit } from "./state.js";
 import { t } from "./i18n.js";
 import { copyLocation, openInEditor } from "./live.js";
 import { openLegendModal } from "./panel_views.js";
@@ -17,6 +18,7 @@ export function closeOverlayPanels(appState) {
   appState.showHeat = false;
   appState.showReview = false;
   appState.showHotspots = false;
+  appState.showState = false;
   appState.selectedHeatPair = null;
   appState.selectedEdge = null;
 }
@@ -124,6 +126,21 @@ export function createPanelHandlers({
     onToggleHotspotsAll() {
       appState.hotspotsShowAll = !appState.hotspotsShowAll;
       syncView();
+    },
+    onCloseState() {
+      appState.showState = false;
+      syncView();
+    },
+    onRefreshState() {
+      loadStateAudit(appState, syncView);
+    },
+    onSetStateKind(kind) {
+      appState.stateKind = kind;
+      loadStateAudit(appState, syncView);
+    },
+    onToggleStatePureOnly(enabled) {
+      appState.statePureOnly = Boolean(enabled);
+      loadStateAudit(appState, syncView);
     },
     onCloseEdge() {
       appState.selectedEdge = null;
@@ -267,6 +284,9 @@ export function bindAppEvents({
   );
   els.btnHotspots?.addEventListener("click", () =>
     toggleOverlay("showHotspots", () => loadHotspotsState(appState, syncView))
+  );
+  els.btnState?.addEventListener("click", () =>
+    toggleOverlay("showState", () => loadStateAudit(appState, syncView))
   );
 
   els.btnExportPng?.addEventListener("click", () => {

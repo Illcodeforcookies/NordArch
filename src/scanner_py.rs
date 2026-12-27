@@ -4,6 +4,8 @@ mod scanner_py_contracts;
 mod scanner_py_pep701;
 #[path = "scanner_py_refs.rs"]
 mod scanner_py_refs;
+#[path = "scanner_py_state.rs"]
+mod scanner_py_state;
 
 use crate::schema::{normalize_rel_path, strip_utf8_bom, ReexportRef, ScanError, ScanResult};
 use rustpython_parser::{ast, Parse};
@@ -56,6 +58,7 @@ pub fn scan_python_source(rel_path: &str, source: &str) -> Result<ScanResult, Sc
     let contracts =
         scanner_py_contracts::extract_py_contracts(parsed_source, &suite, ctx.dunder_all.as_ref());
     let refs = scanner_py_refs::extract_py_refs(&suite, &ctx.imports);
+    let state_signals = scanner_py_state::extract_py_state_signals(parsed_source, &suite);
     Ok(ScanResult {
         path: norm_path,
         language: "python".to_string(),
@@ -65,6 +68,7 @@ pub fn scan_python_source(rel_path: &str, source: &str) -> Result<ScanResult, Sc
         symbols: ctx.symbols.into_iter().collect(),
         contracts,
         refs,
+        state_signals,
         ignored_test_items: 0,
     })
 }

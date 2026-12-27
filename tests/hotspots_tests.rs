@@ -105,6 +105,7 @@ fn mk_spec(max_file_lines: usize, zones: Vec<ZoneSpec>, blocks: Vec<BlockSpec>) 
             allow_unused: vec![],
             ignored_cycles: vec![],
             sql_allowed_tags: vec![],
+            forbid_pure_implicit_state: false,
         },
         includes: vec![],
         zones,

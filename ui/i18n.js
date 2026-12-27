@@ -391,7 +391,8 @@ export function statusGlyph(health, status) {
 
 export function findingIcon(rule) {
   if (rule === "cycle") return "↺";
-  if (rule === "zone_dep" || rule === "forbid_tag_dep" || rule === "facade_bypass" || rule === "sql_boundary") return "⊘";
+  if (rule === "zone_dep" || rule === "forbid_tag_dep" || rule === "facade_bypass" || rule === "sql_boundary" || rule === "pure_global_state") return "⊘";
+  if (rule === "pure_env_state") return "◷";
   if (rule === "file_lines_limit" || rule === "file_lines_warn") return "↕";
   return "⚠";
 }
@@ -450,6 +451,18 @@ export function localizeFindingMsg(rule, msg, lang) {
       .replace(") utanför tillåtet lagringslager (", ") outside allowed storage layer (")
       .replace("tillåtna taggar: ", "allowed tags: ")
       .replace("ej tillåten i 'pure'/'ui'-kloss", "not allowed in 'pure'/'ui' block");
+  }
+  if (rule === "pure_global_state") {
+    return msg
+      .replace(/^Dolt globalt\/delat tillstånd /, "Hidden global/shared state ")
+      .replace(" på rad ", " on line ")
+      .replace(" i ren kloss ('pure'): ", " in pure block ('pure'): ");
+  }
+  if (rule === "pure_env_state") {
+    return msg
+      .replace(/^Dold klocka\/slump\/miljö /, "Hidden clock/random/env ")
+      .replace(" på rad ", " on line ")
+      .replace(" i ren kloss ('pure'): ", " in pure block ('pure'): ");
   }
   return msg;
 }

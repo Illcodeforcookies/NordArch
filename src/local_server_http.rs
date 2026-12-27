@@ -80,6 +80,7 @@ pub(super) fn build_welcome_spec() -> ArchSpec {
             allow_unused: Vec::new(),
             ignored_cycles: Vec::new(),
             sql_allowed_tags: Vec::new(),
+            forbid_pure_implicit_state: false,
         },
         includes: Vec::new(),
         zones: vec![ZoneSpec {

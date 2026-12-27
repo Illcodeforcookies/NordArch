@@ -14,6 +14,8 @@ mod agent_format_lenses;
 mod agent_format_review;
 #[path = "agent_format_setup.rs"]
 mod agent_format_setup;
+#[path = "agent_format_state.rs"]
+mod agent_format_state;
 #[path = "agent_format_trend.rs"]
 mod agent_format_trend;
 #[path = "agent_format_write.rs"]
@@ -29,6 +31,7 @@ pub use agent_format_lenses::{
 };
 pub use agent_format_review::format_review;
 pub use agent_format_setup::format_setup;
+pub use agent_format_state::format_state;
 pub use agent_format_trend::format_trend;
 pub use agent_format_write::{format_patch_result, format_proposal_written};
 
