@@ -1,3 +1,4 @@
+import { buildActiveFlowOverlay, drawFlowBlockBadges, drawFlowEdgesOverlay } from "./canvas_flows.js";
 import { buildHeatLookup, drawBlockHeatOverlay, drawHeatCouplings } from "./canvas_heat.js";
 import {
   computeGhostBlockLayout,
@@ -241,12 +242,17 @@ export function drawCityView(ctx, state, inView) {
   const yellowPal = palFor(state, "yellow");
   const heatMap = state.heatReport ? buildHeatLookup(state.heatReport) : null;
   const heatPair = state.selectedHeatPair;
+  const flowOverlay = state.activeFlowId ? buildActiveFlowOverlay(state.model, state.activeFlowId) : null;
 
   for (const z of state.model.zones) {
     if (!inView(z.rect)) continue;
+    const zoneHasFlow = flowOverlay
+      ? (state.blocksByZone.get(z.id) || []).some((b) => flowOverlay.blockIds.has(b.id))
+      : true;
     const zoneDim =
       (state.onlyProblems && z.health === "green") ||
-      (state.selectedZoneId && state.selectedZoneId !== z.id);
+      (state.selectedZoneId && state.selectedZoneId !== z.id) ||
+      (flowOverlay && !zoneHasFlow);
     ctx.save();
     ctx.globalAlpha = zoneDim ? 0.25 : 1;
     ctx.fillStyle = z.is_bus ? tTheme.busFill : tTheme.zoneFill;
@@ -315,7 +321,9 @@ export function drawCityView(ctx, state, inView) {
     });
 
     ctx.save();
-    ctx.globalAlpha = isSelectedEdge ? 1.0 : isHoveredEdge ? 0.96 : dimmed ? 0.12 : highlighted || edgeDiff ? 0.95 : 0.65;
+    ctx.globalAlpha = flowOverlay
+      ? 0.09
+      : isSelectedEdge ? 1.0 : isHoveredEdge ? 0.96 : dimmed ? 0.12 : highlighted || edgeDiff ? 0.95 : 0.65;
     ctx.strokeStyle = edge.has_violation
       ? redPal.border
       : isSelectedEdge || isHoveredEdge || edgeDiff || highlighted
@@ -383,6 +391,7 @@ export function drawCityView(ctx, state, inView) {
     const dimByHeatPair =
       Boolean(heatPair) && b.id !== heatPair.block_a && b.id !== heatPair.block_b;
     const dimByZone = state.selectedZoneId && b.zone !== state.selectedZoneId;
+    const dimByFlow = flowOverlay && !flowOverlay.blockIds.has(b.id);
     const heatEntry = heatMap ? heatMap.get(b.id) : null;
     const ghostTag = ghostBadgeForBlock(b.id, state.ghostDiff);
 
@@ -392,7 +401,7 @@ export function drawCityView(ctx, state, inView) {
     const baseLineWidth = b.health === "red" ? 2.0 : b.health === "yellow" ? 1.8 : 1.3;
 
     ctx.save();
-    ctx.globalAlpha = dimByProblems || dimBySpotlight || dimBySelectedEdge || dimByHeatPair || dimByZone ? 0.28 : 1;
+    ctx.globalAlpha = dimByProblems || dimBySpotlight || dimBySelectedEdge || dimByHeatPair || dimByZone || dimByFlow ? 0.24 : 1;
     ctx.fillStyle = pal.fill;
     ctx.strokeStyle = isSelected ? tTheme.selectedStroke : isHovered ? tTheme.hoverStroke : baseStroke;
     ctx.lineWidth = isSelected ? 2.4 : baseLineWidth;
@@ -488,5 +497,9 @@ export function drawCityView(ctx, state, inView) {
     drawHeatCouplings(ctx, state, inView, edgeCurveGeometry, drawRoundedRect, rectsOverlap);
   } else {
     state.renderedHeatCouplings = [];
+  }
+  if (flowOverlay) {
+    drawFlowEdgesOverlay(ctx, state, flowOverlay, edgeCurveGeometry, drawArrowHead, drawRoundedRect);
+    drawFlowBlockBadges(ctx, state, flowOverlay, drawRoundedRect);
   }
 }
