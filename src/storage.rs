@@ -1,8 +1,9 @@
 use crate::analyzer::{BlockMatcher, ExcludeMatcher};
 use crate::scanner_cs::parse_csproj_usings;
 use crate::schema::{
-    normalize_rel_path, strip_utf8_bom, ArchSpec, ObservedCsProject, ObservedFile,
-    ObservedSnapshot, ObservedSolution, ObservedTestFile, OBSERVED_SCANNER_VERSION,
+    normalize_rel_path, strip_utf8_bom, ArchSpec, MissionSpec, ObservedCsProject, ObservedFile,
+    ObservedSnapshot, ObservedSolution, ObservedTestFile, PerfReport, PortfolioReport,
+    OBSERVED_SCANNER_VERSION,
 };
 #[path = "storage_docs.rs"]
 mod storage_docs;
@@ -10,12 +11,20 @@ mod storage_docs;
 mod storage_fingerprint;
 #[path = "storage_git.rs"]
 mod storage_git;
+#[path = "storage_git_cache.rs"]
+mod storage_git_cache;
 #[path = "storage_heat.rs"]
 mod storage_heat;
 #[path = "storage_includes.rs"]
 mod storage_includes;
 #[path = "storage_learnings.rs"]
 mod storage_learnings;
+#[path = "storage_mission.rs"]
+mod storage_mission;
+#[path = "storage_perf.rs"]
+mod storage_perf;
+#[path = "storage_portfolio.rs"]
+mod storage_portfolio;
 #[path = "storage_scan.rs"]
 mod storage_scan;
 #[path = "storage_setup.rs"]
@@ -39,10 +48,9 @@ pub use storage_learnings::{
 };
 use storage_learnings::discover_unindexed_docs_with_exclude;
 use storage_scan::{
-    apply_cs_projects_to_files, count_bytes_lines, detect_enabled_language, detect_language_by_ext,
-    is_excluded_dir_entry, is_ignored_dir, is_pure_test_path, join_rel_os_path,
-    load_project_test_files, load_solutions_in_root, scan_bytes_to_observed, EnabledLangs,
-    IGNORED_DIRS,
+    apply_cs_projects_to_files, count_bytes_lines, detect_enabled_language, is_excluded_dir_entry,
+    is_ignored_dir, is_pure_test_path, join_rel_os_path, load_project_test_files,
+    load_solutions_in_root, scan_bytes_to_observed, EnabledLangs, IGNORED_DIRS,
 };
 pub use storage_setup::{
     apply_setup_plan, canonical_clean_path, default_user_prefs_path, inspect_setup_state,
@@ -67,6 +75,48 @@ struct DiscoveredFile {
 
 pub fn load_arch_spec(path: &Path) -> Result<ArchSpec, StorageError> {
     load_arch_spec_in_root(&infer_project_root(path), path)
+}
+
+pub fn load_git_baseline_cached(
+    project_root: &Path,
+    arch_path: &Path,
+    base_ref: &str,
+    cache_dir: Option<&Path>,
+) -> Result<(String, ArchSpec, ObservedSnapshot), StorageError> {
+    storage_git_cache::load_git_baseline_cached(project_root, arch_path, base_ref, cache_dir)
+}
+
+pub fn collect_portfolio_report(
+    current_root: &Path,
+    projects: &[RecentProject],
+) -> PortfolioReport {
+    storage_portfolio::collect_portfolio_report(current_root, projects)
+}
+
+pub fn load_mission_spec(project_root: &Path) -> Result<Option<MissionSpec>, StorageError> {
+    storage_mission::load_mission_spec(project_root)
+}
+
+pub fn write_mission_atomic(
+    project_root: &Path,
+    spec: &MissionSpec,
+) -> Result<PathBuf, StorageError> {
+    storage_mission::write_mission_atomic(project_root, spec)
+}
+
+pub fn clear_mission_file(project_root: &Path) -> Result<bool, StorageError> {
+    storage_mission::clear_mission_file(project_root)
+}
+
+pub fn collect_git_changed_files(
+    project_root: &Path,
+    base_ref: Option<&str>,
+) -> Result<Vec<String>, StorageError> {
+    storage_mission::collect_git_changed_files(project_root, base_ref)
+}
+
+pub fn load_perf_report(project_root: &Path) -> Result<Option<PerfReport>, StorageError> {
+    storage_perf::load_perf_report(project_root)
 }
 
 pub fn load_or_scan_project(

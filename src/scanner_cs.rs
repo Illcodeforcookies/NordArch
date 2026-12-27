@@ -17,6 +17,8 @@ mod scanner_cs_refs;
 mod scanner_cs_sln;
 #[path = "scanner_cs_sql.rs"]
 mod scanner_cs_sql;
+#[path = "scanner_cs_state.rs"]
+mod scanner_cs_state;
 
 pub use scanner_cs_axaml::scan_axaml_source;
 pub use scanner_cs_proj::{parse_csproj_usings, CsProjInfo};
@@ -71,6 +73,7 @@ pub fn scan_csharp_source(rel_path: &str, source: &str) -> Result<ScanResult, Sc
         .collect();
 
     let contracts = scanner_cs_contracts::extract_cs_contracts(clean, &tokens);
+    let state_signals = scanner_cs_state::extract_cs_state_signals(clean, &tokens);
     Ok(ScanResult {
         path: norm_path,
         language: "csharp".to_string(),
@@ -80,6 +83,7 @@ pub fn scan_csharp_source(rel_path: &str, source: &str) -> Result<ScanResult, Sc
         symbols: parser.symbols.into_iter().collect(),
         contracts,
         refs,
+        state_signals,
         ignored_test_items: parser.ignored_test_items,
     })
 }

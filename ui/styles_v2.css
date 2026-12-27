@@ -1,0 +1,480 @@
+/* NordArch 2.0 — Calm UI, Tools Popover, Portfolio & V2 Panels */
+
+.workspace {
+  grid-template-columns: minmax(0, 1fr) 360px;
+}
+
+.workspace.portfolio-open {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.toast {
+  right: 378px;
+}
+
+/* --- Calm 2-row Topbar --- */
+.topbar {
+  padding: 7px 14px;
+  gap: 6px;
+  position: relative;
+}
+
+.topbar-row {
+  flex-wrap: nowrap;
+  gap: 10px;
+  min-width: 0;
+}
+
+.topbar-brand {
+  flex: 1 1 auto;
+  flex-wrap: nowrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.topbar-actions {
+  flex: 1 1 auto;
+  justify-content: flex-end;
+  flex-wrap: nowrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.mode-switch {
+  flex: 0 0 auto;
+  padding: 3px;
+  gap: 3px;
+  background: var(--bg);
+}
+
+.mode-switch .seg-btn {
+  padding: 5px 14px;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.mode-switch .seg-btn.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.mode-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+  background: var(--red-soft);
+  color: var(--red-text);
+  border: 1px solid var(--red-border);
+}
+
+.mode-badge.is-locked {
+  background: var(--accent-soft);
+  color: var(--text);
+  border-color: var(--accent);
+}
+
+.topbar-sub {
+  padding-top: 6px;
+  min-height: 36px;
+}
+
+.subbar-group {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+.subbar-right {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-shrink: 0;
+}
+
+.flow-map-select {
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  max-width: 240px;
+  padding: 4px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.flow-map-select.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.flow-map-select:hover {
+  border-color: var(--border-strong);
+}
+
+.btn-whatif.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.subtabs .seg-btn {
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+.lens-return-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.approve-status-pill {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.approve-status-pill.is-alert {
+  background: var(--yellow-soft);
+  border-color: var(--yellow-border);
+  color: var(--yellow-text);
+}
+
+.approve-status-pill.is-locked {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+/* --- Tools Popover --- */
+.tools-anchor {
+  position: relative;
+  display: inline-flex;
+}
+
+.tools-popover {
+  position: absolute;
+  top: calc(100% + 7px);
+  right: 0;
+  width: 310px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 11px;
+  box-shadow: var(--shadow);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  z-index: 40;
+}
+
+.tools-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tools-section + .tools-section {
+  padding-top: 9px;
+  border-top: 1px solid var(--border);
+}
+
+.tools-section-title {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+.tools-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.tools-popover .lens-switch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3px;
+}
+
+.tools-popover .lens-switch .seg-btn {
+  justify-content: center;
+}
+
+.tools-pref-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.tools-pref-row .theme-select {
+  flex: 1;
+  min-width: 0;
+}
+
+/* --- Portfolio Screen --- */
+.portfolio-stage {
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg);
+  overflow-y: auto;
+  padding: 24px 28px;
+}
+
+.portfolio-wrap {
+  max-width: 1180px;
+}
+
+.portfolio-header {
+  align-items: center;
+}
+
+.portfolio-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.portfolio-back-btn {
+  width: auto;
+  padding: 6px 12px;
+}
+
+.portfolio-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.portfolio-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 14px;
+}
+
+.portfolio-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--border-strong);
+  border-radius: 11px;
+  padding: 15px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.portfolio-card.green { border-top-color: var(--green); }
+.portfolio-card.yellow { border-top-color: var(--yellow); }
+.portfolio-card.red { border-top-color: var(--red); }
+.portfolio-card.is-current { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent-soft); }
+
+.portfolio-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.portfolio-card-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.portfolio-card-title h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  word-break: break-word;
+}
+
+.badge-health.unknown {
+  background: var(--surface-alt);
+  color: var(--text-muted);
+  border: 1px solid var(--border-strong);
+}
+
+.portfolio-path {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.portfolio-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.tag.portfolio-alert-chip {
+  background: var(--yellow-soft);
+  border-color: var(--yellow-border);
+  color: var(--yellow-text);
+  font-weight: 700;
+}
+
+.tag.portfolio-risk-chip {
+  background: var(--red-soft);
+  border-color: var(--red-border);
+  color: var(--red-text);
+}
+
+.tag.portfolio-mission-chip {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.portfolio-card-foot {
+  margin-top: auto;
+  padding-top: 4px;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.portfolio-open-btn {
+  width: auto;
+  padding: 5px 14px;
+}
+
+/* --- V2 Side Panels (Mission, What-If, Split, Plan, Dataflow) --- */
+.v2-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text);
+}
+
+.v2-card.red { border-left: 3px solid var(--red); border-color: var(--red-border); }
+.v2-card.yellow { border-left: 3px solid var(--yellow); }
+.v2-card.green { border-left: 3px solid var(--green); }
+.v2-card.accent { border-left: 3px solid var(--accent); }
+
+.v2-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.v2-rank {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--accent);
+}
+
+.v2-form {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.v2-block-checklist {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 170px;
+  overflow-y: auto;
+  padding: 6px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.v2-check-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  cursor: pointer;
+  color: var(--text);
+}
+
+.v2-delta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.v2-copy-btn {
+  width: 100%;
+  justify-content: center;
+  padding: 6px 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.v2-not-ready {
+  padding: 12px;
+  border-radius: 8px;
+  border: 1px dashed var(--border-strong);
+  background: var(--surface-alt);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.v2-not-ready strong {
+  font-size: 12.5px;
+  color: var(--text);
+}
+
+.v2-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.v2-io-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  font-size: 11px;
+}
+
+.v2-io-label {
+  font-weight: 700;
+  color: var(--text-muted);
+  margin-right: 2px;
+}
+
+.flow-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}

@@ -255,6 +255,14 @@ pub(super) fn localize_finding_message(rule: &str, msg: &str, lang: OutputLang) 
         "stale_doc_ref" => msg
             .replacen("Dokument '", "Document '", 1)
             .replace("' refererar till saknad fil: ", "' references missing file: "),
+        "pure_global_state" => msg
+            .replacen("Dolt globalt/delat tillstånd ", "Hidden global/shared state ", 1)
+            .replace(" på rad ", " on line ")
+            .replace(" i ren kloss ('pure'): ", " in pure block ('pure'): "),
+        "pure_env_state" => msg
+            .replacen("Dold klocka/slump/miljö ", "Hidden clock/random/env ", 1)
+            .replace(" på rad ", " on line ")
+            .replace(" i ren kloss ('pure'): ", " in pure block ('pure'): "),
         _ => msg.to_string(),
     }
 }

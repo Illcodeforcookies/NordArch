@@ -1,11 +1,11 @@
 use crate::analyzer::{
-    attach_block_learnings, attach_block_tests, attach_solutions, compute_ui_model,
-    evaluate_architecture_full,
+    attach_block_learnings, attach_block_tests, attach_flow_perf, attach_solutions,
+    compute_flow_report, compute_ui_model, evaluate_architecture_full,
 };
 use crate::schema::{is_valid_theme_name, LayoutSpec};
 use crate::storage::{
     load_arch_spec_in_root, load_block_learnings, load_layout_spec, load_or_scan_project,
-    load_proposals, load_user_prefs, record_recent_project, write_layout_atomic,
+    load_perf_report, load_proposals, load_user_prefs, record_recent_project, write_layout_atomic,
 };
 use std::io::Write;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -30,6 +30,8 @@ mod local_server_projects;
 mod local_server_setup;
 #[path = "local_server_browser.rs"]
 mod local_server_browser;
+#[path = "local_server_v2.rs"]
+mod local_server_v2;
 
 pub use local_server_http::{LocalServerError, UiServerConfig};
 use local_server_http::{
@@ -59,7 +61,14 @@ const STATIC_ASSETS: &[(&str, &str, &str)] = &[
     ("/i18n_fas7.js", "application/javascript; charset=utf-8", include_str!("../ui/i18n_fas7.js")),
     ("/review.js", "application/javascript; charset=utf-8", include_str!("../ui/review.js")),
     ("/hotspots.js", "application/javascript; charset=utf-8", include_str!("../ui/hotspots.js")),
+    ("/state.js", "application/javascript; charset=utf-8", include_str!("../ui/state.js")),
     ("/styles_panels.css", "text/css; charset=utf-8", include_str!("../ui/styles_panels.css")),
+    ("/styles_v2.css", "text/css; charset=utf-8", include_str!("../ui/styles_v2.css")),
+    ("/i18n_v2.js", "application/javascript; charset=utf-8", include_str!("../ui/i18n_v2.js")),
+    ("/portfolio.js", "application/javascript; charset=utf-8", include_str!("../ui/portfolio.js")),
+    ("/canvas_flows.js", "application/javascript; charset=utf-8", include_str!("../ui/canvas_flows.js")),
+    ("/v2_panels.js", "application/javascript; charset=utf-8", include_str!("../ui/v2_panels.js")),
+    ("/v2_panels_next.js", "application/javascript; charset=utf-8", include_str!("../ui/v2_panels_next.js")),
     ("/prompt.js", "application/javascript; charset=utf-8", include_str!("../ui/prompt.js")),
     ("/i18n.js", "application/javascript; charset=utf-8", include_str!("../ui/i18n.js")),
     ("/i18n_lenses.js", "application/javascript; charset=utf-8", include_str!("../ui/i18n_lenses.js")),
@@ -328,6 +337,9 @@ fn handle_request(
         (Method::Get, "/api/hotspots") => {
             local_server_insights::handle_hotspots_get(req, &raw_url, state);
         }
+        (Method::Get, "/api/state") => {
+            local_server_insights::handle_state_get(req, &raw_url, state);
+        }
         (Method::Get, "/api/projects") => {
             local_server_projects::handle_projects_get(req, state);
         }
@@ -337,12 +349,18 @@ fn handle_request(
         (Method::Get, "/api/projects/setup") => {
             local_server_setup::handle_project_setup_get(req, &raw_url, state);
         }
-        (Method::Get, "/api/trend") => {
-            local_server_api::handle_trend_get(req, &raw_url, state);
+        (Method::Get, "/api/trend") => local_server_api::handle_trend_get(req, &raw_url, state),
+        (Method::Get, "/api/export.svg") => local_server_api::handle_export_svg_get(req, &raw_url, state),
+        (Method::Get, "/api/portfolio") => local_server_v2::handle_portfolio_get(req, state),
+        (Method::Get, "/api/mission") => local_server_v2::handle_mission_get(req, state),
+        (Method::Post, "/api/mission") => local_server_v2::handle_mission_post(req, state),
+        (Method::Post, "/api/mission/clear") | (Method::Delete, "/api/mission") => {
+            local_server_v2::handle_mission_clear(req, state);
         }
-        (Method::Get, "/api/export.svg") => {
-            local_server_api::handle_export_svg_get(req, &raw_url, state);
-        }
+        (Method::Get, "/api/plan") => local_server_v2::handle_plan_get(req, &raw_url, state),
+        (Method::Post, "/api/whatif") => local_server_v2::handle_whatif_post(req, state),
+        (Method::Get, "/api/split") => local_server_v2::handle_split_get(req, &raw_url, state),
+        (Method::Get, "/api/dataflow") => local_server_v2::handle_dataflow_get(req, state),
         (Method::Post, "/api/prefs") => {
             local_server_projects::handle_prefs_post(req, config);
         }
@@ -459,7 +477,21 @@ fn build_ui_model_json(state: &UiRuntimeState) -> Result<String, LocalServerErro
     if let Some(dir) = &config.proposals_dir {
         model.proposals = load_proposals(dir).map_err(|e| LocalServerError::new(e.to_string()))?;
     }
-    serde_json::to_string(&model)
+    let mut val = serde_json::to_value(&model)
+        .map_err(|e| LocalServerError::new(format!("Kunde inte serialisera UI-modell: {e}")))?;
+    match load_perf_report(&config.project_root) {
+        Ok(Some(perf)) => {
+            if let Ok(mut flow_rep) = compute_flow_report(&analysis, None) {
+                attach_flow_perf(&mut flow_rep, &perf);
+                if let Ok(flows_val) = serde_json::to_value(&flow_rep.flows) {
+                    val["flows"] = flows_val;
+                }
+            }
+        }
+        Ok(None) => {}
+        Err(err) => eprintln!("Varning: kunde inte läsa .nordarch/perf.json: {err}"),
+    }
+    serde_json::to_string(&val)
         .map_err(|e| LocalServerError::new(format!("Kunde inte serialisera UI-modell: {e}")))
 }
 

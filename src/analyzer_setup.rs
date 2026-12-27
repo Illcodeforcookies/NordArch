@@ -249,6 +249,9 @@ fn render_agents_block(sv: bool) -> String {
   - Förklara exakta filer och symboler bakom pilen A -> B: `nordarch why <A> <B>`\n\
   - Samlad städkoll (oanvända filer, publika delar, utgående klossar): `nordarch cleanup`\n\
   - Ändringshetta & dolda Git-kopplingar (skrivskyddat): `nordarch heat [--days 30|90]`\n\
+  - Riskradar — prioritera var nästa insats gör störst nytta: `nordarch hotspots [--days 30|90]`\n\
+  - Sök implicita tillstånd (globalt minne, klocka/slump/miljö, valfritt `--kind flags`): `nordarch state [--pure]`\n\
+  - Leverans- & kontraktsvakt mot Git-baslinje: `nordarch review --base main [--strict]`\n\
   - Visa flödesbudget eller kantfallsluckor: `nordarch flow [id]` / `nordarch matrix --gaps`\n\
   - Jämför mot Git-baslinje inför merge: `nordarch diff --base main --strict`\n\
 - Läs alltid de faktiska filerna du ändrar före redigering — kontrakt och sammanfattningar ersätter inte källkod.\n\
@@ -271,6 +274,9 @@ fn render_agents_block(sv: bool) -> String {
   - Explain exact files and symbols behind edge A -> B: `nordarch why <A> <B>`\n\
   - Combined cleanup hints (unused files/symbols, deprecated blocks): `nordarch cleanup`\n\
   - Change heat & hidden Git couplings (read-only): `nordarch heat [--days 30|90]`\n\
+  - Risk radar — prioritize where the next hour helps most: `nordarch hotspots [--days 30|90]`\n\
+  - Search implicit state (global state, clock/random/env, optional `--kind flags`): `nordarch state [--pure]`\n\
+  - Delivery & contract guard against Git baseline: `nordarch review --base main [--strict]`\n\
   - Inspect flow budgets or matrix gaps: `nordarch flow [id]` / `nordarch matrix --gaps`\n\
   - Compare changes against Git base before merge: `nordarch diff --base main --strict`\n\
 - Always read the actual files you modify before editing — contracts and summaries do not replace source code.\n\

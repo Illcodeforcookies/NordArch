@@ -1,11 +1,12 @@
 use crate::analyzer::{
-    compute_heat_report, compute_hotspots_report, compute_review_report,
+    compute_heat_report, compute_hotspots_report, compute_review_report, compute_state_report,
     evaluate_architecture_full, evaluate_architecture_with_docs, ArchitectureAnalysis,
-    DEFAULT_HEAT_DAYS, DEFAULT_HOTSPOTS_LIMIT, DEFAULT_MIN_SHARED_COMMITS,
+    StateKindFilter, DEFAULT_HEAT_DAYS, DEFAULT_HOTSPOTS_LIMIT, DEFAULT_MIN_SHARED_COMMITS,
+    DEFAULT_STATE_LIMIT,
 };
 use crate::schema::ObservedTestFile;
 use crate::storage::{
-    collect_git_heat_commits, is_git_repo, load_git_baseline, load_or_scan_project,
+    collect_git_heat_commits, is_git_repo, load_git_baseline_cached, load_or_scan_project,
     resolve_default_base_ref, MAX_HEAT_DAYS,
 };
 use std::path::Path;
@@ -24,9 +25,18 @@ pub(super) fn load_git_baseline_and_current(
         Some(r) => r.to_string(),
         None => resolve_default_base_ref(&config.project_root).map_err(|e| e.to_string())?,
     };
-    let (resolved_ref, base_spec, base_snap) =
-        load_git_baseline(&config.project_root, &config.arch_path, &base_ref)
-            .map_err(|e| e.to_string())?;
+    let git_cache_dir = if config.arch_write_enabled && config.cache_path.is_some() {
+        Some(config.project_root.join(".nordarch").join("git_cache"))
+    } else {
+        None
+    };
+    let (resolved_ref, base_spec, base_snap) = load_git_baseline_cached(
+        &config.project_root,
+        &config.arch_path,
+        &base_ref,
+        git_cache_dir.as_deref(),
+    )
+    .map_err(|e| e.to_string())?;
     let base_eval = evaluate_architecture_with_docs(
         &base_spec,
         &base_snap.files,
@@ -172,6 +182,70 @@ pub(super) fn handle_hotspots_get(req: Request, raw_url: &str, state: &UiRuntime
         days as u32,
         zone.as_deref(),
         limit as usize,
+    ) {
+        Ok(report) => {
+            let body = serde_json::json!({ "available": true, "report": report }).to_string();
+            respond_json(req, 200, &body);
+        }
+        Err(err) => respond_error(req, 400, &err.message),
+    }
+}
+
+pub(super) fn handle_state_get(req: Request, raw_url: &str, state: &UiRuntimeState) {
+    let kind_raw = query_param(raw_url, "kind");
+    let kind_filter = match StateKindFilter::from_str_opt(kind_raw.as_deref()) {
+        Ok(k) => k,
+        Err(err) => return respond_error(req, 400, &err.message),
+    };
+    let limit = match query_param(raw_url, "limit") {
+        None => DEFAULT_STATE_LIMIT,
+        Some(raw) => match raw.trim().parse::<usize>().ok().filter(|v| (1..=500).contains(v)) {
+            Some(v) => v,
+            None => return respond_error(req, 400, "Ogiltigt 'limit'-värde (kräver 1–500)."),
+        },
+    };
+    let pure_only = matches!(
+        query_param(raw_url, "pure").as_deref().map(str::trim),
+        Some("1" | "true" | "yes")
+    );
+    let block = query_param(raw_url, "block")
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    let zone = query_param(raw_url, "zone")
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+
+    let config = &state.config;
+    let spec = match resolve_runtime_spec(state) {
+        Ok(s) => s,
+        Err(err) => return respond_error(req, 500, &err),
+    };
+    let snapshot = match load_or_scan_project(
+        &config.project_root,
+        &spec,
+        config.cache_path.as_deref(),
+    ) {
+        Ok(s) => s,
+        Err(err) => return respond_error(req, 500, &err.to_string()),
+    };
+    let analysis = match evaluate_architecture_full(
+        &spec,
+        &snapshot.files,
+        &snapshot.docs,
+        &snapshot.unindexed_docs,
+        false,
+    ) {
+        Ok(a) => a,
+        Err(err) => return respond_error(req, 500, &err.to_string()),
+    };
+
+    match compute_state_report(
+        &analysis,
+        block.as_deref(),
+        zone.as_deref(),
+        kind_filter,
+        pure_only,
+        limit,
     ) {
         Ok(report) => {
             let body = serde_json::json!({ "available": true, "report": report }).to_string();

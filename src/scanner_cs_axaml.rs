@@ -28,8 +28,29 @@ pub fn scan_axaml_source(rel_path: &str, source: &str) -> Result<ScanResult, Sca
     let mut modules = BTreeSet::new();
     let mut refs = BTreeSet::new();
 
+    let file_data_type = tags.iter().find_map(|tag| {
+        tag.attrs.iter().find_map(|(k, v)| {
+            if k == "x:DataType" || k == "DataType" {
+                extract_simple_data_type(v)
+            } else {
+                None
+            }
+        })
+    });
+
     for tag in &tags {
         resolve_tag_name(&tag.name, &ns_map, &mut imports);
+        let tag_data_type = tag
+            .attrs
+            .iter()
+            .find_map(|(k, v)| {
+                if k == "x:DataType" || k == "DataType" {
+                    extract_simple_data_type(v)
+                } else {
+                    None
+                }
+            })
+            .or_else(|| file_data_type.clone());
         for (k, v) in &tag.attrs {
             if k == "x:Class" {
                 let cls = clean_type_token(v);
@@ -57,7 +78,12 @@ pub fn scan_axaml_source(rel_path: &str, source: &str) -> Result<ScanResult, Sca
                 }
             }
             scan_markup_extensions(v, &ns_map, &mut imports, &mut refs);
-            scan_binding_refs(v, &mut refs);
+            let props = scan_binding_refs(v, &mut refs);
+            if let Some(dt) = &tag_data_type {
+                for prop in props {
+                    imports.insert(format!("axaml_binding::{dt}::{prop}"));
+                }
+            }
         }
     }
 
@@ -80,6 +106,7 @@ pub fn scan_axaml_source(rel_path: &str, source: &str) -> Result<ScanResult, Sca
         symbols: Vec::new(),
         contracts: Vec::new(),
         refs: normalize_ref_idents(refs),
+        state_signals: Vec::new(),
         ignored_test_items: 0,
     })
 }
@@ -187,7 +214,8 @@ fn scan_markup_extensions(
     }
 }
 
-fn scan_binding_refs(val: &str, refs: &mut BTreeSet<String>) {
+fn scan_binding_refs(val: &str, refs: &mut BTreeSet<String>) -> Vec<String> {
+    let mut found = Vec::new();
     for marker in ["{Binding", "{CompiledBinding", "{ReflectionBinding"] {
         let mut search_from = 0usize;
         while let Some(rel) = val[search_from..].find(marker) {
@@ -217,10 +245,24 @@ fn scan_binding_refs(val: &str, refs: &mut BTreeSet<String>) {
                 && prop.chars().all(|c| c.is_alphanumeric() || c == '_')
             {
                 refs.insert(prop.to_string());
+                found.push(prop.to_string());
             }
             search_from = start;
         }
     }
+    found
+}
+
+fn extract_simple_data_type(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.starts_with('{') {
+        return None;
+    }
+    let token = clean_type_token(trimmed);
+    let after_colon = token.split_once(':').map(|(_, ty)| ty).unwrap_or(&token);
+    let simple = after_colon.rsplit('.').next().unwrap_or(after_colon).trim();
+    (!simple.is_empty() && simple.chars().all(|c| c.is_alphanumeric() || c == '_'))
+        .then(|| simple.to_string())
 }
 
 fn clean_type_token(raw: &str) -> String {

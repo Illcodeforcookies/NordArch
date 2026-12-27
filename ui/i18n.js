@@ -1,6 +1,7 @@
 import { FAS7_DICT } from "./i18n_fas7.js";
 import { HEAT_DICT } from "./i18n_heat.js";
 import { LENS_DICT } from "./i18n_lenses.js";
+import { V2_DICT } from "./i18n_v2.js";
 
 const DICT = {
   sv: {
@@ -347,8 +348,8 @@ const DICT = {
   },
 };
 
-DICT.sv = { ...DICT.sv, ...LENS_DICT.sv, ...HEAT_DICT.sv, ...FAS7_DICT.sv };
-DICT.en = { ...DICT.en, ...LENS_DICT.en, ...HEAT_DICT.en, ...FAS7_DICT.en };
+DICT.sv = { ...DICT.sv, ...LENS_DICT.sv, ...HEAT_DICT.sv, ...FAS7_DICT.sv, ...V2_DICT.sv };
+DICT.en = { ...DICT.en, ...LENS_DICT.en, ...HEAT_DICT.en, ...FAS7_DICT.en, ...V2_DICT.en };
 
 export function normalizeLang(raw) {
   return raw === "en" ? "en" : "sv";
@@ -391,7 +392,8 @@ export function statusGlyph(health, status) {
 
 export function findingIcon(rule) {
   if (rule === "cycle") return "↺";
-  if (rule === "zone_dep" || rule === "forbid_tag_dep" || rule === "facade_bypass" || rule === "sql_boundary") return "⊘";
+  if (rule === "zone_dep" || rule === "forbid_tag_dep" || rule === "facade_bypass" || rule === "sql_boundary" || rule === "pure_global_state") return "⊘";
+  if (rule === "pure_env_state") return "◷";
   if (rule === "file_lines_limit" || rule === "file_lines_warn") return "↕";
   return "⚠";
 }
@@ -450,6 +452,18 @@ export function localizeFindingMsg(rule, msg, lang) {
       .replace(") utanför tillåtet lagringslager (", ") outside allowed storage layer (")
       .replace("tillåtna taggar: ", "allowed tags: ")
       .replace("ej tillåten i 'pure'/'ui'-kloss", "not allowed in 'pure'/'ui' block");
+  }
+  if (rule === "pure_global_state") {
+    return msg
+      .replace(/^Dolt globalt\/delat tillstånd /, "Hidden global/shared state ")
+      .replace(" på rad ", " on line ")
+      .replace(" i ren kloss ('pure'): ", " in pure block ('pure'): ");
+  }
+  if (rule === "pure_env_state") {
+    return msg
+      .replace(/^Dold klocka\/slump\/miljö /, "Hidden clock/random/env ")
+      .replace(" på rad ", " on line ")
+      .replace(" i ren kloss ('pure'): ", " in pure block ('pure'): ");
   }
   return msg;
 }

@@ -4,6 +4,8 @@
 
 **A local, deterministic architecture tool that provides a clear one-page visual map for humans and fast, exact answers for AI agents — powered by a single source of truth.**
 
+![NordArch City Plan overview](docs/assets/screenshot-map.png)
+
 NordArch scans your codebase locally and compares reality against a simple, machine-readable architecture file (`docs/arch.json`). The result is presented both in a clean, build-free desktop UI for humans and through a blazing-fast command-line interface (CLI) for AI agents and CI.
 
 ---
@@ -13,7 +15,7 @@ NordArch scans your codebase locally and compares reality against a simple, mach
 - **Single source of truth (`docs/arch.json`):** Zones, allowed dependencies, boundary rules, flow budgets, building blocks, and edge cases are defined in one place.
 - **Two interfaces, one truth:**
   - **Human UI (`nordarch-app` / `nordarch ui`):** A 10-second one-page overview without hairball graphs, built in pure HTML5 Canvas with zero Node.js and zero Electron.
-  - **Agent CLI (`nordarch`):** Deterministic, token-efficient answers in milliseconds so AI agents find the right building blocks and respect your architecture rules.
+  - **Agent CLI (`nordarch`):** Deterministic, token-efficient answers in milliseconds (~7 ms) so AI agents find the right building blocks and respect your architecture rules.
 - **100% local and read-only by default:** Preview any code folder with one click without creating or modifying a single file in the target project.
 
 ---
@@ -21,21 +23,36 @@ NordArch scans your codebase locally and compares reality against a simple, mach
 ## Key Features
 
 - **4 interactive lenses:** Switch seamlessly between **Map**, **Flows**, **Edge Cases**, and **Building Blocks**.
-- **Multi-language support:** Exact pure-Rust AST analysis for **Rust**, **TypeScript/JavaScript**, **Python**, **C#**, and **SQL (SQLite/PostgreSQL)**.
+- **Multi-language support:** Exact pure-Rust AST analysis for **Rust**, **TypeScript/JavaScript**, **Python**, **C#** (`.sln`, `.csproj`, Avalonia `.axaml`), and **SQL (SQLite/PostgreSQL)**.
 - **Folder explorer & 1-click preview:** Browse local repositories and open any code folder in read-only preview mode — even without an existing `docs/arch.json`.
+- **Delivery & contract guard (`review`):** Compare your working tree against a Git baseline with a traffic-light verdict, contract diff, new findings, new dependencies, test coverage, and 1-click AI rework prompt.
+- **Risk radar (`hotspots`):** Deterministically rank where the next hour helps most by combining change heat, blast radius, block size, test gaps, and findings.
 - **Clickable edges (`why`) & Cleanup (`cleanup`):** Click any dependency arrow to inspect the exact files and symbols behind it, or review possibly unused files, public symbols, and deprecated blocks in one place.
 - **Change heat & hidden Git couplings (`heat`):** Highlight the most frequently changed blocks (30/90 days) and surface blocks that change together in Git without a direct code dependency.
 - **Exclude third-party or generated code:** Skip vendored or generated folders via `meta.exclude_paths`, `nordarch exclude add|remove`, or 1-click **Exclude folder** in the UI — without losing automatic drift detection for the rest of your codebase.
-- **Git history & health trend:** Compare your architecture against previous commits (`diff`), view changes as a ghost overlay on the map, and track architecture health over time (`trend`).
-- **Morning Inbox:** Parallel AI agents can submit proposals to `.nordarch/proposals/` for you to review and approve with a single click in the UI.
-- **Themes & export:** 7 built-in color themes (including *Obsidian Charcoal*, *Nordic Paper*, *High Contrast*, and *Colorblind-safe*) plus 1-click **PNG** and **SVG** export.
+- **Morning Inbox & themes:** Review AI proposals (new blocks, learnings, exclusions) with one click, pick from 7 built-in color themes (*Obsidian Charcoal*, *Nordic Paper*, *High Contrast*, *Colorblind-safe*, and more), and export **PNG** / **SVG** maps.
+
+---
+
+## Visual Preview
+
+| Change heat & hidden Git couplings | Risk radar (Hotspots) |
+| :---: | :---: |
+| ![NordArch Change Heat and hidden Git couplings](docs/assets/screenshot-heat.png) | ![NordArch Risk Radar panel](docs/assets/screenshot-hotspots.png) |
+| Highlights frequently changed blocks and blocks that co-change in Git without a direct code edge. | Ranks active blocks by heat, blast radius, size, test gaps, and architecture findings. |
 
 ---
 
 ## Getting Started
 
-### 1. Build and install from source
-Requires [Rust](https://www.rust-lang.org/) (no C compilers, no Node.js).
+### Option 1 — Windows Installer or Portable ZIP (no Rust required)
+Download the latest release (`1.0.0`) from **GitHub Releases**:
+- **`NordArch-Setup-1.0.0-x64.exe`** — Standard installer (Swedish/English, custom folder, Start Menu shortcut, optional `PATH`, clean uninstall).
+- **`NordArch-1.0.0-win-x64-portable.zip`** — Standalone portable bundle with `install-portable.ps1` and `uninstall-portable.ps1`.
+- **`SHA256SUMS.txt`** — Checksums for verifying the downloads.
+
+### Option 2 — Build from source
+Requires [Rust](https://www.rust-lang.org/) (no C compilers, no Node.js):
 
 ```powershell
 cargo install --path .
@@ -45,20 +62,25 @@ This installs two binaries:
 - **`nordarch`** — Command-line tool (Agent CLI) and local web server.
 - **`nordarch-app`** — Terminal-free window launcher for Windows.
 
-### 2. Open the UI
+### Launch the UI
 - **Without a terminal:** Double-click `nordarch-app.exe` (or run `scripts/install.ps1 -CreateShortcut` once to create a Windows Start Menu shortcut).
-- **From a terminal:** Run in any project directory:
-  ```powershell
-  nordarch ui
-  ```
-  If the project does not have a `docs/arch.json`, it automatically opens in read-only preview mode.
+- **From a terminal:** Run `nordarch ui` in any project directory (opens in read-only preview mode if `docs/arch.json` does not exist yet).
 
-### 3. Save an architecture map in a project
-To generate a starter map (`docs/arch.json`) and save it in your project:
+---
 
-```powershell
-nordarch setup --write
-```
+## AI Agent Workflow (Hooks & Handover)
+
+Give AI agents accurate context in milliseconds while keeping them inside your architecture boundaries:
+
+1. **1-command setup:** Run `nordarch setup --write` in your repository to generate `docs/arch.json`, an `AGENTS.md` rule block, and a stop hook.
+2. **Quality hook / CI gate:** Enforce architecture and contract checks automatically before commits or deliveries:
+   ```powershell
+   nordarch check --strict
+   nordarch review --base main --strict
+   ```
+3. **Short AI memory (Handover + Learnings):** Keep a concise 10-second `docs/HANDOVER.md` for session state, and let agents propose block-specific rules via the Morning Inbox (`nordarch proposal add learning <block> --rule "..."`) — stored as plain Markdown in `docs/learnings/` and automatically included in `nordarch brief <block>`.
+
+See [docs/AGENT_SETUP.md](docs/AGENT_SETUP.md) for copy-paste `AGENTS.md` templates, hook snippets (PowerShell & POSIX/Git), and handover conventions in both English and Swedish.
 
 ---
 
@@ -67,11 +89,13 @@ nordarch setup --write
 ```powershell
 nordarch check --strict      # Validate rules, zones, and forbidden dependencies
 nordarch overview            # High-level overview of zones and building blocks
-nordarch brief               # Compact summary tailored for AI agents
+nordarch brief <block|file>  # One-call compact briefing tailored for AI agents
 nordarch focus <block>       # Details and dependencies for a specific block
 nordarch impact <block>      # Show what is affected when changing a block
 nordarch path <from> <to>    # Show the dependency path between two blocks
 nordarch why <from> <to>     # Explain exact files and symbols behind an edge
+nordarch review --base main  # Delivery & contract diff against a Git baseline
+nordarch hotspots            # Risk radar ranking where the next hour helps most
 nordarch cleanup             # List possibly unused files/symbols and deprecated blocks
 nordarch heat                # Show change heat & hidden Git couplings (30/90 days)
 nordarch exclude add <glob>  # Exclude a third-party or generated path in arch.json

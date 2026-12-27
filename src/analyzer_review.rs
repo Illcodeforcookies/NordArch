@@ -265,6 +265,24 @@ pub fn compute_review_report(
 
 fn norm_sig(raw: &str) -> String {
     normalize_signature(raw, MAX_REVIEW_SIG_CHARS)
+        .replace("( ", "(")
+        .replace(" ,", ",")
+        .replace(" )", ")")
+        .replace(",)", ")")
+}
+
+fn sigs_equal(a: &str, b: &str) -> bool {
+    if a == b {
+        return true;
+    }
+    match (a.strip_suffix('…'), b.strip_suffix('…')) {
+        (Some(pa), Some(pb)) => {
+            !pa.is_empty() && !pb.is_empty() && (pa.starts_with(pb) || pb.starts_with(pa))
+        }
+        (Some(pa), None) => !pa.is_empty() && b.starts_with(pa),
+        (None, Some(pb)) => !pb.is_empty() && a.starts_with(pb),
+        (None, None) => false,
+    }
 }
 
 fn normalized_members_key(members: &[ContractMember]) -> MembersKey {
@@ -344,7 +362,7 @@ fn diff_symbol_group(
     let (pairs, rem_base, rem_cur) = match_contracts(base_list, cur_list);
     for (bi, ci) in pairs {
         let (b, c) = (&base_list[bi], &cur_list[ci]);
-        if b.item.kind != c.item.kind || b.norm_sig != c.norm_sig {
+        if b.item.kind != c.item.kind || !sigs_equal(&b.norm_sig, &c.norm_sig) {
             out.push(make_change(
                 block_id, c.path, symbol, None, c.item.kind,
                 ContractChangeKind::SignatureChanged, impact,
@@ -395,7 +413,7 @@ fn match_contracts(
                 !cur_used[*ci]
                     && (!same_path || c.path == b.path)
                     && c.item.kind == b.item.kind
-                    && c.norm_sig == b.norm_sig
+                    && sigs_equal(&c.norm_sig, &b.norm_sig)
                     && (!match_members || c.members_key == b.members_key)
             }) {
                 base_used[bi] = true;
@@ -462,7 +480,11 @@ fn diff_members(
         let mut b_used = vec![false; b_list.len()];
         let mut c_used = vec![false; c_list.len()];
         for (bi, b) in b_list.iter().enumerate() {
-            if let Some((ci, _)) = c_list.iter().enumerate().find(|(ci, c)| !c_used[*ci] && *c == b) {
+            if let Some((ci, _)) = c_list
+                .iter()
+                .enumerate()
+                .find(|(ci, c)| !c_used[*ci] && c.0 == b.0 && sigs_equal(&c.1, &b.1))
+            {
                 b_used[bi] = true;
                 c_used[ci] = true;
             }

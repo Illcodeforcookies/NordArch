@@ -4,6 +4,8 @@ mod schema_contracts;
 mod schema_observed;
 #[path = "schema_types.rs"]
 mod schema_types;
+#[path = "schema_v2.rs"]
+mod schema_v2;
 #[path = "schema_validate.rs"]
 mod schema_validate;
 
@@ -14,7 +16,8 @@ pub use schema_contracts::{
 
 pub use schema_observed::{
     ModuleDecl, ObservedCsProject, ObservedDoc, ObservedFile, ObservedSnapshot, ObservedSolution,
-    ObservedTestFile, ReexportRef, ScanError, ScanResult, OBSERVED_SCANNER_VERSION,
+    ObservedTestFile, ReexportRef, ScanError, ScanResult, StateSignal, StateSignalKind,
+    OBSERVED_SCANNER_VERSION,
 };
 
 pub use schema_types::{
@@ -24,6 +27,10 @@ pub use schema_types::{
     FlowSpec, FlowStep, ForbidTagRule, LayoutSpec, MatrixCell, MatrixSpec, MetaSpec,
     ProposalPayload, ProposalSpec, RulesSpec, SchemaError, Severity, UnmappedFileMode, ZonePos,
     ZoneSpec,
+};
+pub use schema_v2::{
+    slugify_mission_id, FlowPerfMeasurement, MissionSpec, PerfReport, PortfolioProjectCard,
+    PortfolioReport,
 };
 
 impl ArchSpec {
@@ -105,6 +112,7 @@ impl ArchSpec {
                 allow_unused: normalize_allow_unused(&self.rules.allow_unused),
                 ignored_cycles: normalize_ignored_cycles(&self.rules.ignored_cycles),
                 sql_allowed_tags: normalize_trimmed_list(&self.rules.sql_allowed_tags),
+                forbid_pure_implicit_state: self.rules.forbid_pure_implicit_state,
             },
             zones: normalize_zones(&self.zones),
             blocks: normalize_blocks(&self.blocks),
@@ -174,6 +182,7 @@ impl ArchIncludeSpec {
             allow_unused: normalize_allow_unused(&self.allow_unused),
             ignored_cycles: normalize_ignored_cycles(&self.ignored_cycles),
             sql_allowed_tags: normalize_trimmed_list(&self.sql_allowed_tags),
+            forbid_pure_implicit_state: self.forbid_pure_implicit_state,
             zones: normalize_zones(&self.zones),
             blocks: normalize_blocks(&self.blocks),
             flows: normalize_flows(&self.flows),
@@ -220,6 +229,7 @@ pub fn merge_arch_includes(
         root.rules
             .sql_allowed_tags
             .extend(frag.sql_allowed_tags.iter().cloned());
+        root.rules.forbid_pure_implicit_state |= frag.forbid_pure_implicit_state;
         root.zones.extend(frag.zones.iter().cloned());
         root.blocks.extend(frag.blocks.iter().cloned());
         root.flows.extend(frag.flows.iter().cloned());
@@ -249,6 +259,47 @@ impl ProposalSpec {
             .map_err(|e| SchemaError::new(format!("Kunde inte serialisera förslag: {e}")))?;
         json.push('\n');
         Ok(json)
+    }
+}
+
+impl MissionSpec {
+    pub fn from_json_str(raw: &str) -> Result<Self, SchemaError> {
+        let clean = strip_utf8_bom(raw);
+        let spec: MissionSpec = serde_json::from_str(clean)
+            .map_err(|e| SchemaError::new(format!("Ogiltig mission.json: {e}")))?;
+        spec.validate()?;
+        Ok(spec)
+    }
+
+    pub fn validate(&self) -> Result<(), SchemaError> {
+        schema_v2::validate_mission(self)
+    }
+
+    pub fn normalized(&self) -> Self {
+        schema_v2::normalize_mission(self)
+    }
+
+    pub fn to_canonical_json(&self) -> Result<String, SchemaError> {
+        self.validate()?;
+        let norm = self.normalized();
+        let mut json = serde_json::to_string_pretty(&norm)
+            .map_err(|e| SchemaError::new(format!("Kunde inte serialisera mission.json: {e}")))?;
+        json.push('\n');
+        Ok(json)
+    }
+}
+
+impl PerfReport {
+    pub fn from_json_str(raw: &str) -> Result<Self, SchemaError> {
+        let clean = strip_utf8_bom(raw);
+        let report: PerfReport = serde_json::from_str(clean)
+            .map_err(|e| SchemaError::new(format!("Ogiltig perf.json: {e}")))?;
+        report.validate()?;
+        Ok(report)
+    }
+
+    pub fn validate(&self) -> Result<(), SchemaError> {
+        schema_v2::validate_perf(self)
     }
 }
 

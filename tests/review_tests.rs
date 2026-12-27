@@ -89,6 +89,7 @@ fn base_spec() -> ArchSpec {
             unmapped_file_mode: UnmappedFileMode::WarnQuarantine,
             forbid_tag_deps: vec![], rejected_paths: vec![], allow_duplicate_symbols: vec![],
             allow_unused: vec![], ignored_cycles: vec![], sql_allowed_tags: vec![],
+            forbid_pure_implicit_state: false,
         },
         includes: vec![],
         zones: vec![

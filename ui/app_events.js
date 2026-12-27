@@ -4,10 +4,20 @@ import { exportCanvasPng, exportModelSvg } from "./export.js";
 import { loadHeatState } from "./heat.js";
 import { loadReviewState } from "./review.js";
 import { loadHotspotsState } from "./hotspots.js";
+import { loadStateAudit } from "./state.js";
 import { t } from "./i18n.js";
 import { copyLocation, openInEditor } from "./live.js";
 import { openLegendModal } from "./panel_views.js";
 import { copyTextToClipboard } from "./prompt.js";
+import {
+  clearMissionState,
+  loadDataflowState,
+  loadMissionState,
+  loadPlanState,
+  loadSplitProposal,
+  runWhatifSimulation,
+  saveMissionState,
+} from "./v2_panels.js";
 
 export function closeOverlayPanels(appState) {
   appState.showDrift = false;
@@ -17,6 +27,11 @@ export function closeOverlayPanels(appState) {
   appState.showHeat = false;
   appState.showReview = false;
   appState.showHotspots = false;
+  appState.showState = false;
+  appState.showMission = false;
+  appState.showWhatif = false;
+  appState.showPlan = false;
+  appState.showDataflow = false;
   appState.selectedHeatPair = null;
   appState.selectedEdge = null;
 }
@@ -40,6 +55,9 @@ export function createPanelHandlers({
     },
     onOpenDrift() {
       closeOverlayPanels(appState);
+      appState.decisionMode = "approve";
+      appState.lastApproveTab = "drift";
+      appState.showPortfolio = false;
       appState.showDrift = true;
       syncView();
     },
@@ -125,6 +143,50 @@ export function createPanelHandlers({
       appState.hotspotsShowAll = !appState.hotspotsShowAll;
       syncView();
     },
+    onCloseState() {
+      appState.showState = false;
+      syncView();
+    },
+    onRefreshMission() {
+      loadMissionState(appState, syncView);
+    },
+    onSaveMission(payload) {
+      return saveMissionState(appState, payload, syncView, showToast);
+    },
+    onClearMission() {
+      return clearMissionState(appState, syncView, showToast);
+    },
+    onCloseWhatif() {
+      appState.showWhatif = false;
+      syncView();
+    },
+    onSetWhatifOp(op) {
+      appState.whatifState = { ...(appState.whatifState || {}), op, result: null, error: null, notAvailable: false };
+      syncView();
+    },
+    onRunWhatif(payload) {
+      return runWhatifSimulation(appState, payload, syncView);
+    },
+    onLoadSplit(blockId, groups) {
+      return loadSplitProposal(appState, blockId, groups, syncView);
+    },
+    onRefreshPlan() {
+      loadPlanState(appState, syncView);
+    },
+    onRefreshDataflow() {
+      loadDataflowState(appState, syncView);
+    },
+    onRefreshState() {
+      loadStateAudit(appState, syncView);
+    },
+    onSetStateKind(kind) {
+      appState.stateKind = kind;
+      loadStateAudit(appState, syncView);
+    },
+    onToggleStatePureOnly(enabled) {
+      appState.statePureOnly = Boolean(enabled);
+      loadStateAudit(appState, syncView);
+    },
     onCloseEdge() {
       appState.selectedEdge = null;
       syncView();
@@ -151,10 +213,12 @@ export function createPanelHandlers({
       appState.customIntent = text;
     },
     onBlockTabChange(tab) {
-      appState.blockTab = tab === "contracts" ? "contracts" : "overview";
+      appState.blockTab = tab === "contracts" ? "contracts" : tab === "split" ? "split" : "overview";
       syncView();
       if (appState.blockTab === "contracts" && appState.selectedBlockIds.length > 0) {
         ensureBlockContracts(appState.selectedBlockIds[0]);
+      } else if (appState.blockTab === "split" && appState.selectedBlockIds.length > 0) {
+        loadSplitProposal(appState, appState.selectedBlockIds[0], appState.splitGroups || 2, syncView);
       }
     },
     onContractsFilterChange(text) {
@@ -202,6 +266,7 @@ export function bindAppEvents({
   selectBlockAndSync,
   fetchTrendData,
   fetchGhostDiff,
+  openPortfolio,
   syncView,
   showToast,
 }) {
@@ -211,6 +276,80 @@ export function bindAppEvents({
     showToast(t(appState.lang, active ? "live.resumed" : "live.paused"));
   });
   document.addEventListener("focusout", () => setTimeout(() => liveCtrl.flushPending(), 50));
+
+  const activateApproveTab = (tab) => {
+    Object.assign(appState, { decisionMode: "approve", lastApproveTab: tab, showPortfolio: false, activeLens: "map", toolsMenuOpen: false, activeFlowId: null, spotlightPrimary: null, selectedBlockIds: [] });
+    closeOverlayPanels(appState);
+    if (tab === "review") { appState.showReview = true; loadReviewState(appState, syncView); }
+    else if (tab === "ghost") { appState.showGhost = true; fetchGhostDiff(); }
+    else if (tab === "drift") { appState.showDrift = true; syncView(); }
+    else if (tab === "mission") { appState.showMission = true; loadMissionState(appState, syncView); }
+  };
+
+  const activateNextTab = (tab) => {
+    Object.assign(appState, { decisionMode: "next", lastNextTab: tab, showPortfolio: false, activeLens: "map", toolsMenuOpen: false, activeFlowId: null, spotlightPrimary: null, selectedBlockIds: [] });
+    closeOverlayPanels(appState);
+    if (tab === "plan") { appState.showPlan = true; loadPlanState(appState, syncView); }
+    else if (tab === "hotspots") { appState.showHotspots = true; loadHotspotsState(appState, syncView); }
+    else if (tab === "heat") { appState.showHeat = true; appState.zoomLevel = "city"; loadHeatState(appState, syncView); }
+    else if (tab === "cleanup") { appState.showCleanup = true; loadCleanupState(appState, syncView); }
+    else if (tab === "state") { appState.showState = true; loadStateAudit(appState, syncView); }
+    else if (tab === "dataflow") { appState.showDataflow = true; loadDataflowState(appState, syncView); }
+    else if (tab === "trend") { appState.showTrend = true; fetchTrendData(); }
+  };
+
+  const setDecisionMode = (mode) => {
+    appState.toolsMenuOpen = false;
+    appState.showPortfolio = false;
+    if (mode === "map") {
+      appState.decisionMode = "map";
+      appState.activeLens = "map";
+      closeOverlayPanels(appState);
+      syncView();
+      mapCanvas.fitAll();
+    } else if (mode === "approve") {
+      activateApproveTab(appState.lastApproveTab || "review");
+    } else if (mode === "next") {
+      activateNextTab(appState.lastNextTab || "plan");
+    }
+  };
+
+  for (const btn of els.modeBtns || []) {
+    btn.addEventListener("click", () => setDecisionMode(btn.getAttribute("data-mode") || "map"));
+  }
+  els.btnOpenProject?.addEventListener("click", () => openPortfolio());
+  els.btnToolsMenu?.addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    appState.toolsMenuOpen = !appState.toolsMenuOpen;
+    syncView();
+  });
+  document.addEventListener("click", (ev) => {
+    if (!appState.toolsMenuOpen) return;
+    if (ev.target.closest?.("#tools-popover") || ev.target.closest?.("#btn-tools-menu")) return;
+    appState.toolsMenuOpen = false;
+    syncView();
+  });
+  els.btnBackToMap?.addEventListener("click", () => setDecisionMode("map"));
+  els.selectMapFlow?.addEventListener("change", (ev) => {
+    appState.activeFlowId = ev.target.value || null;
+    if (appState.activeFlowId) {
+      appState.zoomLevel = "city";
+      appState.activeLens = "map";
+      appState.selectedBlockIds = [];
+      appState.spotlightPrimary = null;
+      appState.selectedEdge = null;
+    }
+    syncView();
+  });
+  els.btnWhatif?.addEventListener("click", () => {
+    const next = !appState.showWhatif;
+    closeOverlayPanels(appState);
+    appState.decisionMode = "map";
+    appState.activeLens = "map";
+    appState.showPortfolio = false;
+    appState.showWhatif = next;
+    syncView();
+  });
 
   els.btnZoomSystem.addEventListener("click", () => {
     appState.zoomLevel = "system";
@@ -239,21 +378,15 @@ export function bindAppEvents({
     if (next && onOpen) onOpen();
     else syncView();
   };
-  els.btnDrift.addEventListener("click", () => toggleOverlay("showDrift"));
-  els.btnDocs.addEventListener("click", () => toggleOverlay("showDocs"));
-  els.btnTrend?.addEventListener("click", () => toggleOverlay("showTrend", fetchTrendData));
-  els.btnCleanup?.addEventListener("click", () =>
-    toggleOverlay("showCleanup", () => loadCleanupState(appState, syncView))
-  );
-  els.btnHeat?.addEventListener("click", () =>
-    toggleOverlay("showHeat", () => {
-      const zoomChanged = appState.zoomLevel !== "city";
-      appState.activeLens = "map";
-      appState.zoomLevel = "city";
-      if (zoomChanged) mapCanvas.fitAll();
-      loadHeatState(appState, syncView);
-    })
-  );
+  els.btnDrift.addEventListener("click", () => activateApproveTab("drift"));
+  els.btnDocs.addEventListener("click", () => {
+    appState.toolsMenuOpen = false;
+    appState.showPortfolio = false;
+    toggleOverlay("showDocs");
+  });
+  els.btnTrend?.addEventListener("click", () => activateNextTab("trend"));
+  els.btnCleanup?.addEventListener("click", () => activateNextTab("cleanup"));
+  els.btnHeat?.addEventListener("click", () => activateNextTab("heat"));
   const setHeatWindow = (days) => {
     appState.heatDays = days;
     appState.selectedHeatPair = null;
@@ -262,12 +395,12 @@ export function bindAppEvents({
   };
   els.btnHeat30?.addEventListener("click", () => setHeatWindow(30));
   els.btnHeat90?.addEventListener("click", () => setHeatWindow(90));
-  els.btnReview?.addEventListener("click", () =>
-    toggleOverlay("showReview", () => loadReviewState(appState, syncView))
-  );
-  els.btnHotspots?.addEventListener("click", () =>
-    toggleOverlay("showHotspots", () => loadHotspotsState(appState, syncView))
-  );
+  els.btnReview?.addEventListener("click", () => activateApproveTab("review"));
+  els.btnMission?.addEventListener("click", () => activateApproveTab("mission"));
+  els.btnHotspots?.addEventListener("click", () => activateNextTab("hotspots"));
+  els.btnPlan?.addEventListener("click", () => activateNextTab("plan"));
+  els.btnDataflow?.addEventListener("click", () => activateNextTab("dataflow"));
+  els.btnState?.addEventListener("click", () => activateNextTab("state"));
 
   els.btnExportPng?.addEventListener("click", () => {
     const ok = exportCanvasPng(document.getElementById("map-canvas"), appState.model?.project || "nordarch");
@@ -290,13 +423,21 @@ export function bindAppEvents({
   for (const btn of els.lensBtns) {
     btn.addEventListener("click", () => {
       appState.activeLens = btn.getAttribute("data-lens") || "map";
+      appState.showPortfolio = false;
+      appState.toolsMenuOpen = false;
+      if (appState.activeLens !== "map") appState.decisionMode = "map";
       syncView();
       if (appState.activeLens === "map") mapCanvas.fitAll();
     });
   }
   els.btnGhost?.addEventListener("click", () => {
-    appState.showGhost = !appState.showGhost;
-    if (appState.showGhost) {
+    const next = !appState.showGhost;
+    appState.decisionMode = "approve";
+    appState.lastApproveTab = "ghost";
+    appState.showPortfolio = false;
+    closeOverlayPanels(appState);
+    appState.showGhost = next;
+    if (next) {
       appState.activeLens = "map";
       fetchGhostDiff();
     } else {
@@ -329,8 +470,10 @@ export function bindAppEvents({
     appState.selectedEdge = null;
     appState.selectedHeatPair = null;
     appState.spotlightPrimary = null;
-    // Om bara den passiva värmelins-bannern visas ska "Rensa" stänga värmelinsen direkt.
-    if (!hadSubSelection && appState.showHeat) {
+    // Om bara den passiva värmelins- eller flödesbannern visas ska "Rensa" stänga den direkt.
+    if (!hadSubSelection && appState.activeFlowId) {
+      appState.activeFlowId = null;
+    } else if (!hadSubSelection && appState.showHeat) {
       appState.showHeat = false;
     }
     syncView();
@@ -344,12 +487,19 @@ export function bindAppEvents({
     } else if (ev.key === "Escape") {
       if (actions.isOpen()) actions.close();
       else if (spotlight.isOpen()) spotlight.close();
-      else if (
+      else if (appState.toolsMenuOpen) {
+        appState.toolsMenuOpen = false;
+        syncView();
+      } else if (appState.showPortfolio) {
+        appState.showPortfolio = false;
+        syncView();
+      } else if (
         appState.spotlightPrimary ||
         appState.selectedZoneId ||
         appState.selectedEdge ||
         appState.selectedHeatPair ||
-        appState.selectedBlockIds.length
+        appState.selectedBlockIds.length ||
+        appState.activeFlowId
       ) {
         clearSelection();
       }

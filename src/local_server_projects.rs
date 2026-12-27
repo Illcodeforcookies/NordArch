@@ -208,7 +208,7 @@ pub(super) fn handle_projects_browse_get(req: Request, raw_url: &str, config: &U
     respond_json(req, 200, &body);
 }
 
-pub(super) fn handle_projects_get(req: Request, state: &UiRuntimeState) {
+pub(super) fn collect_known_projects(state: &UiRuntimeState) -> (PathBuf, Vec<RecentProject>) {
     let config = &state.config;
     let canonical_current = canonical_clean_path(&config.project_root);
     let current_root = canonical_current.to_string_lossy().to_string();
@@ -228,8 +228,8 @@ pub(super) fn handle_projects_get(req: Request, state: &UiRuntimeState) {
     let cur_key = normalize_root_key(&current_root);
     seen_keys.insert(cur_key);
     projects.push(RecentProject {
-        name: current_project.clone(),
-        root: current_root.clone(),
+        name: current_project,
+        root: current_root,
     });
 
     for entry in &prefs.recent_projects {
@@ -244,32 +244,56 @@ pub(super) fn handle_projects_get(req: Request, state: &UiRuntimeState) {
     }
 
     if let Some(parent) = canonical_current.parent() {
-        if let Ok(entries) = std::fs::read_dir(parent) {
-            let mut sibling_dirs: Vec<PathBuf> = entries
-                .flatten()
-                .map(|e| e.path())
-                .filter(|p| p.is_dir())
-                .collect();
-            sibling_dirs.sort();
-            for dir in sibling_dirs {
-                let arch = dir.join("docs").join("arch.json");
-                if !arch.is_file() {
-                    continue;
+        let temp_key = normalize_root_key(&canonical_clean_path(&std::env::temp_dir()).to_string_lossy());
+        let parent_key = normalize_root_key(&parent.to_string_lossy());
+        if parent_key != temp_key {
+            if let Ok(entries) = std::fs::read_dir(parent) {
+                let mut sibling_dirs: Vec<PathBuf> = entries
+                    .flatten()
+                    .take(200)
+                    .filter(|e| !is_skipped_browse_dir(&e.file_name().to_string_lossy()))
+                    .map(|e| e.path())
+                    .filter(|p| p.is_dir())
+                    .collect();
+                sibling_dirs.sort();
+                for dir in sibling_dirs {
+                    let arch = dir.join("docs").join("arch.json");
+                    if !arch.is_file() {
+                        continue;
+                    }
+                    let canon_dir = canonical_clean_path(&dir);
+                    let root_str = canon_dir.to_string_lossy().to_string();
+                    let key = normalize_root_key(&root_str);
+                    if !seen_keys.insert(key) {
+                        continue;
+                    }
+                    let name = resolve_dir_project_name(&canon_dir, &arch);
+                    projects.push(RecentProject {
+                        name,
+                        root: root_str,
+                    });
                 }
-                let canon_dir = canonical_clean_path(&dir);
-                let root_str = canon_dir.to_string_lossy().to_string();
-                let key = normalize_root_key(&root_str);
-                if !seen_keys.insert(key) {
-                    continue;
-                }
-                let name = resolve_dir_project_name(&canon_dir, &arch);
-                projects.push(RecentProject {
-                    name,
-                    root: root_str,
-                });
             }
         }
     }
+
+    (canonical_current, projects)
+}
+
+pub(super) fn handle_projects_get(req: Request, state: &UiRuntimeState) {
+    let config = &state.config;
+    let (canonical_current, projects) = collect_known_projects(state);
+    let current_root = canonical_current.to_string_lossy().to_string();
+    let current_project = projects
+        .first()
+        .map(|p| p.name.clone())
+        .unwrap_or_else(|| dir_fallback_name(&canonical_current));
+
+    let prefs = config
+        .user_prefs_path
+        .as_deref()
+        .and_then(|p| load_user_prefs(p).ok())
+        .unwrap_or_default();
 
     let body = serde_json::json!({
         "current_root": current_root,

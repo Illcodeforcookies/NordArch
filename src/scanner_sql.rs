@@ -17,6 +17,8 @@ use scanner_sql_lexer::{
 pub struct EmbeddedSqlInfo {
     pub is_sql: bool,
     pub table_refs: Vec<String>,
+    pub read_tables: Vec<String>,
+    pub write_tables: Vec<String>,
 }
 
 pub fn scan_sql_source(rel_path: &str, source: &str) -> Result<ScanResult, ScanError> {
@@ -29,6 +31,8 @@ pub fn scan_sql_source(rel_path: &str, source: &str) -> Result<ScanResult, ScanE
     let mut modules = BTreeSet::new();
     let mut contracts = Vec::new();
     let mut table_refs = BTreeSet::new();
+    let mut read_tables = BTreeSet::new();
+    let mut write_tables = BTreeSet::new();
     let mut defined_names = BTreeSet::new();
 
     for stmt in split_statements(&tokens) {
@@ -43,16 +47,29 @@ pub fn scan_sql_source(rel_path: &str, source: &str) -> Result<ScanResult, ScanE
             &mut modules,
             &mut contracts,
             &mut table_refs,
+            &mut read_tables,
+            &mut write_tables,
             &mut defined_names,
         );
     }
 
     let refs: Vec<String> = table_refs.iter().cloned().collect();
-    let imports: Vec<String> = table_refs
+    let mut import_set: BTreeSet<String> = table_refs
         .into_iter()
         .filter(|t| !defined_names.contains(t))
         .map(|t| format!("sql_ref::{t}"))
         .collect();
+    for t in read_tables {
+        if !defined_names.contains(&t) {
+            import_set.insert(format!("sql_read::{t}"));
+        }
+    }
+    for t in write_tables {
+        if !defined_names.contains(&t) {
+            import_set.insert(format!("sql_write::{t}"));
+        }
+    }
+    let imports: Vec<String> = import_set.into_iter().collect();
 
     Ok(ScanResult {
         path: norm_path,
@@ -63,6 +80,7 @@ pub fn scan_sql_source(rel_path: &str, source: &str) -> Result<ScanResult, ScanE
         symbols: symbols.into_iter().collect(),
         contracts,
         refs,
+        state_signals: Vec::new(),
         ignored_test_items: 0,
     })
 }
@@ -75,13 +93,17 @@ pub fn analyze_embedded_sql(raw_sql: &str) -> EmbeddedSqlInfo {
         return EmbeddedSqlInfo::default();
     }
     let mut refs = BTreeSet::new();
+    let mut read_tables = BTreeSet::new();
+    let mut write_tables = BTreeSet::new();
     for stmt in split_statements(&tokens) {
         let mut ctes = BTreeSet::new();
-        scan_query_table_refs(stmt, &mut ctes, &mut refs);
+        scan_query_table_refs(stmt, &mut ctes, &mut refs, &mut read_tables, &mut write_tables);
     }
     EmbeddedSqlInfo {
         is_sql: true,
         table_refs: refs.into_iter().collect(),
+        read_tables: read_tables.into_iter().collect(),
+        write_tables: write_tables.into_iter().collect(),
     }
 }
 
@@ -117,15 +139,28 @@ fn parse_statement(
     modules: &mut BTreeSet<ModuleDecl>,
     contracts: &mut Vec<ContractItem>,
     table_refs: &mut BTreeSet<String>,
+    read_tables: &mut BTreeSet<String>,
+    write_tables: &mut BTreeSet<String>,
     defined_names: &mut BTreeSet<String>,
 ) {
     if is_kw(stmt, 0, "CREATE")
-        && parse_create_statement(stmt, clean, index, symbols, modules, contracts, table_refs, defined_names)
+        && parse_create_statement(
+            stmt,
+            clean,
+            index,
+            symbols,
+            modules,
+            contracts,
+            table_refs,
+            read_tables,
+            write_tables,
+            defined_names,
+        )
     {
         return;
     }
     let mut ctes = BTreeSet::new();
-    scan_query_table_refs(stmt, &mut ctes, table_refs);
+    scan_query_table_refs(stmt, &mut ctes, table_refs, read_tables, write_tables);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -137,6 +172,8 @@ fn parse_create_statement(
     modules: &mut BTreeSet<ModuleDecl>,
     contracts: &mut Vec<ContractItem>,
     table_refs: &mut BTreeSet<String>,
+    read_tables: &mut BTreeSet<String>,
+    write_tables: &mut BTreeSet<String>,
     defined_names: &mut BTreeSet<String>,
 ) -> bool {
     let decl_line = index.line_of_byte(stmt[0].start);
@@ -198,13 +235,13 @@ fn parse_create_statement(
                 members: Vec::new(),
             });
             let mut ctes = BTreeSet::new();
-            scan_query_table_refs(&stmt[after_name..], &mut ctes, table_refs);
+            scan_query_table_refs(&stmt[after_name..], &mut ctes, table_refs, read_tables, write_tables);
         }
         "INDEX" | "TRIGGER" => {
             symbols.insert(raw_name.clone());
             let kind = if kind_kw == "INDEX" { ContractKind::Index } else { ContractKind::Trigger };
             let mut ctes = BTreeSet::new();
-            scan_query_table_refs(&stmt[after_name..], &mut ctes, table_refs);
+            scan_query_table_refs(&stmt[after_name..], &mut ctes, table_refs, read_tables, write_tables);
             let on_pos = find_kw_pos(stmt, after_name, "ON").unwrap_or(stmt.len());
             let sig_end = stmt.get(on_pos + 1).map(|t| t.end).unwrap_or_else(|| stmt[stmt.len() - 1].end);
             let sig = normalize_signature(&clean[stmt[0].start..sig_end], 110);
@@ -288,6 +325,8 @@ fn scan_query_table_refs(
     tokens: &[SqlToken],
     ctes: &mut BTreeSet<String>,
     table_refs: &mut BTreeSet<String>,
+    read_tables: &mut BTreeSet<String>,
+    write_tables: &mut BTreeSet<String>,
 ) {
     let mut i = 0usize;
     if is_kw(tokens, i, "WITH") {
@@ -316,7 +355,7 @@ fn scan_query_table_refs(
             }
             if tokens.get(p).is_some_and(|t| t.kind == SqlTokKind::LParen) {
                 if let Some(close) = find_matching_rparen(tokens, p) {
-                    scan_query_table_refs(&tokens[p + 1..close], ctes, table_refs);
+                    scan_query_table_refs(&tokens[p + 1..close], ctes, table_refs, read_tables, write_tables);
                     p = close + 1;
                 }
             }
@@ -331,10 +370,12 @@ fn scan_query_table_refs(
 
     while i < tokens.len() {
         let matched = if is_any_kw(tokens, i, &["FROM", "JOIN"]) {
+            let is_delete_from = is_kw(tokens, i, "FROM") && i > 0 && is_kw(tokens, i - 1, "DELETE");
             let next = skip_only(tokens, i + 1);
-            read_non_cte_table(tokens, next, ctes, table_refs)
+            let rw = if is_delete_from { &mut *write_tables } else { &mut *read_tables };
+            read_non_cte_table(tokens, next, ctes, table_refs, Some(rw))
         } else if is_kw(tokens, i, "INTO") && i > 0 && is_any_kw(tokens, i - 1, &["INSERT", "REPLACE", "IGNORE", "ABORT", "FAIL", "ROLLBACK"]) {
-            read_non_cte_table(tokens, i + 1, ctes, table_refs)
+            read_non_cte_table(tokens, i + 1, ctes, table_refs, Some(write_tables))
         } else if is_kw(tokens, i, "UPDATE")
             && !is_any_kw(tokens, i.saturating_sub(1), &["ON", "BEFORE", "AFTER", "OF"])
             && !is_any_kw(tokens, i + 1, &["ON", "OF"])
@@ -344,19 +385,19 @@ fn scan_query_table_refs(
                 next += 2;
             }
             let next = skip_only(tokens, next);
-            read_non_cte_table(tokens, next, ctes, table_refs)
+            read_non_cte_table(tokens, next, ctes, table_refs, Some(write_tables))
         } else if is_kw(tokens, i, "REFERENCES")
             || (is_kw(tokens, i, "ON") && !is_any_kw(tokens, i + 1, &["UPDATE", "DELETE"]) && looks_like_ddl_on(tokens, i))
         {
-            read_non_cte_table(tokens, i + 1, ctes, table_refs)
+            read_non_cte_table(tokens, i + 1, ctes, table_refs, None)
         } else if is_kw(tokens, i, "TABLE") && i > 0 && is_any_kw(tokens, i - 1, &["ALTER", "DROP", "TRUNCATE", "EXISTS"]) {
             let mut next = skip_if_exists(tokens, i + 1);
             next = skip_only(tokens, next);
-            read_non_cte_table(tokens, next, ctes, table_refs)
+            read_non_cte_table(tokens, next, ctes, table_refs, Some(write_tables))
         } else if is_kw(tokens, i, "TRUNCATE") && !is_kw(tokens, i + 1, "TABLE") {
-            read_non_cte_table(tokens, skip_only(tokens, i + 1), ctes, table_refs)
+            read_non_cte_table(tokens, skip_only(tokens, i + 1), ctes, table_refs, Some(write_tables))
         } else if is_kw(tokens, i, "VIEW") && i > 0 && is_kw(tokens, i - 1, "DROP") {
-            read_non_cte_table(tokens, skip_if_exists(tokens, i + 1), ctes, table_refs)
+            read_non_cte_table(tokens, skip_if_exists(tokens, i + 1), ctes, table_refs, None)
         } else {
             None
         };
@@ -373,13 +414,17 @@ fn read_non_cte_table(
     pos: usize,
     ctes: &BTreeSet<String>,
     table_refs: &mut BTreeSet<String>,
+    rw_target: Option<&mut BTreeSet<String>>,
 ) -> Option<usize> {
     if tokens.get(pos).is_some_and(|t| t.kind == SqlTokKind::LParen) {
         return None;
     }
     let (tbl, _, next) = read_qualified_ident(tokens, pos)?;
     if !ctes.contains(&tbl) && !is_sql_non_table_kw(&tbl) {
-        table_refs.insert(tbl);
+        table_refs.insert(tbl.clone());
+        if let Some(target) = rw_target {
+            target.insert(tbl);
+        }
     }
     Some(next)
 }

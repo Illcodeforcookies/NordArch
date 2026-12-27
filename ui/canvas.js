@@ -24,6 +24,7 @@ export function createMapCanvas(canvas, handlers) {
     selectedHeatPair: null,
     hoveredHeatPair: null,
     renderedHeatCouplings: [],
+    activeFlowId: null,
     ghostDiff: null,
     camera: { x: 0, y: 0, scale: 1 },
     drag: null,
@@ -402,6 +403,7 @@ export function createMapCanvas(canvas, handlers) {
         heatActive: Boolean(state.heatReport),
         heatBlockCount: state.heatReport?.blocks?.length || 0,
         selectedHeatPair: state.selectedHeatPair ? { ...state.selectedHeatPair } : null,
+        activeFlowId: state.activeFlowId || null,
         renderedHeatCouplings: (state.renderedHeatCouplings || []).map((c) => ({
           block_a: c.block_a,
           block_b: c.block_b,
@@ -470,7 +472,7 @@ export function createMapCanvas(canvas, handlers) {
         }
       }
     },
-    setViewOptions({ zoomLevel, onlyProblems, hideDetours, theme, lang, selectedBlockIds, selectedZoneId, selectedEdge, spotlightPrimary, ghostDiff, heatReport, selectedHeatPair }) {
+    setViewOptions({ zoomLevel, onlyProblems, hideDetours, theme, lang, selectedBlockIds, selectedZoneId, selectedEdge, spotlightPrimary, ghostDiff, heatReport, selectedHeatPair, activeFlowId }) {
       if (zoomLevel !== undefined) state.zoomLevel = zoomLevel;
       if (onlyProblems !== undefined) state.onlyProblems = onlyProblems;
       if (hideDetours !== undefined) state.hideDetours = hideDetours;
@@ -482,6 +484,7 @@ export function createMapCanvas(canvas, handlers) {
       if (ghostDiff !== undefined) state.ghostDiff = ghostDiff;
       if (heatReport !== undefined) state.heatReport = heatReport;
       if (selectedHeatPair !== undefined) state.selectedHeatPair = selectedHeatPair;
+      if (activeFlowId !== undefined) state.activeFlowId = activeFlowId;
       if (spotlightPrimary !== undefined) {
         state.spotlightPrimary = spotlightPrimary;
         state.spotlightSet = computeSpotlightSet(spotlightPrimary);

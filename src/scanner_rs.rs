@@ -11,6 +11,8 @@ mod scanner_rs_attrs;
 mod scanner_rs_contracts;
 #[path = "scanner_rs_refs.rs"]
 mod scanner_rs_refs;
+#[path = "scanner_rs_state.rs"]
+mod scanner_rs_state;
 
 use scanner_rs_attrs::{
     expr_attrs, extract_path_attr, impl_item_attrs, is_test_only_attrs, item_attrs, stmt_attrs,
@@ -34,6 +36,7 @@ pub fn scan_rust_source(rel_path: &str, source: &str) -> Result<ScanResult, Scan
 
     let contracts = scanner_rs_contracts::extract_rs_contracts(clean, &file);
     let refs = scanner_rs_refs::extract_rust_refs(&file);
+    let state_signals = scanner_rs_state::extract_rs_state_signals(&file);
     Ok(ScanResult {
         path: norm_path,
         language: "rust".to_string(),
@@ -43,6 +46,7 @@ pub fn scan_rust_source(rel_path: &str, source: &str) -> Result<ScanResult, Scan
         symbols: collector.symbols.into_iter().collect(),
         contracts,
         refs,
+        state_signals,
         ignored_test_items: collector.ignored_test_items,
     })
 }
