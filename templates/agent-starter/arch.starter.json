@@ -1,0 +1,141 @@
+{
+  "schema_version": 1,
+  "meta": {
+    "project": "MyProject",
+    "languages": ["rust", "typescript", "python"],
+    "roots": ["src"]
+  },
+  "rules": {
+    "max_file_lines": 600,
+    "allow_cycles": false,
+    "unmapped_file_mode": "warn_quarantine",
+    "forbid_pure_implicit_state": true,
+    "forbid_tag_deps": [
+      {
+        "from_tag": "pure",
+        "to_tags": ["io", "http", "shell", "ui"],
+        "reason": "Pure domain and calculation logic must never import disk, network, shell, or UI side effects."
+      }
+    ]
+  },
+  "zones": [
+    {
+      "id": "foundation",
+      "name": "Foundation",
+      "layer": 0,
+      "allowed_deps": [],
+      "display": "bus"
+    },
+    {
+      "id": "core",
+      "name": "Core Logic",
+      "layer": 1,
+      "allowed_deps": ["foundation"]
+    },
+    {
+      "id": "adapters",
+      "name": "Storage & Adapters",
+      "layer": 1,
+      "allowed_deps": ["foundation", "core"]
+    },
+    {
+      "id": "interface",
+      "name": "Interface (CLI / API / UI)",
+      "layer": 2,
+      "allowed_deps": ["foundation", "core", "adapters"]
+    }
+  ],
+  "blocks": [
+    {
+      "id": "model",
+      "zone": "foundation",
+      "status": "planned",
+      "tags": ["pure", "hub"],
+      "summary": "Shared data contracts, validation rules, and pure domain types (0 internal dependencies).",
+      "paths": ["src/model/**"]
+    },
+    {
+      "id": "engine",
+      "zone": "core",
+      "status": "planned",
+      "tags": ["pure"],
+      "summary": "Deterministic business rules and calculations with zero I/O or global mutable state.",
+      "paths": ["src/engine/**"]
+    },
+    {
+      "id": "storage",
+      "zone": "adapters",
+      "status": "planned",
+      "tags": ["io"],
+      "summary": "File, database, HTTP, and external API adapters behind clean contracts.",
+      "paths": ["src/storage/**"]
+    },
+    {
+      "id": "app",
+      "zone": "interface",
+      "status": "planned",
+      "tags": ["ui", "shell"],
+      "summary": "Thin CLI, HTTP, or UI shell organized by feature folders (no core business logic).",
+      "paths": ["src/app/**"]
+    }
+  ],
+  "docs": [
+    {
+      "id": "masterplan",
+      "path": "docs/MASTERPLAN.md",
+      "title": "Masterplan",
+      "summary": "One-sentence vision, non-goals, locked milestones, and 3:1 cleanup rhythm.",
+      "blocks": ["model", "engine", "storage", "app"],
+      "tags": ["plan", "roadmap"]
+    },
+    {
+      "id": "handover",
+      "path": "docs/HANDOVER.md",
+      "title": "Handover Log",
+      "summary": "Short current state, active branch, latest verification, and next step.",
+      "blocks": ["app"],
+      "tags": ["status", "handover"]
+    },
+    {
+      "id": "decisions",
+      "path": "docs/DECISIONS.md",
+      "title": "Decisions Log",
+      "summary": "Key architecture and design choices along with why they were made.",
+      "blocks": ["model", "engine", "storage"],
+      "tags": ["decisions"]
+    }
+  ],
+  "flows": [
+    {
+      "id": "main_request",
+      "name": "Primary request flow",
+      "trigger": "app request",
+      "budget_ms": 100,
+      "steps": [
+        { "block": "app", "action": "Validate input and dispatch command", "budget_ms": 10 },
+        { "block": "storage", "action": "Load required state", "budget_ms": 30 },
+        { "block": "engine", "action": "Run deterministic core calculation", "budget_ms": 40 },
+        { "block": "storage", "action": "Persist result atomically", "budget_ms": 20 }
+      ]
+    }
+  ],
+  "matrices": [
+    {
+      "id": "core_edges",
+      "name": "Core edge-case matrix",
+      "rows": [
+        "Empty or missing input",
+        "Extreme / boundary values",
+        "Unicode / special characters",
+        "Double-submit / repeated run"
+      ],
+      "cols": ["Expected behavior"],
+      "cells": {
+        "0:0": { "expect": "Fail explicitly with clear validation message", "owner": "model" },
+        "1:0": { "expect": "Handled cleanly without overflow or silent clamp", "owner": "engine" },
+        "2:0": { "expect": "UTF-8 safe in both display and machine formats", "owner": "model" },
+        "3:0": { "expect": "Idempotent result with zero duplicate records", "owner": "storage" }
+      }
+    }
+  ]
+}
