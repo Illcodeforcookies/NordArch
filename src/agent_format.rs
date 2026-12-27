@@ -18,6 +18,8 @@ mod agent_format_setup;
 mod agent_format_state;
 #[path = "agent_format_trend.rs"]
 mod agent_format_trend;
+#[path = "agent_format_v2_rails.rs"]
+mod agent_format_v2_rails;
 #[path = "agent_format_write.rs"]
 mod agent_format_write;
 
@@ -36,7 +38,8 @@ pub use agent_format_trend::format_trend;
 pub use agent_format_write::{format_patch_result, format_proposal_written};
 
 use crate::analyzer::{
-    CycleCutAdvice, FindReport, FocusFile, FocusReport, ImpactReport, OverviewReport, PathDecision,
+    CycleCutAdvice, FindReport, FocusFile, FocusReport, ImpactReport, MissionCheckReport,
+    OverviewReport, PathDecision, RemediationPlanReport, TaskContextReport,
 };
 use crate::schema::{ArchSpec, BlockStatus, CheckReport, Severity};
 use agent_format_i18n::{
@@ -380,6 +383,33 @@ pub fn format_path(decision: &PathDecision, opts: &FormatOptions) -> String {
         line.push_str(&format!(". {}: {}", l.allowed_via, decision.allowed_via.join(", ")));
     }
     apply_token_budget(&[line], opts.max_tokens, l.use_json_hint, l.more_word)
+}
+
+pub fn format_mission_check(report: &MissionCheckReport, opts: &FormatOptions) -> String {
+    if opts.json {
+        return to_pretty_json(report);
+    }
+    let l = labels_for(opts.lang);
+    let lines = agent_format_v2_rails::mission_check_lines(report, opts.lang);
+    apply_token_budget(&lines, opts.max_tokens, l.use_json_hint, l.more_word)
+}
+
+pub fn format_task_context(report: &TaskContextReport, opts: &FormatOptions) -> String {
+    if opts.json {
+        return to_pretty_json(report);
+    }
+    let l = labels_for(opts.lang);
+    let lines = agent_format_v2_rails::task_context_lines(report, opts.lang);
+    apply_section_token_budget(&lines, opts.max_tokens, l.use_json_hint, opts.lang == OutputLang::Sv)
+}
+
+pub fn format_remediation_plan(report: &RemediationPlanReport, opts: &FormatOptions) -> String {
+    if opts.json {
+        return to_pretty_json(report);
+    }
+    let l = labels_for(opts.lang);
+    let lines = agent_format_v2_rails::remediation_plan_lines(report, opts.lang);
+    apply_section_token_budget(&lines, opts.max_tokens, l.use_json_hint, opts.lang == OutputLang::Sv)
 }
 
 pub(super) fn severity_label(sev: Severity) -> &'static str {

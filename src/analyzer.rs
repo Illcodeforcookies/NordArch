@@ -1,6 +1,6 @@
 use crate::schema::{
-    normalize_rel_path, ArchSpec, BlockSpec, CheckFinding, CheckReport, ObservedDoc, ObservedFile,
-    Severity, UnmappedFileMode, ZoneSpec,
+    normalize_rel_path, ArchSpec, BlockSpec, CheckFinding, CheckReport, MissionSpec, ObservedDoc,
+    ObservedFile, ObservedTestFile, Severity, UnmappedFileMode, ZoneSpec,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -38,6 +38,8 @@ mod analyzer_layout_edges;
 mod analyzer_lenses;
 #[path = "analyzer_matcher.rs"]
 mod analyzer_matcher;
+#[path = "analyzer_mission.rs"]
+mod analyzer_mission;
 #[path = "analyzer_patch.rs"]
 mod analyzer_patch;
 #[path = "analyzer_patch_rules.rs"]
@@ -48,6 +50,8 @@ mod analyzer_path;
 mod analyzer_query;
 #[path = "analyzer_refs.rs"]
 mod analyzer_refs;
+#[path = "analyzer_remediate.rs"]
+mod analyzer_remediate;
 #[path = "analyzer_resolve.rs"]
 mod analyzer_resolve;
 #[path = "analyzer_resolve_cs.rs"]
@@ -70,6 +74,8 @@ mod analyzer_setup;
 mod analyzer_state;
 #[path = "analyzer_svg.rs"]
 mod analyzer_svg;
+#[path = "analyzer_task.rs"]
+mod analyzer_task;
 #[path = "analyzer_tests_map.rs"]
 mod analyzer_tests_map;
 #[path = "analyzer_tips.rs"]
@@ -113,7 +119,10 @@ pub use analyzer_init::generate_initial_arch;
 pub use analyzer_layout::compute_ui_model;
 pub use analyzer_layout_edges::{attach_block_learnings, attach_block_tests, attach_solutions};
 pub use analyzer_matcher::{BlockMatcher, ExcludeMatcher};
+pub use analyzer_mission::MissionCheckReport;
 pub use analyzer_query::attach_focus_tests;
+pub use analyzer_remediate::{RemediationPlanReport, RemediationStep};
+pub use analyzer_task::{TaskBlockHit, TaskContextReport};
 pub use analyzer_setup::{
     plan_project_setup, SetupExistingState, SetupFileAction, SetupPlan, SetupStepStatus,
 };
@@ -348,6 +357,32 @@ pub fn check_path(
     to_target: &str,
 ) -> Result<PathDecision, AnalyzerError> {
     analyzer_path::check_path(analysis, from_target, to_target)
+}
+
+pub fn evaluate_mission_check(
+    mission: &MissionSpec,
+    analysis: &ArchitectureAnalysis,
+    changed_files: &[String],
+    review: Option<&ReviewReport>,
+) -> MissionCheckReport {
+    analyzer_mission::evaluate_mission_check(mission, analysis, changed_files, review)
+}
+
+pub fn compute_task_context(
+    analysis: &ArchitectureAnalysis,
+    test_files: &[ObservedTestFile],
+    learnings: &BTreeMap<String, Vec<String>>,
+    query: &str,
+    max_blocks: usize,
+) -> TaskContextReport {
+    analyzer_task::compute_task_context(analysis, test_files, learnings, query, max_blocks)
+}
+
+pub fn compute_remediation_plan(
+    analysis: &ArchitectureAnalysis,
+    max_steps: usize,
+) -> RemediationPlanReport {
+    analyzer_remediate::compute_remediation_plan(analysis, max_steps)
 }
 
 fn build_block_edges(

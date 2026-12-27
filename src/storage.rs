@@ -1,7 +1,7 @@
 use crate::analyzer::{BlockMatcher, ExcludeMatcher};
 use crate::scanner_cs::parse_csproj_usings;
 use crate::schema::{
-    normalize_rel_path, strip_utf8_bom, ArchSpec, ObservedCsProject, ObservedFile,
+    normalize_rel_path, strip_utf8_bom, ArchSpec, MissionSpec, ObservedCsProject, ObservedFile,
     ObservedSnapshot, ObservedSolution, ObservedTestFile, OBSERVED_SCANNER_VERSION,
 };
 #[path = "storage_docs.rs"]
@@ -16,6 +16,8 @@ mod storage_heat;
 mod storage_includes;
 #[path = "storage_learnings.rs"]
 mod storage_learnings;
+#[path = "storage_mission.rs"]
+mod storage_mission;
 #[path = "storage_scan.rs"]
 mod storage_scan;
 #[path = "storage_setup.rs"]
@@ -67,6 +69,28 @@ struct DiscoveredFile {
 
 pub fn load_arch_spec(path: &Path) -> Result<ArchSpec, StorageError> {
     load_arch_spec_in_root(&infer_project_root(path), path)
+}
+
+pub fn load_mission_spec(project_root: &Path) -> Result<Option<MissionSpec>, StorageError> {
+    storage_mission::load_mission_spec(project_root)
+}
+
+pub fn write_mission_atomic(
+    project_root: &Path,
+    spec: &MissionSpec,
+) -> Result<PathBuf, StorageError> {
+    storage_mission::write_mission_atomic(project_root, spec)
+}
+
+pub fn clear_mission_file(project_root: &Path) -> Result<bool, StorageError> {
+    storage_mission::clear_mission_file(project_root)
+}
+
+pub fn collect_git_changed_files(
+    project_root: &Path,
+    base_ref: Option<&str>,
+) -> Result<Vec<String>, StorageError> {
+    storage_mission::collect_git_changed_files(project_root, base_ref)
 }
 
 pub fn load_or_scan_project(
