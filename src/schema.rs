@@ -4,6 +4,8 @@ mod schema_contracts;
 mod schema_observed;
 #[path = "schema_types.rs"]
 mod schema_types;
+#[path = "schema_v2.rs"]
+mod schema_v2;
 #[path = "schema_validate.rs"]
 mod schema_validate;
 
@@ -25,6 +27,9 @@ pub use schema_types::{
     FlowSpec, FlowStep, ForbidTagRule, LayoutSpec, MatrixCell, MatrixSpec, MetaSpec,
     ProposalPayload, ProposalSpec, RulesSpec, SchemaError, Severity, UnmappedFileMode, ZonePos,
     ZoneSpec,
+};
+pub use schema_v2::{
+    FlowPerfMeasurement, MissionSpec, PerfReport, PortfolioProjectCard, PortfolioReport,
 };
 
 impl ArchSpec {
@@ -253,6 +258,47 @@ impl ProposalSpec {
             .map_err(|e| SchemaError::new(format!("Kunde inte serialisera förslag: {e}")))?;
         json.push('\n');
         Ok(json)
+    }
+}
+
+impl MissionSpec {
+    pub fn from_json_str(raw: &str) -> Result<Self, SchemaError> {
+        let clean = strip_utf8_bom(raw);
+        let spec: MissionSpec = serde_json::from_str(clean)
+            .map_err(|e| SchemaError::new(format!("Ogiltig mission.json: {e}")))?;
+        spec.validate()?;
+        Ok(spec)
+    }
+
+    pub fn validate(&self) -> Result<(), SchemaError> {
+        schema_v2::validate_mission(self)
+    }
+
+    pub fn normalized(&self) -> Self {
+        schema_v2::normalize_mission(self)
+    }
+
+    pub fn to_canonical_json(&self) -> Result<String, SchemaError> {
+        self.validate()?;
+        let norm = self.normalized();
+        let mut json = serde_json::to_string_pretty(&norm)
+            .map_err(|e| SchemaError::new(format!("Kunde inte serialisera mission.json: {e}")))?;
+        json.push('\n');
+        Ok(json)
+    }
+}
+
+impl PerfReport {
+    pub fn from_json_str(raw: &str) -> Result<Self, SchemaError> {
+        let clean = strip_utf8_bom(raw);
+        let report: PerfReport = serde_json::from_str(clean)
+            .map_err(|e| SchemaError::new(format!("Ogiltig perf.json: {e}")))?;
+        report.validate()?;
+        Ok(report)
+    }
+
+    pub fn validate(&self) -> Result<(), SchemaError> {
+        schema_v2::validate_perf(self)
     }
 }
 

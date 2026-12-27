@@ -2,7 +2,7 @@ use super::schema_contracts::ContractItem;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
-pub const OBSERVED_SCANNER_VERSION: u32 = 11;
+pub const OBSERVED_SCANNER_VERSION: u32 = 12;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ObservedCsProject {
