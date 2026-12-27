@@ -2,7 +2,7 @@ use crate::analyzer::{BlockMatcher, ExcludeMatcher};
 use crate::scanner_cs::parse_csproj_usings;
 use crate::schema::{
     normalize_rel_path, strip_utf8_bom, ArchSpec, ObservedCsProject, ObservedFile,
-    ObservedSnapshot, ObservedSolution, ObservedTestFile, OBSERVED_SCANNER_VERSION,
+    ObservedSnapshot, ObservedSolution, ObservedTestFile, PerfReport, OBSERVED_SCANNER_VERSION,
 };
 #[path = "storage_docs.rs"]
 mod storage_docs;
@@ -16,6 +16,8 @@ mod storage_heat;
 mod storage_includes;
 #[path = "storage_learnings.rs"]
 mod storage_learnings;
+#[path = "storage_perf.rs"]
+mod storage_perf;
 #[path = "storage_scan.rs"]
 mod storage_scan;
 #[path = "storage_setup.rs"]
@@ -67,6 +69,10 @@ struct DiscoveredFile {
 
 pub fn load_arch_spec(path: &Path) -> Result<ArchSpec, StorageError> {
     load_arch_spec_in_root(&infer_project_root(path), path)
+}
+
+pub fn load_perf_report(project_root: &Path) -> Result<Option<PerfReport>, StorageError> {
+    storage_perf::load_perf_report(project_root)
 }
 
 pub fn load_or_scan_project(

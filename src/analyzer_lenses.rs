@@ -1,9 +1,10 @@
 use super::analyzer_layout::{collect_block_findings, group_files_by_block, health_from_findings};
 use super::analyzer_types::{AnalyzerError, ArchitectureAnalysis};
+use crate::schema::PerfReport;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct FlowStepReport {
     pub index: usize,
     pub block: String,
@@ -11,9 +12,11 @@ pub struct FlowStepReport {
     pub budget_ms: u64,
     pub share_pct: u64,
     pub health: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub actual_ms: Option<f64>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct FlowItem {
     pub id: String,
     pub name: String,
@@ -22,10 +25,14 @@ pub struct FlowItem {
     pub steps_sum_ms: u64,
     pub over_budget: bool,
     pub health: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub actual_total_ms: Option<f64>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub actual_over_budget: bool,
     pub steps: Vec<FlowStepReport>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct FlowReport {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub filter: Option<String>,
@@ -151,6 +158,7 @@ pub fn compute_flow_report(
                 budget_ms: step.budget_ms,
                 share_pct,
                 health: step_health,
+                actual_ms: None,
             });
         }
         let over_budget = steps_sum_ms > fl.budget_ms;
@@ -165,6 +173,8 @@ pub fn compute_flow_report(
             steps_sum_ms,
             over_budget,
             health: flow_health,
+            actual_total_ms: None,
+            actual_over_budget: false,
             steps,
         });
     }
@@ -173,6 +183,31 @@ pub fn compute_flow_report(
         filter: trimmed.map(str::to_string),
         flows,
     })
+}
+
+pub fn attach_flow_perf(report: &mut FlowReport, perf: &PerfReport) {
+    for flow in &mut report.flows {
+        let Some(meas) = perf.flows.get(&flow.id) else {
+            continue;
+        };
+        let mut any_step = false;
+        let mut step_sum = 0.0f64;
+        for (idx, step) in flow.steps.iter_mut().enumerate() {
+            let val = meas
+                .steps_ms
+                .get(idx)
+                .copied()
+                .or_else(|| meas.by_block_ms.get(&step.block).copied());
+            step.actual_ms = val;
+            if let Some(ms) = val {
+                any_step = true;
+                step_sum += ms;
+            }
+        }
+        let total = meas.total_ms.or_else(|| any_step.then_some(step_sum));
+        flow.actual_total_ms = total;
+        flow.actual_over_budget = total.is_some_and(|ms| ms > flow.budget_ms as f64);
+    }
 }
 
 pub fn compute_matrix_report(

@@ -1,6 +1,6 @@
 use crate::schema::{
     normalize_rel_path, ArchSpec, BlockSpec, CheckFinding, CheckReport, ObservedDoc, ObservedFile,
-    Severity, UnmappedFileMode, ZoneSpec,
+    ObservedTestFile, PerfReport, Severity, UnmappedFileMode, ZoneSpec,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -12,6 +12,8 @@ mod analyzer_brief;
 mod analyzer_cleanup;
 #[path = "analyzer_cycle_cut.rs"]
 mod analyzer_cycle_cut;
+#[path = "analyzer_dataflow.rs"]
+mod analyzer_dataflow;
 #[path = "analyzer_diff.rs"]
 mod analyzer_diff;
 #[path = "analyzer_doc_health.rs"]
@@ -66,6 +68,8 @@ mod analyzer_review;
 mod analyzer_rules;
 #[path = "analyzer_setup.rs"]
 mod analyzer_setup;
+#[path = "analyzer_split.rs"]
+mod analyzer_split;
 #[path = "analyzer_state.rs"]
 mod analyzer_state;
 #[path = "analyzer_svg.rs"]
@@ -78,6 +82,8 @@ mod analyzer_tips;
 mod analyzer_trend;
 #[path = "analyzer_types.rs"]
 mod analyzer_types;
+#[path = "analyzer_whatif.rs"]
+mod analyzer_whatif;
 
 pub use analyzer_api::{
     compute_api_report, compute_block_contracts_bundle, ApiFileContracts, ApiReport,
@@ -92,6 +98,7 @@ pub use analyzer_cleanup::{
     UnusedSymbolCandidate,
 };
 pub use analyzer_cycle_cut::{compute_cycle_cuts, cycle_cuts_for_block};
+pub use analyzer_dataflow::{AxamlBindingCheck, DataflowReport, TableAccessEntry};
 pub use analyzer_doc_health::{
     check_doc_health, default_learning_doc_path, parse_learning_bullets,
 };
@@ -129,6 +136,8 @@ pub use analyzer_lenses::{
     compute_flow_report, compute_matrix_report, FlowItem, FlowReport, FlowStepReport,
     MatrixCellReport, MatrixCellStatus, MatrixEntry, MatrixReport,
 };
+pub use analyzer_split::{SplitGroup, SplitReport};
+pub use analyzer_whatif::{WhatIfOp, WhatIfReport};
 pub use analyzer_patch::{
     apply_block_add, apply_block_update, apply_drift_approve_file, apply_drift_reject_file,
     apply_proposal, BlockAddInput, BlockUpdateInput,
@@ -348,6 +357,30 @@ pub fn check_path(
     to_target: &str,
 ) -> Result<PathDecision, AnalyzerError> {
     analyzer_path::check_path(analysis, from_target, to_target)
+}
+
+pub fn simulate_whatif(
+    analysis: &ArchitectureAnalysis,
+    test_files: &[ObservedTestFile],
+    op: &WhatIfOp,
+) -> Result<WhatIfReport, AnalyzerError> {
+    analyzer_whatif::simulate_whatif_with(analysis, test_files, op, evaluate_architecture_full)
+}
+
+pub fn compute_block_split(
+    analysis: &ArchitectureAnalysis,
+    block_id: &str,
+    target_groups: usize,
+) -> Result<SplitReport, AnalyzerError> {
+    analyzer_split::compute_block_split(analysis, block_id, target_groups)
+}
+
+pub fn compute_dataflow_report(analysis: &ArchitectureAnalysis) -> DataflowReport {
+    analyzer_dataflow::compute_dataflow_report(analysis)
+}
+
+pub fn attach_flow_perf(report: &mut FlowReport, perf: &PerfReport) {
+    analyzer_lenses::attach_flow_perf(report, perf);
 }
 
 fn build_block_edges(
