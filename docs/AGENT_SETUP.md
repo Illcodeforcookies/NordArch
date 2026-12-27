@@ -8,7 +8,7 @@ Den här guiden visar hur du kopplar in NordArch från minut 1 i valfritt projek
 
 ```powershell
 # 0. Engångsinstallation på Windows (välj ett alternativ):
-#    - Kör NordArch-Setup-1.0.0-x64.exe (eller portabel .zip + install-portable.ps1)
+#    - Kör NordArch-Setup-2.0.0-x64.exe (eller portabel .zip + install-portable.ps1)
 #    - Eller från källkod: cargo install --path .  (alt. scripts/install.ps1)
 
 # 1. Förhandsgranska komplett inkoppling (arch.json + AGENTS.md-block + hook, skriver 0 filer)
@@ -20,6 +20,14 @@ nordarch check --strict
 ```
 
 *(För bara `docs/arch.json` utan hook/AGENTS.md-block finns även `nordarch init --write --lang sv`. För engelska: `--lang en`.)*
+
+| Verktyg / Tool | Fil att placera regeltexten i | Rekommenderad gate |
+| :--- | :--- | :--- |
+| **Claude Code** | `CLAUDE.md` (eller `@AGENTS.md`) | Stopp-hook / Bash-hook: `check --strict` + `review --base main --strict` |
+| **Cursor** | `AGENTS.md` eller `.cursor/rules/nordarch.mdc` | Pre-commit / task: `check --strict` + `review --strict` |
+| **Antigravity / Codex / Windsurf** | `AGENTS.md` | Stopp-hook / pre-commit: `check --strict` + `review --strict` |
+| **GitHub Copilot** | `.github/copilot-instructions.md` | GitHub Actions PR-gate (`exit 0/1`) |
+| **CI / Git-hooks** | `AGENTS.md` + `docs/arch.json` | `pre-commit` + CI-jobb |
 
 ---
 
@@ -82,6 +90,12 @@ nordarch check --strict
   - Inspect flow budgets or matrix gaps: `nordarch flow [id]` / `nordarch matrix --gaps`
   - Compare against Git base & health trend: `nordarch diff --base main --strict` / `nordarch trend --limit 6`
   - Submit proposals to Morning Inbox (without mutating `docs/arch.json`): `nordarch proposal add ...` (e.g. `learning <block> --rule "..."` or `allow-dup <symbol>`)
+  - Active mission lock & scope guard: `nordarch mission start|show|check|clear`
+  - Deterministic task starter: `nordarch task "<query>" [--limit N]`
+  - Guided remediation plan (lowest blast radius first): `nordarch plan [--limit N]`
+  - In-memory simulator before editing: `nordarch whatif move|edge ...`
+  - Suggest clean split of a large block: `nordarch split <block> [--groups N]`
+  - SQL read/write map & soft `.axaml` binding hints: `nordarch dataflow`
   - Export standalone City Plan SVG: `nordarch export --format svg --out docs/city_plan.svg`
 - Always read the actual files you modify before editing — contracts and summaries do not replace source code.
 - Before finishing any change, run `nordarch check --strict` and `nordarch review --base main --strict` (must exit 0).
@@ -131,3 +145,15 @@ Håll minnet som vanliga, små Markdown-filer i repot — **inga dolda databaser
   ```
   Approving it with one click in the UI Inbox appends the rule to `docs/learnings/<block>.md`, which is automatically included in future `nordarch brief <block>` calls.
 - **Principle:** Agents propose, humans approve. Plain local Markdown files — zero hidden databases or vendor lock-in.
+
+---
+
+## 6. Färdigt dag-1-startpaket / Day-1 Pro Agent Starter Kit (`templates/agent-starter/`)
+
+För en komplett, helt projektrensad uppsättning regler från dag 1 (`arch.starter.json`, `MASTERPLAN.md`/`HANDOVER.md`/`DECISIONS.md` med rullande storlekstak, funktionsmappar, mjuk `600` / hård `800` radgräns utan ping-pong-splits, noll `_suppress*`-flaggor, plug-and-play `hooks.json` med Git-skydd, fail-closed commit-spärrar och fullfils skrivskydd, dubbel oberoende granskning, 6 skärmdumpsfrågor samt 4 färdiga dag-1-promptar):
+
+- Översikt, snabbstart & dag-1-promptar: [`templates/agent-starter/README.md`](../templates/agent-starter/README.md)
+- Startmall för arkitekturkarta: [`templates/agent-starter/arch.starter.json`](../templates/agent-starter/arch.starter.json)
+- Svenska mallar: [`templates/agent-starter/sv/`](../templates/agent-starter/sv/)
+- English templates: [`templates/agent-starter/en/`](../templates/agent-starter/en/)
+- Plug-and-play hooks (`hooks.json`, PowerShell & POSIX): [`templates/agent-starter/hooks/`](../templates/agent-starter/hooks/)
