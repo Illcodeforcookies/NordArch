@@ -154,7 +154,7 @@ namespace Nc.Storage {
     );
     write_utf8(
         &root.join("src/Ui/MainView.cs"),
-        "namespace Nc.Ui { public class MainView { public string Title => \"NordCivil\"; } }\n",
+        "namespace Demo.Ui { public class MainView { public string Title => \"DemoApp\"; } }\n",
     );
 
     let spec = ArchSpec::from_json_str(&std::fs::read_to_string(root.join("docs/arch.json")).unwrap()).unwrap();
@@ -206,7 +206,7 @@ namespace Nc.Storage {
     .unwrap();
     let bad_ui = scan_csharp_source(
         "src/Ui/LeakyView.cs",
-        "using Microsoft.Data.Sqlite;\nnamespace Nc.Ui { public class LeakyView { private SqliteConnection _c; } }\n",
+        "using Microsoft.Data.Sqlite;\nnamespace Demo.Ui { public class LeakyView { private SqliteConnection _c; } }\n",
     )
     .unwrap();
     let bad_calc = scan_csharp_source(

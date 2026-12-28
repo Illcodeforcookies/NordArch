@@ -43,7 +43,7 @@ fn axaml_file(path: &str, src: &str) -> ObservedFile {
 fn csproj_monorepo_spec() -> ArchSpec {
     let raw = r#"{
       "schema_version": 1,
-      "meta": { "project": "NordCivilProto", "languages": ["csharp"], "roots": ["src"] },
+      "meta": { "project": "DemoCsProto", "languages": ["csharp"], "roots": ["src"] },
       "rules": {
         "max_file_lines": 600,
         "allow_cycles": false,
@@ -54,16 +54,16 @@ fn csproj_monorepo_spec() -> ArchSpec {
       },
       "zones": [
         { "id": "shared", "name": "Delad", "layer": 0, "allowed_deps": [], "display": "bus" },
-        { "id": "civil",  "name": "Civil", "layer": 1, "allowed_deps": ["shared"] },
+        { "id": "app",    "name": "App",   "layer": 1, "allowed_deps": ["shared"] },
         { "id": "geo",    "name": "Geo",   "layer": 1, "allowed_deps": ["shared"] },
-        { "id": "io_mod", "name": "IO",    "layer": 2, "allowed_deps": ["shared", "civil"] }
+        { "id": "io_mod", "name": "IO",    "layer": 2, "allowed_deps": ["shared", "app"] }
       ],
       "blocks": [
         { "id": "shared_geom", "zone": "shared", "status": "active", "tags": ["pure"], "summary": "Delad geometri", "paths": ["src/SharedGeom/*.cs"] },
-        { "id": "civil_core",  "zone": "shared", "status": "active", "tags": ["pure"], "summary": "Civil kärna",    "paths": ["src/CivilCore/*.cs"] },
+        { "id": "shared_core", "zone": "shared", "status": "active", "tags": ["pure"], "summary": "Delad kärna",    "paths": ["src/SharedCore/*.cs"] },
         { "id": "extra_mod",   "zone": "shared", "status": "active", "tags": ["pure"], "summary": "Extra modul",    "paths": ["src/ExtraMod/*.cs"] },
-        { "id": "nord_civil",  "zone": "civil",  "status": "active", "tags": ["pure"], "summary": "NordCivil",      "paths": ["src/NordCivil/**/*.cs"] },
-        { "id": "nord_geo",    "zone": "geo",    "status": "active", "tags": ["pure"], "summary": "NordGeo",        "paths": ["src/NordGeo/**/*.cs"] },
+        { "id": "demo_app",    "zone": "app",    "status": "active", "tags": ["pure"], "summary": "DemoApp",        "paths": ["src/DemoApp/**/*.cs"] },
+        { "id": "demo_geo",    "zone": "geo",    "status": "active", "tags": ["pure"], "summary": "DemoGeo",        "paths": ["src/DemoGeo/**/*.cs"] },
         { "id": "forbidden",   "zone": "io_mod", "status": "active", "tags": ["io"],   "summary": "IO-modul",       "paths": ["src/Forbidden/*.cs"] }
       ]
     }"#;
@@ -85,8 +85,8 @@ fn csproj_scope_isolates_sibling_projects_handles_using_elements_and_invalidates
         "namespace Demo.SharedGeom;\npublic record struct Point2D(double X, double Y);\npublic static class GeomMath { public static double Clamp(double v) => v < 0 ? 0 : v; }\n",
     );
     write_utf8(
-        &root.join("src/CivilCore/CivilCore.cs"),
-        "namespace Demo.CivilCore;\npublic class RoadRule { public int Code => 1; }\n",
+        &root.join("src/SharedCore/SharedCore.cs"),
+        "namespace Demo.SharedCore;\npublic class CoreRule { public int Code => 1; }\n",
     );
     write_utf8(
         &root.join("src/ExtraMod/ExtraMod.cs"),
@@ -97,7 +97,7 @@ fn csproj_scope_isolates_sibling_projects_handles_using_elements_and_invalidates
         "namespace Demo.Forbidden;\npublic class SecretGate {}\n",
     );
     write_utf8(
-        &root.join("src/NordCivil/NordCivil.csproj"),
+        &root.join("src/DemoApp/DemoApp.csproj"),
         r#"<Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <Using Include="Demo.SharedGeom" />
@@ -110,33 +110,33 @@ fn csproj_scope_isolates_sibling_projects_handles_using_elements_and_invalidates
 "#,
     );
     write_utf8(
-        &root.join("src/NordCivil/Common/GlobalUsings.cs"),
-        "global using Demo.CivilCore;\n",
+        &root.join("src/DemoApp/Common/GlobalUsings.cs"),
+        "global using Demo.SharedCore;\n",
     );
     write_utf8(
-        &root.join("src/NordCivil/Services/RoadCalc.cs"),
-        r#"namespace Demo.NordCivil;
-public class RoadCalc
+        &root.join("src/DemoApp/Services/MainCalc.cs"),
+        r#"namespace Demo.DemoApp;
+public class MainCalc
 {
-    public Pt2 Run(RoadRule rule) => new Pt2(Clamp(rule.Code), 0);
+    public Pt2 Run(CoreRule rule) => new Pt2(Clamp(rule.Code), 0);
 }
 "#,
     );
     write_utf8(
-        &root.join("src/NordCivil/PureLeaf.cs"),
-        "namespace Demo.NordCivil;\npublic class PureLeaf { public int Ok() => 1; }\n",
+        &root.join("src/DemoApp/PureLeaf.cs"),
+        "namespace Demo.DemoApp;\npublic class PureLeaf { public int Ok() => 1; }\n",
     );
     write_utf8(
-        &root.join("src/NordCivil/ExtraClient.cs"),
-        "namespace Demo.NordCivil;\npublic class ExtraClient { public int Go() => ExtraHelper.Ping(); }\n",
+        &root.join("src/DemoApp/ExtraClient.cs"),
+        "namespace Demo.DemoApp;\npublic class ExtraClient { public int Go() => ExtraHelper.Ping(); }\n",
     );
     write_utf8(
-        &root.join("src/NordGeo/NordGeo.csproj"),
+        &root.join("src/DemoGeo/DemoGeo.csproj"),
         "<Project Sdk=\"Microsoft.NET.Sdk\"></Project>\n",
     );
     write_utf8(
-        &root.join("src/NordGeo/GeoService.cs"),
-        "namespace Demo.NordGeo;\npublic class GeoService { public object Make() => new RoadRule(); }\n",
+        &root.join("src/DemoGeo/GeoService.cs"),
+        "namespace Demo.DemoGeo;\npublic class GeoService { public object Make() => new CoreRule(); }\n",
     );
 
     let cache_path = root.join(".nordarch/observed.json");
@@ -148,28 +148,28 @@ public class RoadCalc
     assert_eq!(eval1.report.yellow_count, 0, "Fynd: {:?}", eval1.report.findings);
     assert!(!eval1.files.iter().any(|f| f.path.ends_with(".csproj")));
 
-    // RoadCalc.cs i syskonundermapp använder både GlobalUsings.cs (i Common/) och .csproj <Using>
+    // MainCalc.cs i syskonundermapp använder både GlobalUsings.cs (i Common/) och .csproj <Using>
     assert!(eval1.file_edges.iter().any(|e| {
-        e.from == "src/NordCivil/Services/RoadCalc.cs" && e.to == "src/CivilCore/CivilCore.cs"
+        e.from == "src/DemoApp/Services/MainCalc.cs" && e.to == "src/SharedCore/SharedCore.cs"
     }));
     assert!(eval1.file_edges.iter().any(|e| {
-        e.from == "src/NordCivil/Services/RoadCalc.cs" && e.to == "src/SharedGeom/Geom.cs"
+        e.from == "src/DemoApp/Services/MainCalc.cs" && e.to == "src/SharedGeom/Geom.cs"
     }));
 
     // Ärvda global usings får INTE skapa falska kanter från PureLeaf.cs
-    assert!(!eval1.file_edges.iter().any(|e| e.from == "src/NordCivil/PureLeaf.cs"));
+    assert!(!eval1.file_edges.iter().any(|e| e.from == "src/DemoApp/PureLeaf.cs"));
 
-    // NordCivil GlobalUsings.cs får INTE läcka till NordGeo
+    // DemoApp GlobalUsings.cs får INTE läcka till DemoGeo
     assert!(!eval1.file_edges.iter().any(|e| {
-        e.from == "src/NordGeo/GeoService.cs" && e.to == "src/CivilCore/CivilCore.cs"
+        e.from == "src/DemoGeo/GeoService.cs" && e.to == "src/SharedCore/SharedCore.cs"
     }));
 
-    // Ändra NordCivil.csproj utan att röra .cs-filer -> cachen måste invalideras och lösa ExtraHelper
+    // Ändra DemoApp.csproj utan att röra .cs-filer -> cachen måste invalideras och lösa ExtraHelper
     assert!(!eval1.file_edges.iter().any(|e| {
-        e.from == "src/NordCivil/ExtraClient.cs" && e.to == "src/ExtraMod/ExtraMod.cs"
+        e.from == "src/DemoApp/ExtraClient.cs" && e.to == "src/ExtraMod/ExtraMod.cs"
     }));
     write_utf8(
-        &root.join("src/NordCivil/NordCivil.csproj"),
+        &root.join("src/DemoApp/DemoApp.csproj"),
         r#"<Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <Using Include="Demo.SharedGeom;Demo.ExtraMod" />
@@ -184,7 +184,7 @@ public class RoadCalc
     let eval2 = evaluate_architecture(&spec, &snap2.files, true).unwrap();
     assert!(
         eval2.file_edges.iter().any(|e| {
-            e.from == "src/NordCivil/ExtraClient.cs" && e.to == "src/ExtraMod/ExtraMod.cs"
+            e.from == "src/DemoApp/ExtraClient.cs" && e.to == "src/ExtraMod/ExtraMod.cs"
         }),
         "Ny <Using Include> i .csproj måste slå igenom via cache: {:?}",
         eval2.file_edges
@@ -192,7 +192,7 @@ public class RoadCalc
 
     // En fil som själv deklarerar `global using Demo.Forbidden;` måste få rött brott
     write_utf8(
-        &root.join("src/NordCivil/BadGlobal.cs"),
+        &root.join("src/DemoApp/BadGlobal.cs"),
         "global using Demo.Forbidden;\n",
     );
     let snap3 = load_or_scan_project(root, &spec, Some(&cache_path)).unwrap();

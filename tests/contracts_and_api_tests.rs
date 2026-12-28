@@ -168,10 +168,10 @@ mod tests {
 #[test]
 fn csharp_extracts_public_contracts_and_excludes_test_attrs() {
     let src = r#"
-namespace NordCivil.Core;
+namespace DemoApp.Core;
 
 /// <summary>Beräknar vägprofil för å/ä/ö.</summary>
-public interface IRoadCalc
+public interface ICalcEngine
 {
     double ComputeLength(int count);
 }
@@ -180,7 +180,7 @@ public record RoadPoint(double X, double Y);
 
 public enum RoadStatus { Ready, Blocked }
 
-public class RoadCalc : IRoadCalc
+public class CalcEngine : ICalcEngine
 {
     public const int MaxPoints = 500;
     private int _hidden;
@@ -188,7 +188,7 @@ public class RoadCalc : IRoadCalc
     /// <summary>Aktuellt namn.</summary>
     public string Name { get; set; } = "";
 
-    public RoadCalc(string name) { Name = name; }
+    public CalcEngine(string name) { Name = name; }
 
     public double ComputeLength(int count) => count * 1.5;
 
@@ -201,10 +201,10 @@ public class RoadCalc : IRoadCalc
 internal class InternalOnly {}
 "#;
 
-    let res = scan_csharp_source("src/RoadCalc.cs", src).expect("cs scan");
+    let res = scan_csharp_source("src/CalcEngine.cs", src).expect("cs scan");
     assert!(!res.contracts.iter().any(|c| c.name == "InternalOnly"));
 
-    let iface = find_contract(&res.contracts, "IRoadCalc");
+    let iface = find_contract(&res.contracts, "ICalcEngine");
     assert_eq!(iface.kind, ContractKind::Interface);
     assert_eq!(iface.line, 5);
     assert_eq!(iface.doc.as_deref(), Some("Beräknar vägprofil för å/ä/ö."));
@@ -218,12 +218,12 @@ internal class InternalOnly {}
     assert_eq!(enm.kind, ContractKind::Enum);
     assert_eq!(enm.members.len(), 2);
 
-    let cls = find_contract(&res.contracts, "RoadCalc");
+    let cls = find_contract(&res.contracts, "CalcEngine");
     assert_eq!(cls.kind, ContractKind::Class);
     assert_eq!(cls.line, 14);
     assert!(cls.members.iter().any(|m| m.name == "MaxPoints" && m.kind == ContractKind::Const && m.line == 16));
     assert!(cls.members.iter().any(|m| m.name == "Name" && m.kind == ContractKind::Property && m.line == 20 && m.doc.as_deref() == Some("Aktuellt namn.")));
-    assert!(cls.members.iter().any(|m| m.name == "RoadCalc" && m.kind == ContractKind::Method && m.line == 22));
+    assert!(cls.members.iter().any(|m| m.name == "CalcEngine" && m.kind == ContractKind::Method && m.line == 22));
     assert!(cls.members.iter().any(|m| m.name == "ComputeLength" && m.kind == ContractKind::Method && m.line == 24));
     assert!(!cls.members.iter().any(|m| m.name == "_hidden" || m.name == "Helper" || m.name == "TestOnlyMethod"));
 }

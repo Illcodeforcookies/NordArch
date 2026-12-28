@@ -23,7 +23,9 @@ TestResults/
 logs/
 .cache/
 user-settings.json
-.agents/hooks/.last-stop-check
+# Lokala maskinspecifika AI-regler & säkerhetshooks (för andra användare: se templates/agent-starter/)
+.agents/
+AGENTS.md
 
 # NordArch (lokal kodcache och worktree-förslag får aldrig checkas in i Git)
 .nordarch/
