@@ -6,7 +6,7 @@
   - Startade `D:\Projects\NordArch` från `D:\Projects\_ProjektMall` med säkerhetshooks, dubbel oberoende granskning och verifieringsskript anpassat för Rust + byggfri HTML5/CSS/JS (`ui/`).
   - Bytte projektnamn från arbetsnamnet `NorthMap` till `NordArch` för skarpare profil bredvid `NorthImprove` och `NordPillar`.
   - Lät **`docs/arch.json`** vara NordArchs egen maskinläsbara sanning för moduler och byggklossar redan från Dag 1 (`docs/ARKITEKTUR.md` hålls tunn för att undvika dubbel bokföring).
-  - Låste hela **`D:\Projects\NordCivil*`-familjen** (mest kritiska projektet — får aldrig röras förrän NordArch är färdigt), `NorthImprove`, `NordPillar`, `_ProjektMall` och `_Ideer` som strikt skrivskyddade i regler och hooks.
+  - Låste skyddade externa projektmappar, `NorthImprove`, `NordPillar`, `_ProjektMall` och `_Ideer` som strikt skrivskyddade i regler och hooks.
 
 - **D2 (2026-12-17) — Låsta vägval från förstudien (`utforska-forst` Steg 1–4):**
   - **1B (Låsta zoner + Sidovärldsskydd + Gult Morgonfack):** `docs/arch.json` lagrar bara avsikt och regler; privat filsplit i godkänd kloss ger Grönt, regelbrott/cirkel/`> 600` rader ger Rött, okänd ny fil ger Gult (Rött vid `--strict`).
@@ -63,7 +63,7 @@
   - Implementerade de övriga 3 One-Page-linserna (**Flöden**, **Kantfall**, **Byggklossar**) med SV/EN och atomisk kantfallsredigering i `ui/lenses.js` + `ui/i18n_lenses.js`, samt 4 fullständiga färgteman (`default`, `dark`, `high_contrast`, `colorblind`) i `ui/styles.css` + `ui/canvas_theme.js` (med `#btn-theme` bevarad för 1-klicks `default ↔ colorblind`).
   - Lade till skrivskyddat Git-spöklager (`GET /api/diff?base=<ref>`, `nordarch ui --base <ref>`, streckade `−`-spökpilar till/från borttagna spökklossar utan överlapp, `+`/`Δ`/`+✕`-brickor och Före/Efter-röntgen i sidopanelen) samt dokumenterade den 100 % löskopplade `NorthImprove`-svitkopplingen i `docs/NORTHIMPROVE_SUITE.md`.
 
-- **D12 (2026-12-17) — Etapp 10: NordCivil-skärpning med `.csproj`-scope, flerdels-`partial` & Avalonia `.axaml`-skanner:**
+- **D12 (2026-12-17) — Etapp 10: C#/.NET-skärpning med `.csproj`-scope, flerdels-`partial` & Avalonia `.axaml`-skanner:**
   - Utökade `scanner_cs`-klossen utan nya tredjepartsberoenden (`src/scanner_cs_proj.rs` + `src/scanner_cs_axaml.rs`): parsar `<Using Include/Remove/Static/Alias />` direkt ur `.csproj` och kopplar C#-filer till närmaste ovanliggande `.csproj`-mapp (`cs_proj` + `OBSERVED_SCANNER_VERSION = 5`) i både vanlig skanning, `init` och `load_git_baseline`.
   - Avgränsade `global using` per `.csproj`-projekt i `src/analyzer_resolve_cs.rs` så syskonprojekt aldrig läcker in i varandra och undermappar (t.ex. `Common/GlobalUsings.cs`) täcker hela sitt projekt utan att skapa falska pilar från filer som inte använder namnrymden eller dess `cs_static_member`.
   - Skyddade flerdels `partial class` (4–9+ filer) i samma kloss mot falska cirkelkanter (`cs_partial`), prioriterade `.axaml.cs` efter `.cs` vid huvudfilsval och expanderade `compute_impact` (`src/analyzer_path.rs`) över klassens samtliga `partial`-filer utan att spamma syskonfilerna.
@@ -116,7 +116,7 @@
 - **D21 (2026-12-18) — Vardagsvänlig skrivbordsapp, 1-klicks förhandsvisning, polyglot-gruppering & avslutande 3:1-städning (Etapp 17–18C + 20):**
   - Lade till skrivskyddad mapputforskare (`/api/projects/browse`, `ui/project_modal.js`) och 1-klicks skrivskyddad in-memory förhandsvisning utan `docs/arch.json` (vid både UI-start i ny mapp och projektbyte via utforskaren, med `0` skrivna filer i målmappen), samt användarval av standardwebbläsare (`UserPrefsSpec.browser` i `src/local_server_browser.rs`, välkomstdialog vid första riktiga starten).
   - Lade till terminalfri Windows-startare (`src/main_app.rs` → `nordarch-app.exe` via `[[bin]]` i `Cargo.toml` med omsättnings-säker `/api/bye` 3 s efter stängt webbläsarfönster) och uppdaterade `scripts/install.ps1` (samt valfri `-CreateShortcut`).
-  - Rättade polyglot-gruppering i `src/analyzer_init_blocks.rs` till tre-stegs pipeline (`Rust crates` → `C#/.csproj` inkl. `apps/*/src/*` & `tools/*` → övriga filer) med exakt tokenmatchning för ingångsklossar (`has_entry_token`) och `facade: None` för C#-projekt (`1 687 → 30` klossar och `5 389 → 0` falska `facade_bypass` på `NordCivil`).
+  - Rättade polyglot-gruppering i `src/analyzer_init_blocks.rs` till tre-stegs pipeline (`Rust crates` → `C#/.csproj` inkl. `apps/*/src/*` & `tools/*` → övriga filer) med exakt tokenmatchning för ingångsklossar (`has_entry_token`) och `facade: None` för C#-projekt (`1 687 → 30` klossar och `5 389 → 0` falska `facade_bypass` på stort C#-referensprojekt).
   - Införde `SymbolRefIndex` (`src/analyzer_refs.rs`) i `compute_refs_report`, `UsagesContext` (`src/analyzer_tips.rs`) och delad kontext i `compute_block_contracts_bundle` (`src/analyzer_api.rs`) samt genomförde avslutande 3:1-städning och dubbelgranskning (`0 / 3`).
 
 - **D22 (2026-12-18) — 1-klicks projektaktivering & interaktiv teckenförklaring:**
@@ -172,7 +172,7 @@
   - Noll nya tredjepartspaket. 3:1-räknare → `3 / 3` (följs direkt av 3:1-städrunda: `ui/panel_overview.js`, delad `load_git_baseline_and_current` i `local_server_insights.rs`, borttagen `_match_sig`-platshållare, stavfel `källkodsrader`, och 20 s TCP-timeout i 3 server-tester → `0 / 3`).
 
 - **D33 (2026-12-22) — Etapp 26 (Fas 7.3): NordArch `1.0.0`, ikon 3A, noll-crate Win32-resurser & Inno Setup 6 på `D:\`:**
-  - Höjde `Cargo.toml` till **`1.0.0`** när samtliga Fas 1–7-etapper passerat dubbelgranskning och generalprov på `NorthImprove`, `NordPillar` och `NordCivil`.
+  - Höjde `Cargo.toml` till **`1.0.0`** när samtliga Fas 1–7-etapper passerat dubbelgranskning och generalprov på `NorthImprove`, `NordPillar` och stort C#-referensprojekt.
   - Lade till svit-matchande ikon **3A (Kolonnaden — sten & guld)** med den kompakta vita/guldiga svit-pilen (`ui/favicon.svg` inbäddad via `STATIC_ASSETS` i `src/local_server.rs`, samt 6-storlekars `packaging/nordarch.ico` i `16, 24, 32, 48, 64, 256 px` genererad deterministiskt av `scripts/generate_icon.py` med ren Python stdlib och 4×4-supersampling).
   - Bäddade in ikon och `VERSIONINFO` (`ProductVersion = 1.0.0`) i både `nordarch.exe` och `nordarch-app.exe` med **0 nya tredjepartscrates**: `build.rs` letar upp Windows SDK:s `rc.exe`, kompilerar `packaging/nordarch.rc` till `nordarch.res` och länkar enbart mot binärerna via `cargo:rustc-link-arg-bins=...`.
   - Utökade `is_cleanup_ignored_file` i `src/analyzer_cleanup.rs` med `.svg` (jämte `.html`/`.css`) så statiska UI-resurser som `favicon.svg` aldrig ger falska träffar i `nordarch cleanup` (`0/0/0/0`).

@@ -42,7 +42,7 @@
   5. **Skala & ren layout:** **≥ 60 FPS** zoom/pan/`Ctrl+K` och **0 överlappande rutor** på syntetisk 500-nodersfil.
 - **Skyddade facit- och referensvägar:**
   - `tests/`, `scripts/verify-release.ps1`, `.agents/hooks/`.
-  - Strikta skrivskyddade syskonprojekt: hela `D:\Projects\NordCivil*`-familjen (får aldrig röras), `D:\Projects\NorthImprove`, `D:\Projects\NordPillar`, `D:\Projects\_ProjektMall`, `D:\Projects\_Ideer`.
+  - Strikta skrivskyddade syskonprojekt: externa referens- och produktionsprojekt (får aldrig röras), `D:\Projects\NorthImprove`, `D:\Projects\NordPillar`, `D:\Projects\_ProjektMall`, `D:\Projects\_Ideer`.
 
 ---
 
@@ -69,16 +69,16 @@
    - `nordarch init` för automatisk startkarta, lättviktigt dokumentindex (`docs` i `docs/arch.json`, sökbart i `find` + `Ctrl+K`, visat på Klosskortet och med i AI-uppdrag, trasig-länk-varning i `check` — aldrig som brus på Stadsplanen), central språkväxlare `SV / EN` i UI + `--lang sv|en` i CLI/AI-uppdrag samt färdig agent-/hook-mall. *(3:1-städrunda körs direkt efter Etapp 6 när räknaren når `3 / 3`!)*
 7. **Etapp 7 (Fas 2.2) — Skrivande atomiska snabbknappar & CLI**
    - Atomiska `block add/update`, `drift approve/reject`, `matrix set` och `proposal add` i CLI + de 3 skrivande snabbknapparna i sidopanelen (inaktiverade i skrivskyddat `--root`-läge).
-8. **Etapp 8 (Fas 2.3) — Fler språkskannrar & storskaliga projekt (`NordCivil`-redo)**
+8. **Etapp 8 (Fas 2.3) — Fler språkskannrar & storskaliga projekt (storskaliga C#-/.NET-projekt)**
    - Exakta AST-skannrar för C# och TypeScript/JavaScript (ren Rust, endast MIT/Apache-2.0/BSD/ISC-crates) + `includes`-filsplit i `docs/arch.json` för 200–500+ filer under `< 50 ms`.
 9. **Etapp 9 (Fas 2.4) — Övriga 3 One-Page-linser, Git-spöklager & `NorthImprove`-svitkoppling**
    - *Flödespartitur*, *Kantfallsmatris* och *Byggkloss-katalog* (UI + `flow`/`matrix`-CLI), Git-worktree spöklager (Före/Efter-röntgen mot `main`), extra färgteman samt löskopplad svitintegration med `NorthImprove` via `docs/arch.json`.
 
-### Fas 3 — NordCivil-skärpning, Kontraktskort & levande sidoskärm
+### Fas 3 — C#/.NET-skärpning, Kontraktskort & levande sidoskärm
 *(Körs i 3:1-rytm från `0 / 3` -> städrunda efter Etapp 12. Medvetet bortvalt som standard: ingen automatisk generering av tomma startkodfiler vid `+ Ny planerad kloss`, för att undvika tomma skal/skräpfiler. Inga specialkommentarer krävs i källkod.)*
 
-10. **Etapp 10 (Fas 3.1) — NordCivil-skärpning: C# `.csproj`, flerdels-`partial` & Avalonia `.axaml`**
-    - `global using` per närmaste `.csproj`-mapp inkl. `<Using Include/Remove/Static/Alias />` direkt ur `.csproj` (0 läckage mellan syskonprojekt som `NordCivil` och `NordGeo`; inga falska pilar för ärvda oanvända global usings).
+10. **Etapp 10 (Fas 3.1) — C#/.NET-skärpning: C# `.csproj`, flerdels-`partial` & Avalonia `.axaml`**
+    - `global using` per närmaste `.csproj`-mapp inkl. `<Using Include/Remove/Static/Alias />` direkt ur `.csproj` (0 läckage mellan syskonprojekt i samma lösning; inga falska pilar för ärvda oanvända global usings).
     - Skarp `partial`-hantering över 4–9 filer inkl. `<Typ>.axaml.cs` som huvudfil, 0 skencirklar mellan partial-syskon i samma klass och komplett sprängradie (`impact`) även när en delfil anges.
     - Lättviktig, 100 % deterministisk Avalonia `.axaml`-läsare (ren Rust, 0 nya crates) för `x:Class`, `x:DataType` och egna `xmlns:`-kontroller (`using:` / `clr-namespace:`) samt `nordarch init`-stöd.
 11. **Etapp 11 (Fas 3.2) — Kontraktskort (publika signaturer & radnummer) och smartare AI-uppdrag**
@@ -95,7 +95,7 @@
 
 13. **Etapp 13 (Fas 4.1) — Vardagsstart (`PATH` & `nordarch setup`), Projektväxlare, C#-lösningar (`.sln`) & Färgteman**
     - 1-klicks installation av `nordarch.exe` på Windows `PATH` + `nordarch setup` (dry-run som standard, `--write` atomiskt) som på sekunder kopplar in `docs/arch.json`, NordArch-regeln i `AGENTS.md` och stopp-hook i valfritt projekt.
-    - Projektväxlare i UI:t (snabbväxling mellan senaste/registrerade projekt som `NordCivil`, `NorthImprove`, `NordPillar` och `NordArch`) samt `.sln`/multi-projekt-stöd så gränser och beroenden mellan delprojekt i samma C#-lösning syns tydligt.
+    - Projektväxlare i UI:t (snabbväxling mellan senaste/registrerade projekt mellan lokala projekt) samt `.sln`/multi-projekt-stöd så gränser och beroenden mellan delprojekt i samma C#-lösning syns tydligt.
     - Komplett färgpalett-lyft i UI:t med **Obsidian Charcoal** som förvalt Dark Mode-standardtema och samtliga 5 nya teman inbyggda (*Obsidian Charcoal*, *Nordic Pine & Brass*, *Nordic Slate*, *Nordic Blueprint* och ljust *Nordic Paper*) jämte högkontrast & färgblind-säkert läge, användarsparat temaval över projekt samt lugna klossramar så gula/röda problem sticker ut direkt.
 14. **Etapp 14 (Fas 4.2) — 1-anrops AI-brief (`nordarch brief`), Testkoppling & *"Var klipper jag cirkeln billigast?"***
     - Riktat kommando `nordarch brief <kloss>` (`--max-tokens`, `--json`, `SV/EN`, `< 50 ms`) som fungerar som en deterministisk uppdrags-router och i ett enda anrop samlar klossens ansvar, grannkontrakt, kopplade dokument, kloss-lärdomar, öppna kantfall och relevanta tester.
@@ -109,7 +109,7 @@
     - Lättviktig, deterministisk hälsotrend (utveckling över tid/Git-historik för cirklar, röda/gula fynd, långa filer och kopplingsgrad) i CLI och enkel tidslinje-vy för både människan och `NorthImprove`-loopen.
     - 1-klicks export av Stadsplanen till ren **PNG / SVG** (UI + CLI) för handover, dokumentation och snabb visning.
 
-### Fas 5 — Utökade språk & lagringsregler (`NordCivil` SQL-sparformat)
+### Fas 5 — Utökade språk & lagringsregler (SQLite/PostgreSQL-sparformat)
 17. **Etapp 20 (Fas 5.1) — Rent Rust-stöd för SQLite 3 & PostgreSQL + C# databas-/injektionsvakt**
     - Fristående `.sql`-skanner (`scanner_sql` + `analyzer_resolve_sql`) för tabeller, kolumner, vyer, index, triggers, funktioner, CTE:er, migreringar (`ALTER TABLE`) och FK-cirklar.
     - C#-analys för `Microsoft.Data.Sqlite`, `Npgsql` m.fl. samt inbäddad SQL med automatisk kant till SQL-schema, hård `unsafe_sql`-spärr (fångar interpolering `$"..."`, dynamisk `+`-sammanslagning och `string.Format`, godkänner `@param`/`$1`) och lagringsisoleringsregeln `sql_allowed_tags` (`[sql_boundary]`).

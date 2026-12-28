@@ -28,9 +28,9 @@ fn long_cs_body(ns: &str, cls: &str, other_cls: &str) -> String {
     s
 }
 
-fn write_clipper_fixture(root: &Path, exclude_clipper: bool) {
-    let excl = if exclude_clipper {
-        r#""exclude_paths": ["src/Mangd.Clipper2/**"],"#
+fn write_vendor_fixture(root: &Path, exclude_vendor: bool) {
+    let excl = if exclude_vendor {
+        r#""exclude_paths": ["src/ThirdParty.VendorLib/**"],"#
     } else {
         ""
     };
@@ -40,7 +40,7 @@ fn write_clipper_fixture(root: &Path, exclude_clipper: bool) {
             r#"{{
   "schema_version": 1,
   "meta": {{
-    "project": "ClipperDemo",
+    "project": "VendorDemo",
     "languages": ["csharp"],
     "roots": ["src"],
     {excl}
@@ -60,7 +60,7 @@ fn write_clipper_fixture(root: &Path, exclude_clipper: bool) {
       "zone": "core",
       "status": "active",
       "summary": "Egen geometrimodul",
-      "paths": ["src/Mangd.Geometry/**/*.cs"]
+      "paths": ["src/Demo.Geometry/**/*.cs"]
     }}
   ]
 }}"#
@@ -68,20 +68,20 @@ fn write_clipper_fixture(root: &Path, exclude_clipper: bool) {
         .replace(",\n    \"dummy\": 0", ""),
     );
     write_utf8(
-        &root.join("src/Mangd.Clipper2/Mangd.Clipper2.csproj"),
+        &root.join("src/ThirdParty.VendorLib/ThirdParty.VendorLib.csproj"),
         "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup></Project>\n",
     );
     write_utf8(
-        &root.join("src/Mangd.Clipper2/A.cs"),
-        &long_cs_body("Clipper2Lib", "ClipperA", "ClipperB"),
+        &root.join("src/ThirdParty.VendorLib/A.cs"),
+        &long_cs_body("VendorLib", "VendorA", "VendorB"),
     );
     write_utf8(
-        &root.join("src/Mangd.Clipper2/B.cs"),
-        &long_cs_body("Clipper2Lib", "ClipperB", "ClipperA"),
+        &root.join("src/ThirdParty.VendorLib/B.cs"),
+        &long_cs_body("VendorLib", "VendorB", "VendorA"),
     );
     write_utf8(
-        &root.join("src/Mangd.Geometry/Offset.cs"),
-        "using Clipper2Lib;\nnamespace Mangd.Geometry;\npublic class OffsetTool { public int Run() => 1; }\n",
+        &root.join("src/Demo.Geometry/Offset.cs"),
+        "using VendorLib;\nnamespace Demo.Geometry;\npublic class OffsetTool { public int Run() => 1; }\n",
     );
     write_utf8(
         &root.join("src/NewFeature/Extra.cs"),
@@ -123,12 +123,12 @@ fn schema_backcompat_normalization_and_security_validation() {
 
     let raw_norm = raw_min.replace(
         r#""roots": ["src"]"#,
-        r#""roots": ["src"], "exclude_paths": ["src\\Vendor\\", "./src/Clipper2/**", "src/Clipper2/**"]"#,
+        r#""roots": ["src"], "exclude_paths": ["src\\Vendor\\", "./src/VendorLib/**", "src/VendorLib/**"]"#,
     );
     let parsed_norm = ArchSpec::from_json_str(&raw_norm).unwrap().normalized();
     assert_eq!(
         parsed_norm.meta.exclude_paths,
-        vec!["src/Clipper2/**", "src/Vendor"]
+        vec!["src/Vendor", "src/VendorLib/**"]
     );
 
     for bad in ["../outside/**", "/etc/**", "C:/Temp/**", ".", "**", "src/[bad", "  "] {
@@ -151,10 +151,10 @@ fn schema_backcompat_normalization_and_security_validation() {
 #[test]
 fn exclude_matcher_patterns_and_dir_pruning() {
     let m = ExcludeMatcher::from_patterns(&[
-        "src/Mangd.Clipper2/**".to_string(),
+        "src/ThirdParty.VendorLib/**".to_string(),
         "vendor/BareDir".to_string(),
         "vendor/TrailDir/".to_string(),
-        "**/Clipper2/**".to_string(),
+        "**/VendorLib/**".to_string(),
         "**/*.g.cs".to_string(),
         "src/ThirdParty/*.cs".to_string(),
         "src/Vendored/**/*".to_string(),
@@ -162,20 +162,20 @@ fn exclude_matcher_patterns_and_dir_pruning() {
     ])
     .unwrap();
 
-    assert!(m.is_excluded("src/Mangd.Clipper2/A.cs"));
-    assert!(m.is_excluded("src/Mangd.Clipper2/Sub/Deep.cs"));
-    assert!(m.is_excluded_dir("src/Mangd.Clipper2"));
-    assert!(m.is_excluded_dir("src/Mangd.Clipper2/Sub"));
-    assert!(!m.is_excluded("src/Mangd.Clipper2Extra/Keep.cs"));
-    assert!(!m.is_excluded_dir("src/Mangd.Clipper2Extra"));
+    assert!(m.is_excluded("src/ThirdParty.VendorLib/A.cs"));
+    assert!(m.is_excluded("src/ThirdParty.VendorLib/Sub/Deep.cs"));
+    assert!(m.is_excluded_dir("src/ThirdParty.VendorLib"));
+    assert!(m.is_excluded_dir("src/ThirdParty.VendorLib/Sub"));
+    assert!(!m.is_excluded("src/ThirdParty.VendorLibExtra/Keep.cs"));
+    assert!(!m.is_excluded_dir("src/ThirdParty.VendorLibExtra"));
 
     assert!(m.is_excluded("vendor/BareDir/file.cs"));
     assert!(m.is_excluded_dir("vendor/BareDir"));
     assert!(m.is_excluded("vendor/TrailDir/sub/file.cs"));
     assert!(m.is_excluded_dir("vendor/TrailDir"));
 
-    assert!(m.is_excluded("Clipper2/A.cs"));
-    assert!(m.is_excluded("external/Clipper2/Sub/B.cs"));
+    assert!(m.is_excluded("VendorLib/A.cs"));
+    assert!(m.is_excluded("external/VendorLib/Sub/B.cs"));
     assert!(m.is_excluded("src/Gen/Model.g.cs"));
     assert!(m.is_excluded("src/ThirdParty/Top.cs"));
     assert!(!m.is_excluded("src/ThirdParty/Sub/Keep.cs"));
@@ -191,10 +191,10 @@ fn exclude_matcher_patterns_and_dir_pruning() {
 }
 
 #[test]
-fn clipper2_scenario_scan_rules_cleanup_fingerprint_cache_and_readonly_cli() {
-    let tmp = TempDirGuard::new("exclude_clipper");
+fn vendorlib_scenario_scan_rules_cleanup_fingerprint_cache_and_readonly_cli() {
+    let tmp = TempDirGuard::new("exclude_vendor");
     let root = tmp.path();
-    write_clipper_fixture(root, true);
+    write_vendor_fixture(root, true);
 
     let cache_dir = TempDirGuard::new("exclude_cache");
     let cache_file = cache_dir.path().join("observed.json");
@@ -203,11 +203,11 @@ fn clipper2_scenario_scan_rules_cleanup_fingerprint_cache_and_readonly_cli() {
     let spec = load_arch_spec_in_root(root, &arch_path).unwrap();
     let snap = load_or_scan_project(root, &spec, Some(&cache_file)).unwrap();
     assert!(
-        snap.files.iter().all(|f| !f.path.contains("Clipper2")),
-        "Clipper2-filer ska inte skannas: {:?}",
+        snap.files.iter().all(|f| !f.path.contains("VendorLib")),
+        "VendorLib-filer ska inte skannas: {:?}",
         snap.files
     );
-    assert!(snap.cs_projects.iter().all(|p| !p.path.contains("Clipper2")));
+    assert!(snap.cs_projects.iter().all(|p| !p.path.contains("VendorLib")));
 
     let analysis = evaluate_architecture_full(&spec, &snap.files, &snap.docs, &[], false).unwrap();
     assert_eq!(analysis.report.red_count, 0, "{:?}", analysis.report.findings);
@@ -231,26 +231,26 @@ fn clipper2_scenario_scan_rules_cleanup_fingerprint_cache_and_readonly_cli() {
     assert!(cleanup
         .unused_files
         .iter()
-        .all(|u| !u.path.contains("Clipper2")));
+        .all(|u| !u.path.contains("VendorLib")));
     assert!(cleanup
         .unused_symbols
         .iter()
-        .all(|u| !u.path.contains("Clipper2")));
+        .all(|u| !u.path.contains("VendorLib")));
 
     let ui_model = compute_ui_model(&analysis, None);
-    assert_eq!(ui_model.exclude_paths, vec!["src/Mangd.Clipper2/**"]);
+    assert_eq!(ui_model.exclude_paths, vec!["src/ThirdParty.VendorLib/**"]);
 
-    // Fingeravtryck ignorerar ändringar i Clipper2 men reagerar på egen kod.
+    // Fingeravtryck ignorerar ändringar i VendorLib men reagerar på egen kod.
     let fp1 = compute_workspace_fingerprint_for_spec(root, &spec, Some(&arch_path), &[], None, None).unwrap();
     write_utf8(
-        &root.join("src/Mangd.Clipper2/A.cs"),
-        &format!("{}// tweak\n", long_cs_body("Clipper2Lib", "ClipperA", "ClipperB")),
+        &root.join("src/ThirdParty.VendorLib/A.cs"),
+        &format!("{}// tweak\n", long_cs_body("VendorLib", "VendorA", "VendorB")),
     );
     let fp2 = compute_workspace_fingerprint_for_spec(root, &spec, Some(&arch_path), &[], None, None).unwrap();
     assert_eq!(fp1, fp2);
     write_utf8(
-        &root.join("src/Mangd.Geometry/Offset.cs"),
-        "using Clipper2Lib;\nnamespace Mangd.Geometry;\npublic class OffsetTool { public int Run() => 2; }\n",
+        &root.join("src/Demo.Geometry/Offset.cs"),
+        "using VendorLib;\nnamespace Demo.Geometry;\npublic class OffsetTool { public int Run() => 2; }\n",
     );
     let fp3 = compute_workspace_fingerprint_for_spec(root, &spec, Some(&arch_path), &[], None, None).unwrap();
     assert_ne!(fp1.fingerprint, fp3.fingerprint);
@@ -259,7 +259,7 @@ fn clipper2_scenario_scan_rules_cleanup_fingerprint_cache_and_readonly_cli() {
     let mut no_excl_spec = spec.clone();
     no_excl_spec.meta.exclude_paths.clear();
     let snap_with = load_or_scan_project(root, &no_excl_spec, Some(&cache_file)).unwrap();
-    assert!(snap_with.files.iter().any(|f| f.path.contains("Clipper2")));
+    assert!(snap_with.files.iter().any(|f| f.path.contains("VendorLib")));
     let analysis_with =
         evaluate_architecture_full(&no_excl_spec, &snap_with.files, &[], &[], false).unwrap();
     assert!(analysis_with.report.red_count > 0);
@@ -267,7 +267,7 @@ fn clipper2_scenario_scan_rules_cleanup_fingerprint_cache_and_readonly_cli() {
     assert!(snap_without_again
         .files
         .iter()
-        .all(|f| !f.path.contains("Clipper2")));
+        .all(|f| !f.path.contains("VendorLib")));
 
     // Skrivskyddad --root via CLI ändrar 0 filer i temp-projektet.
     let before = snapshot_tree(root);
@@ -309,14 +309,14 @@ fn includes_fragment_merges_and_preserves_exclude_ownership() {
         &frag_path,
         r#"{
   "schema_version": 1,
-  "exclude_paths": ["src/Mangd.Clipper2/**"]
+  "exclude_paths": ["src/ThirdParty.VendorLib/**"]
 }"#,
     );
 
     let loaded = load_arch_spec_in_root(root, &arch_path).unwrap();
     assert_eq!(
         loaded.meta.exclude_paths,
-        vec!["src/Mangd.Clipper2/**", "src/RootExcl/**"]
+        vec!["src/RootExcl/**", "src/ThirdParty.VendorLib/**"]
     );
     let frag_obj = ArchIncludeSpec::from_json_str(&std::fs::read_to_string(&frag_path).unwrap()).unwrap();
     let merged = merge_arch_includes(
@@ -334,8 +334,8 @@ fn includes_fragment_merges_and_preserves_exclude_ownership() {
 
     let raw_frag = std::fs::read_to_string(&frag_path).unwrap();
     let raw_root = std::fs::read_to_string(&arch_path).unwrap();
-    assert!(raw_frag.contains("src/Mangd.Clipper2/**"));
-    assert!(!raw_root.contains("src/Mangd.Clipper2/**"));
+    assert!(raw_frag.contains("src/ThirdParty.VendorLib/**"));
+    assert!(!raw_root.contains("src/ThirdParty.VendorLib/**"));
     assert!(raw_root.contains("src/OtherVendor/**"));
 }
 
@@ -343,7 +343,7 @@ fn includes_fragment_merges_and_preserves_exclude_ownership() {
 fn git_diff_trend_and_heat_exclude_vendored_paths() {
     let tmp = TempDirGuard::new("exclude_git");
     let root = tmp.path();
-    write_clipper_fixture(root, true);
+    write_vendor_fixture(root, true);
 
     git_run(root, &["init", "-b", "main"]);
     git_run(root, &["config", "user.email", "test@example.invalid"]);
@@ -352,19 +352,19 @@ fn git_diff_trend_and_heat_exclude_vendored_paths() {
     git_run(root, &["commit", "-m", "initial"]);
 
     write_utf8(
-        &root.join("src/Mangd.Clipper2/A.cs"),
-        &format!("{}// commit2\n", long_cs_body("Clipper2Lib", "ClipperA", "ClipperB")),
+        &root.join("src/ThirdParty.VendorLib/A.cs"),
+        &format!("{}// commit2\n", long_cs_body("VendorLib", "VendorA", "VendorB")),
     );
     write_utf8(
-        &root.join("src/Mangd.Geometry/Offset.cs"),
-        "using Clipper2Lib;\nnamespace Mangd.Geometry;\npublic class OffsetTool { public int Run() => 2; }\n",
+        &root.join("src/Demo.Geometry/Offset.cs"),
+        "using VendorLib;\nnamespace Demo.Geometry;\npublic class OffsetTool { public int Run() => 2; }\n",
     );
     git_run(root, &["add", "."]);
     git_run(root, &["commit", "-m", "second"]);
 
     let arch_path = root.join("docs/arch.json");
     let (_ref, base_spec, base_snap) = load_git_baseline(root, &arch_path, "HEAD~1").unwrap();
-    assert!(base_snap.files.iter().all(|f| !f.path.contains("Clipper2")));
+    assert!(base_snap.files.iter().all(|f| !f.path.contains("VendorLib")));
     let base_eval = evaluate_architecture_full(&base_spec, &base_snap.files, &[], &[], false).unwrap();
     assert_eq!(base_eval.report.red_count, 0);
 
@@ -378,12 +378,12 @@ fn git_diff_trend_and_heat_exclude_vendored_paths() {
     let (commits, limit_hit) = collect_git_heat_commits(root, 30).unwrap();
     let heat = compute_heat_report(&cur_eval, &commits, 30, DEFAULT_MIN_SHARED_COMMITS, None, limit_hit)
         .unwrap();
-    assert!(heat.blocks.iter().all(|b| b.block_id != "clipper2"));
+    assert!(heat.blocks.iter().all(|b| b.block_id != "vendorlib"));
     assert!(heat
         .blocks
         .iter()
         .flat_map(|b| b.hot_files.iter())
-        .all(|f| !f.path.contains("Clipper2")));
+        .all(|f| !f.path.contains("VendorLib")));
     assert!(heat.hidden_couplings.is_empty());
 }
 
@@ -391,7 +391,7 @@ fn git_diff_trend_and_heat_exclude_vendored_paths() {
 fn cli_exclude_add_remove_and_noop_idempotency() {
     let tmp = TempDirGuard::new("exclude_cli");
     let root = tmp.path();
-    write_clipper_fixture(root, false);
+    write_vendor_fixture(root, false);
     let exe = env!("CARGO_BIN_EXE_nordarch");
 
     let run = |args: &[&str]| {
@@ -403,22 +403,22 @@ fn cli_exclude_add_remove_and_noop_idempotency() {
             .unwrap()
     };
 
-    let r1 = run(&["exclude", "add", "src/Mangd.Clipper2/**"]);
+    let r1 = run(&["exclude", "add", "src/ThirdParty.VendorLib/**"]);
     assert!(r1.status.success(), "{}", String::from_utf8_lossy(&r1.stderr));
     assert!(String::from_utf8_lossy(&r1.stdout).contains("OK "));
 
-    let r2 = run(&["exclude", "add", "src/Mangd.Clipper2/**"]);
+    let r2 = run(&["exclude", "add", "src/ThirdParty.VendorLib/**"]);
     assert!(r2.status.success());
     assert!(String::from_utf8_lossy(&r2.stdout).contains("NOOP "));
 
     let spec = load_arch_spec_in_root(root, &root.join("docs/arch.json")).unwrap();
-    assert_eq!(spec.meta.exclude_paths, vec!["src/Mangd.Clipper2/**"]);
+    assert_eq!(spec.meta.exclude_paths, vec!["src/ThirdParty.VendorLib/**"]);
 
-    let r3 = run(&["exclude", "remove", "src/Mangd.Clipper2/**"]);
+    let r3 = run(&["exclude", "remove", "src/ThirdParty.VendorLib/**"]);
     assert!(r3.status.success());
     assert!(String::from_utf8_lossy(&r3.stdout).contains("OK "));
 
-    let r4 = run(&["exclude", "remove", "src/Mangd.Clipper2/**"]);
+    let r4 = run(&["exclude", "remove", "src/ThirdParty.VendorLib/**"]);
     assert!(r4.status.success());
     assert!(String::from_utf8_lossy(&r4.stdout).contains("NOOP "));
 
@@ -449,14 +449,14 @@ fn http_req(port: u16, method: &str, path: &str, body: Option<&str>) -> (u16, St
 fn doc_health_and_fingerprint_respect_exclude_and_reject_invalid_glob() {
     let tmp = TempDirGuard::new("exclude_doc_health");
     let root = tmp.path();
-    write_clipper_fixture(root, true);
+    write_vendor_fixture(root, true);
     let spec = load_arch_spec_in_root(root, &root.join("docs/arch.json")).unwrap();
     let snap = load_or_scan_project(root, &spec, None).unwrap();
     let docs = vec![ObservedDoc {
         path: "docs/ARKITEKTUR.md".into(), exists: true, lines: 10, headings: vec![],
-        mentioned_paths: vec!["src/Mangd.Clipper2/A.cs".into(), "src/Mangd.Clipper2/".into(), "src/Mangd.Geometry/Missing.cs".into()],
+        mentioned_paths: vec!["src/ThirdParty.VendorLib/A.cs".into(), "src/ThirdParty.VendorLib/".into(), "src/Demo.Geometry/Missing.cs".into()],
     }];
-    let unindexed = vec!["src/Mangd.Clipper2/README.md".into(), "docs/orphan.md".into()];
+    let unindexed = vec!["src/ThirdParty.VendorLib/README.md".into(), "docs/orphan.md".into()];
     let mut findings = BTreeSet::new();
     check_doc_health(&spec, &snap.files, &docs, &unindexed, &mut findings);
     let stale: Vec<&str> = findings.iter().filter(|f| f.rule == "stale_doc_ref").map(|f| f.message.as_str()).collect();
@@ -474,7 +474,7 @@ fn doc_health_and_fingerprint_respect_exclude_and_reject_invalid_glob() {
 fn server_exclude_api_updates_model_validates_and_guards_readonly() {
     let tmp = TempDirGuard::new("exclude_api");
     let root = tmp.path();
-    write_clipper_fixture(root, false);
+    write_vendor_fixture(root, false);
     let arch_path = root.join("docs/arch.json");
     let cfg = UiServerConfig {
         project_root: root.to_path_buf(), arch_path: arch_path.clone(),
@@ -485,23 +485,23 @@ fn server_exclude_api_updates_model_validates_and_guards_readonly() {
     let srv = start_ui_server(cfg.clone()).unwrap();
     let port = srv.port();
 
-    assert_eq!(http_req(port, "POST", "/api/exclude", Some(r#"{"pattern":"src/Mangd.Clipper2/**"}"#)).0, 200);
+    assert_eq!(http_req(port, "POST", "/api/exclude", Some(r#"{"pattern":"src/ThirdParty.VendorLib/**"}"#)).0, 200);
     let (st_mod, body_mod) = http_req(port, "GET", "/api/model", None);
     assert_eq!(st_mod, 200);
     let v: serde_json::Value = serde_json::from_str(&body_mod).unwrap();
     assert_eq!(v["red_count"], 0);
-    assert_eq!(v["exclude_paths"], serde_json::json!(["src/Mangd.Clipper2/**"]));
+    assert_eq!(v["exclude_paths"], serde_json::json!(["src/ThirdParty.VendorLib/**"]));
 
     for bad in [r#"{"pattern":"../escape/**"}"#, r#"{"pattern":"**"}"#, r#"{"pattern":"src/[bad"}"#] {
         assert_eq!(http_req(port, "POST", "/api/exclude", Some(bad)).0, 400, "expected 400 for {bad}");
     }
-    assert_eq!(http_req(port, "POST", "/api/exclude", Some(r#"{"pattern":"src/Mangd.Clipper2/**","remove":true}"#)).0, 200);
+    assert_eq!(http_req(port, "POST", "/api/exclude", Some(r#"{"pattern":"src/ThirdParty.VendorLib/**","remove":true}"#)).0, 200);
     assert!(load_arch_spec_in_root(root, &arch_path).unwrap().meta.exclude_paths.is_empty());
     srv.shutdown();
 
     let mut ro_cfg = cfg;
     ro_cfg.arch_write_enabled = false;
     let ro_srv = start_ui_server(ro_cfg).unwrap();
-    assert_eq!(http_req(ro_srv.port(), "POST", "/api/exclude", Some(r#"{"pattern":"src/Mangd.Clipper2/**"}"#)).0, 403);
+    assert_eq!(http_req(ro_srv.port(), "POST", "/api/exclude", Some(r#"{"pattern":"src/ThirdParty.VendorLib/**"}"#)).0, 403);
     ro_srv.shutdown();
 }

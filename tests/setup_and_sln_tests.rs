@@ -24,7 +24,7 @@ fn parse_sln_projects_handles_bom_slashes_folders_and_sorting() {
         "EndProject\r\n",
         "Project(\"{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}\") = \"NordUi\", \".\\src\\NordUi\\NordUi.csproj\", \"{33333333-3333-3333-3333-333333333333}\"\r\n",
         "EndProject\r\n",
-        "Project(\"{9A19103F-16F7-4668-BE54-9A1E7A4F7556}\") = \"NordGeo\", \"src/NordGeo\\NordGeo.csproj\", \"{44444444-4444-4444-4444-444444444444}\"\r\n",
+        "Project(\"{9A19103F-16F7-4668-BE54-9A1E7A4F7556}\") = \"DemoModule\", \"src/DemoModule\\DemoModule.csproj\", \"{44444444-4444-4444-4444-444444444444}\"\r\n",
         "EndProject\r\n",
         "Project(\"{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}\") = \"Native\", \"native\\Native.vcxproj\", \"{55555555-5555-5555-5555-555555555555}\"\r\n",
         "EndProject\r\n",
@@ -34,9 +34,9 @@ fn parse_sln_projects_handles_bom_slashes_folders_and_sorting() {
     assert_eq!(info.path, "NordSuite.sln");
     assert_eq!(info.name, "NordSuite");
     assert_eq!(info.projects.len(), 2);
-    assert_eq!(info.projects[0].name, "NordGeo");
-    assert_eq!(info.projects[0].path, "src/NordGeo/NordGeo.csproj");
-    assert_eq!(info.projects[0].dir, "src/NordGeo");
+    assert_eq!(info.projects[0].name, "DemoModule");
+    assert_eq!(info.projects[0].path, "src/DemoModule/DemoModule.csproj");
+    assert_eq!(info.projects[0].dir, "src/DemoModule");
     assert_eq!(info.projects[1].name, "NordUi");
     assert_eq!(info.projects[1].path, "src/NordUi/NordUi.csproj");
     assert_eq!(info.projects[1].dir, "src/NordUi");
@@ -59,8 +59,8 @@ fn parse_csproj_usings_extracts_and_normalizes_project_references() {
     <Project Sdk="Microsoft.NET.Sdk">
       <ItemGroup>
         <Using Include="System.Linq" />
-        <ProjectReference Include="..\NordGeo\NordGeo.csproj" />
-        <ProjectReference Include="..\NordCore\NordCore.csproj; ..\NordGeo\NordGeo.csproj" />
+        <ProjectReference Include="..\DemoModule\DemoModule.csproj" />
+        <ProjectReference Include="..\DemoCore\DemoCore.csproj; ..\DemoModule\DemoModule.csproj" />
         <ProjectReference Include="..\..\..\OutsideRoot\Leak.csproj" />
       </ItemGroup>
     </Project>
@@ -73,8 +73,8 @@ fn parse_csproj_usings_extracts_and_normalizes_project_references() {
     assert_eq!(
         info.project_refs,
         vec![
-            "src/NordCore/NordCore.csproj".to_string(),
-            "src/NordGeo/NordGeo.csproj".to_string(),
+            "src/DemoCore/DemoCore.csproj".to_string(),
+            "src/DemoModule/DemoModule.csproj".to_string(),
         ]
     );
 }
