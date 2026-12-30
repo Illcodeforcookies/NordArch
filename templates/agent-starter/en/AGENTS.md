@@ -29,6 +29,7 @@ Keep every module clean from day one (enforced by architecture tests + `.agents/
   - Action plan & split suggestions: `nordarch plan [--limit N]` | `nordarch split <block> [--groups N]`
   - Targeted diagnostics: `nordarch dataflow` | `nordarch state [block]` *(use `--kind flags` only when hunting flag clutter, not as a constant gate)*
   - Cleanup, heat & risk radar: `nordarch cleanup` | `nordarch heat [--days 30|90]` | `nordarch hotspots [--days 30|90]`
+  - Duplicate check (local, Layer 1): `nordarch dupes [--file <file>] [--base main]` *(exceptions: `nordarch dupes allow|restore <key>`)*
   - Flows, edge cases, Git diff & review: `nordarch flow [id]` | `nordarch matrix --gaps` | `nordarch diff --base main --strict` | `nordarch review --base main --strict`
   - Propose learnings without mutating `docs/arch.json`: `nordarch proposal add learning <block> --rule "..."`
   - `meta.exclude_paths` (`nordarch exclude`) is strictly for third-party/generated code — never hide issues in your own code.
