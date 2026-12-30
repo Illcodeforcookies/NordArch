@@ -23,6 +23,8 @@ pub(crate) struct CliFlags {
     pub(crate) gaps: bool,
     pub(crate) project: Option<String>,
     pub(crate) base: Option<String>,
+    pub(crate) file: Option<String>,
+    pub(crate) threshold_pct: Option<u8>,
     pub(crate) limit: Option<usize>,
     pub(crate) days: Option<u32>,
     pub(crate) min_commits: Option<usize>,
@@ -63,6 +65,8 @@ impl Default for CliFlags {
             gaps: false,
             project: None,
             base: None,
+            file: None,
+            threshold_pct: None,
             limit: None,
             days: None,
             min_commits: None,
@@ -166,6 +170,20 @@ pub(crate) fn parse_args(args: &[String]) -> Result<(String, Vec<String>, CliFla
             }
             "--base" => {
                 flags.base = Some(next_value(args, &mut i, "--base")?);
+            }
+            "--file" => {
+                flags.file = Some(next_value(args, &mut i, "--file")?);
+            }
+            "--threshold" => {
+                let raw = next_value(args, &mut i, "--threshold")?;
+                let parsed: f64 = raw
+                    .parse()
+                    .map_err(|_| format!("Ogiltigt tal för --threshold: '{raw}' (ange 0.01–1.0)."))?;
+                if !parsed.is_finite() || parsed < 0.01 || parsed > 1.0 {
+                    return Err("--threshold måste vara mellan 0.01 och 1.0.".to_string());
+                }
+                let pct = (parsed * 100.0).round().clamp(1.0, 100.0) as u8;
+                flags.threshold_pct = Some(pct);
             }
             "--root" => {
                 flags.root = Some(PathBuf::from(next_value(args, &mut i, "--root")?));

@@ -60,22 +60,15 @@ fn pure_modules_have_zero_io_or_storage_dependencies() {
 
 #[test]
 fn ui_i18n_sv_and_en_keys_and_placeholders_match() {
-    let mut sv_all = BTreeMap::new();
-    let mut en_all = BTreeMap::new();
-    for rel in [
-        "ui/i18n.js",
-        "ui/i18n_lenses.js",
-        "ui/i18n_heat.js",
-        "ui/i18n_fas7.js",
-        "ui/i18n_v2.js",
-    ] {
-        let text = std::fs::read_to_string(repo_root().join(rel))
-            .unwrap_or_else(|e| panic!("Kunde inte läsa {rel}: {e}"));
-        let (sv, en) = parse_js_i18n_sections(&text);
-        assert!(!sv.is_empty() && !en.is_empty(), "{rel} måste ha både sv och en");
-        sv_all.extend(sv);
-        en_all.extend(en);
-    }
+    let sv_raw = std::fs::read_to_string(repo_root().join("locales/sv.json"))
+        .expect("locales/sv.json måste finnas");
+    let en_raw = std::fs::read_to_string(repo_root().join("locales/en.json"))
+        .expect("locales/en.json måste finnas");
+    let sv_all: BTreeMap<String, String> =
+        serde_json::from_str(&sv_raw).expect("locales/sv.json måste vara giltig JSON");
+    let en_all: BTreeMap<String, String> =
+        serde_json::from_str(&en_raw).expect("locales/en.json måste vara giltig JSON");
+    assert!(!sv_all.is_empty() && !en_all.is_empty(), "locales måste ha både sv och en");
 
     let sv_keys: BTreeSet<&String> = sv_all.keys().collect();
     let en_keys: BTreeSet<&String> = en_all.keys().collect();
@@ -136,40 +129,6 @@ fn all_rust_source_and_test_files_stay_within_600_lines() {
     }
     check_dir(&repo_root().join("src"));
     check_dir(&repo_root().join("tests"));
-}
-
-fn parse_js_i18n_sections(src: &str) -> (BTreeMap<String, String>, BTreeMap<String, String>) {
-    let mut sv = BTreeMap::new();
-    let mut en = BTreeMap::new();
-    let mut cur: Option<&str> = None;
-    for line in src.lines() {
-        let trimmed = line.trim();
-        if trimmed == "sv: {" {
-            cur = Some("sv");
-            continue;
-        }
-        if trimmed == "en: {" {
-            cur = Some("en");
-            continue;
-        }
-        if cur.is_some() && (trimmed == "}," || trimmed == "}") {
-            cur = None;
-            continue;
-        }
-        if let Some(lang) = cur {
-            if let Some(rest) = trimmed.strip_prefix('"') {
-                if let Some((key, after_key)) = rest.split_once("\":") {
-                    let val = after_key.trim().trim_end_matches(',').trim().to_string();
-                    if lang == "sv" {
-                        sv.insert(key.to_string(), val);
-                    } else {
-                        en.insert(key.to_string(), val);
-                    }
-                }
-            }
-        }
-    }
-    (sv, en)
 }
 
 fn extract_placeholders(raw: &str) -> BTreeSet<String> {

@@ -102,6 +102,7 @@ fn mk_spec(max_file_lines: usize, zones: Vec<ZoneSpec>, blocks: Vec<BlockSpec>) 
             forbid_tag_deps: vec![],
             rejected_paths: vec![],
             allow_duplicate_symbols: vec![],
+            allow_duplicate_pairs: vec![],
             allow_unused: vec![],
             ignored_cycles: vec![],
             sql_allowed_tags: vec![],

@@ -5,11 +5,11 @@ use super::local_server_http::{
 use super::local_server_insights::load_git_baseline_and_current;
 use super::local_server_projects::collect_known_projects;
 use crate::analyzer::{
-    compute_block_split, compute_dataflow_report, compute_remediation_plan, compute_review_report,
-    evaluate_architecture_full, evaluate_mission_check, simulate_whatif, ArchitectureAnalysis,
-    WhatIfOp,
+    compute_block_split, compute_dataflow_report, compute_remediation_plan_lang,
+    compute_review_report, evaluate_architecture_full, evaluate_mission_check,
+    simulate_whatif_lang, ArchitectureAnalysis, WhatIfOp,
 };
-use crate::schema::{slugify_mission_id, MissionSpec, ObservedTestFile};
+use crate::schema::{slugify_mission_id, tr, Lang, MissionSpec, ObservedTestFile};
 use crate::storage::{
     clear_mission_file, collect_git_changed_files, collect_portfolio_report, is_git_repo,
     load_mission_spec, load_or_scan_project, write_mission_atomic,
@@ -120,12 +120,18 @@ pub(super) fn handle_mission_get(req: Request, state: &UiRuntimeState) {
     respond_json(req, 200, &body);
 }
 
+fn parse_lang_param(raw_url: &str) -> Lang {
+    query_param(raw_url, "lang")
+        .and_then(|raw| Lang::from_code(&raw))
+        .unwrap_or(Lang::En)
+}
+
 pub(super) fn handle_mission_post(req: Request, state: &UiRuntimeState) {
     if !is_allowed_origin(&req) {
-        return respond_error(req, 403, "Otillåten Origin-header för uppdragslås.");
+        return respond_error(req, 403, &tr(Lang::En, "err.bad_origin", &[]));
     }
     if !state.config.arch_write_enabled {
-        return respond_error(req, 403, "Uppdragslås kan inte sparas i skrivskyddat läge.");
+        return respond_error(req, 403, &tr(Lang::En, "err.readonly_mission", &[]));
     }
     let Some((req, bytes)) = read_json_body(req) else {
         return;
@@ -170,10 +176,10 @@ pub(super) fn handle_mission_post(req: Request, state: &UiRuntimeState) {
 
 pub(super) fn handle_mission_clear(req: Request, state: &UiRuntimeState) {
     if !is_allowed_origin(&req) {
-        return respond_error(req, 403, "Otillåten Origin-header för uppdragslås.");
+        return respond_error(req, 403, &tr(Lang::En, "err.bad_origin", &[]));
     }
     if !state.config.arch_write_enabled {
-        return respond_error(req, 403, "Uppdragslås kan inte rensas i skrivskyddat läge.");
+        return respond_error(req, 403, &tr(Lang::En, "err.readonly_mission", &[]));
     }
     match clear_mission_file(&state.config.project_root) {
         Ok(cleared) => respond_json(req, 200, &serde_json::json!({ "cleared": cleared }).to_string()),
@@ -182,60 +188,63 @@ pub(super) fn handle_mission_clear(req: Request, state: &UiRuntimeState) {
 }
 
 pub(super) fn handle_plan_get(req: Request, raw_url: &str, state: &UiRuntimeState) {
+    let lang = parse_lang_param(raw_url);
     let limit = match query_param(raw_url, "limit") {
         None => 5usize,
         Some(raw) => match raw.trim().parse::<usize>().ok().filter(|v| (1..=100).contains(v)) {
             Some(v) => v,
-            None => return respond_error(req, 400, "Ogiltigt 'limit'-värde (kräver 1–100)."),
+            None => return respond_error(req, 400, &tr(lang, "err.invalid_limit", &[])),
         },
     };
     let (analysis, _) = match load_current_analysis(state) {
         Ok(v) => v,
         Err(err) => return respond_error(req, 500, &err),
     };
-    let report = compute_remediation_plan(&analysis, limit);
+    let report = compute_remediation_plan_lang(&analysis, limit, lang);
     match serde_json::to_string(&report) {
         Ok(json) => respond_json(req, 200, &json),
-        Err(err) => respond_error(req, 500, &format!("Kunde inte serialisera åtgärdsplan: {err}")),
+        Err(err) => respond_error(req, 500, &format!("Failed to serialize remediation plan: {err}")),
     }
 }
 
 pub(super) fn handle_whatif_post(req: Request, state: &UiRuntimeState) {
+    let lang = parse_lang_param(req.url());
     if !is_allowed_origin(&req) {
-        return respond_error(req, 403, "Otillåten Origin-header för simulering.");
+        return respond_error(req, 403, &tr(lang, "err.bad_origin", &[]));
     }
     let Some((req, bytes)) = read_json_body(req) else {
         return;
     };
     let op: WhatIfOp = match serde_json::from_slice(&bytes) {
         Ok(o) => o,
-        Err(err) => return respond_error(req, 400, &format!("Ogiltig whatif-JSON: {err}")),
+        Err(err) => return respond_error(req, 400, &format!("Invalid whatif JSON: {err}")),
     };
     let (analysis, test_files) = match load_current_analysis(state) {
         Ok(v) => v,
         Err(err) => return respond_error(req, 500, &err),
     };
-    match simulate_whatif(&analysis, &test_files, &op) {
+    match simulate_whatif_lang(&analysis, &test_files, &op, lang) {
         Ok(report) => match serde_json::to_string(&report) {
             Ok(json) => respond_json(req, 200, &json),
-            Err(err) => respond_error(req, 500, &format!("Kunde inte serialisera whatif: {err}")),
+            Err(err) => respond_error(req, 500, &format!("Failed to serialize whatif: {err}")),
         },
         Err(err) => respond_error(req, 400, &err.message),
     }
 }
 
 pub(super) fn handle_split_get(req: Request, raw_url: &str, state: &UiRuntimeState) {
+    let lang = parse_lang_param(raw_url);
     let Some(block_id) = query_param(raw_url, "block")
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
     else {
-        return respond_error(req, 400, "Saknar query-parameter 'block'.");
+        return respond_error(req, 400, &tr(lang, "err.missing_block_param", &[]));
     };
     let groups = match query_param(raw_url, "groups") {
         None => 2usize,
         Some(raw) => match raw.trim().parse::<usize>().ok().filter(|v| (2..=4).contains(v)) {
             Some(v) => v,
-            None => return respond_error(req, 400, "Ogiltigt 'groups'-värde (kräver 2–4)."),
+            None => return respond_error(req, 400, &tr(lang, "err.invalid_groups", &[])),
         },
     };
     let (analysis, _) = match load_current_analysis(state) {
@@ -243,10 +252,20 @@ pub(super) fn handle_split_get(req: Request, raw_url: &str, state: &UiRuntimeSta
         Err(err) => return respond_error(req, 500, &err),
     };
     match compute_block_split(&analysis, &block_id, groups) {
-        Ok(report) => match serde_json::to_string(&report) {
-            Ok(json) => respond_json(req, 200, &json),
-            Err(err) => respond_error(req, 500, &format!("Kunde inte serialisera split: {err}")),
-        },
+        Ok(mut report) => {
+            if let Some(key) = &report.reason_key {
+                let pairs: Vec<(&str, &str)> = report
+                    .reason_args
+                    .iter()
+                    .map(|(k, v)| (k.as_str(), v.as_str()))
+                    .collect();
+                report.reason = Some(tr(lang, key, &pairs));
+            }
+            match serde_json::to_string(&report) {
+                Ok(json) => respond_json(req, 200, &json),
+                Err(err) => respond_error(req, 500, &format!("Failed to serialize split: {err}")),
+            }
+        }
         Err(err) => respond_error(req, 400, &err.message),
     }
 }

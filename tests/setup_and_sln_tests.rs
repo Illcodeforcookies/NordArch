@@ -148,11 +148,13 @@ fn setup_plan_dry_run_write_idempotent_preserve_and_force() {
     assert!(agents_txt.contains("nordarch why"));
     assert!(agents_txt.contains("nordarch cleanup"));
     assert!(agents_txt.contains("nordarch heat"));
+    assert!(agents_txt.contains("nordarch dupes"));
     assert!(agents_txt.contains("nordarch check --strict"));
     let hook_txt =
         std::fs::read_to_string(root.join(".agents").join("hooks").join("nordarch-check.ps1"))
             .unwrap();
     assert!(hook_txt.contains("nordarch check --strict"));
+    assert!(hook_txt.contains("nordarch dupes"));
 
     // 3. Idempotent omkörning ger 0 nya skrivningar
     let snap_after_write = snapshot_tree(root);
@@ -180,6 +182,7 @@ fn setup_plan_dry_run_write_idempotent_preserve_and_force() {
     assert!(updated_agents.contains("nordarch why"));
     assert!(updated_agents.contains("nordarch cleanup"));
     assert!(updated_agents.contains("nordarch heat"));
+    assert!(updated_agents.contains("nordarch dupes"));
 
     // 5. --force skriver över markerade blocket (med SV) och behåller egen text utanför markörerna
     let existing3 = inspect_setup_state(root, &arch_path).unwrap();

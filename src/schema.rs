@@ -1,5 +1,9 @@
 #[path = "schema_contracts.rs"]
 mod schema_contracts;
+#[path = "schema_dupes.rs"]
+mod schema_dupes;
+#[path = "schema_i18n.rs"]
+mod schema_i18n;
 #[path = "schema_observed.rs"]
 mod schema_observed;
 #[path = "schema_types.rs"]
@@ -12,6 +16,14 @@ mod schema_validate;
 pub use schema_contracts::{
     extract_first_doc_line, extract_preceding_comment, normalize_ref_idents, normalize_signature,
     sort_contracts, CommentStyle, ContractItem, ContractKind, ContractMember, LineIndex,
+};
+pub use schema_dupes::{
+    build_function_fingerprint, coarse_type_code, format_fn_shape,
+    normalize_allow_duplicate_pair_key, split_identifier_words, splitmix64, FunctionFingerprint,
+    NormToken, DUPE_SHINGLE_N, DUPE_SKETCH_K, MIN_DUPE_LINES, MIN_DUPE_TOKENS,
+};
+pub use schema_i18n::{
+    locale_json, locale_keys, localize_finding_msg, localize_path_reason, tr, Lang,
 };
 
 pub use schema_observed::{
@@ -73,6 +85,7 @@ impl ArchSpec {
         schema_validate::validate_forbid_tag_rules(&self.rules.forbid_tag_deps)?;
         schema_validate::validate_rejected_paths(&self.rules.rejected_paths)?;
         schema_validate::validate_allow_duplicate_symbols(&self.rules.allow_duplicate_symbols)?;
+        schema_validate::validate_allow_duplicate_pairs(&self.rules.allow_duplicate_pairs)?;
         schema_validate::validate_allow_unused(&self.rules.allow_unused)?;
         schema_validate::validate_ignored_cycles(&self.rules.ignored_cycles)?;
         schema_validate::validate_sql_allowed_tags(&self.rules.sql_allowed_tags)?;
@@ -109,6 +122,7 @@ impl ArchSpec {
                 forbid_tag_deps: normalize_forbid_tag_rules(&self.rules.forbid_tag_deps),
                 rejected_paths: normalize_paths(&self.rules.rejected_paths),
                 allow_duplicate_symbols: normalize_trimmed_list(&self.rules.allow_duplicate_symbols),
+                allow_duplicate_pairs: normalize_allow_duplicate_pairs(&self.rules.allow_duplicate_pairs),
                 allow_unused: normalize_allow_unused(&self.rules.allow_unused),
                 ignored_cycles: normalize_ignored_cycles(&self.rules.ignored_cycles),
                 sql_allowed_tags: normalize_trimmed_list(&self.rules.sql_allowed_tags),
@@ -165,6 +179,7 @@ impl ArchIncludeSpec {
         schema_validate::validate_forbid_tag_rules(&self.forbid_tag_deps)?;
         schema_validate::validate_rejected_paths(&self.rejected_paths)?;
         schema_validate::validate_allow_duplicate_symbols(&self.allow_duplicate_symbols)?;
+        schema_validate::validate_allow_duplicate_pairs(&self.allow_duplicate_pairs)?;
         schema_validate::validate_allow_unused(&self.allow_unused)?;
         schema_validate::validate_ignored_cycles(&self.ignored_cycles)?;
         schema_validate::validate_sql_allowed_tags(&self.sql_allowed_tags)?;
@@ -179,6 +194,7 @@ impl ArchIncludeSpec {
             forbid_tag_deps: normalize_forbid_tag_rules(&self.forbid_tag_deps),
             rejected_paths: normalize_paths(&self.rejected_paths),
             allow_duplicate_symbols: normalize_trimmed_list(&self.allow_duplicate_symbols),
+            allow_duplicate_pairs: normalize_allow_duplicate_pairs(&self.allow_duplicate_pairs),
             allow_unused: normalize_allow_unused(&self.allow_unused),
             ignored_cycles: normalize_ignored_cycles(&self.ignored_cycles),
             sql_allowed_tags: normalize_trimmed_list(&self.sql_allowed_tags),
@@ -220,6 +236,9 @@ pub fn merge_arch_includes(
         root.rules
             .allow_duplicate_symbols
             .extend(frag.allow_duplicate_symbols.iter().cloned());
+        root.rules
+            .allow_duplicate_pairs
+            .extend(frag.allow_duplicate_pairs.iter().cloned());
         root.rules
             .allow_unused
             .extend(frag.allow_unused.iter().cloned());
@@ -319,6 +338,15 @@ fn normalize_trimmed_list(items: &[String]) -> Vec<String> {
         .iter()
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
+        .collect();
+    sort_dedup(&mut out);
+    out
+}
+
+fn normalize_allow_duplicate_pairs(items: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = items
+        .iter()
+        .map(|s| normalize_allow_duplicate_pair_key(s).unwrap_or_else(|| s.trim().to_string()))
         .collect();
     sort_dedup(&mut out);
     out

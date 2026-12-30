@@ -1,8 +1,9 @@
 use super::schema_contracts::ContractItem;
+use super::schema_dupes::FunctionFingerprint;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
-pub const OBSERVED_SCANNER_VERSION: u32 = 12;
+pub const OBSERVED_SCANNER_VERSION: u32 = 14;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ObservedCsProject {
@@ -132,6 +133,8 @@ pub struct ObservedFile {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub contracts: Vec<ContractItem>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub functions: Vec<FunctionFingerprint>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub refs: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub state_signals: Vec<StateSignal>,
@@ -172,6 +175,8 @@ pub struct ScanResult {
     pub symbols: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub contracts: Vec<ContractItem>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub functions: Vec<FunctionFingerprint>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub refs: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

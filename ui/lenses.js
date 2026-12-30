@@ -492,7 +492,7 @@ export function updateTopbarView(els, appState) {
       a: appState.selectedHeatPair.block_a,
       b: appState.selectedHeatPair.block_b,
     });
-  } else if (flowOverlay && appState.activeLens === "map" && !appState.showPortfolio) {
+  } else if ((flowOverlay || (appState.showWhatif && appState.whatifState?.result)) && appState.activeLens === "map" && !appState.showPortfolio) {
     // Banner text set inside updateCalmTopbarControls.
   } else if (appState.showHeat && appState.heatState?.available && appState.heatState?.report) {
     const hLen = (appState.heatState.report.hidden_couplings || []).length;

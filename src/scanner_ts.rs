@@ -1,5 +1,7 @@
 #[path = "scanner_ts_contracts.rs"]
 mod scanner_ts_contracts;
+#[path = "scanner_ts_dupes.rs"]
+mod scanner_ts_dupes;
 #[path = "scanner_ts_state.rs"]
 mod scanner_ts_state;
 
@@ -48,6 +50,7 @@ pub fn scan_ts_source(rel_path: &str, source: &str) -> Result<ScanResult, ScanEr
     collector.visit_program(&parsed.program);
 
     let contracts = scanner_ts_contracts::extract_ts_contracts(clean, &parsed.program);
+    let functions = scanner_ts_dupes::extract_ts_functions(clean, &parsed.program);
     let state_signals = scanner_ts_state::extract_ts_state_signals(clean, &parsed.program);
     let refs = normalize_ref_idents(collector.refs);
     Ok(ScanResult {
@@ -58,6 +61,7 @@ pub fn scan_ts_source(rel_path: &str, source: &str) -> Result<ScanResult, ScanEr
         modules: Vec::new(),
         symbols: collector.symbols.into_iter().collect(),
         contracts,
+        functions,
         refs,
         state_signals,
         ignored_test_items: 0,

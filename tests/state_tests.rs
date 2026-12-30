@@ -67,6 +67,7 @@ fn sample_spec(forbid_pure_implicit_state: bool) -> ArchSpec {
             forbid_tag_deps: vec![],
             rejected_paths: vec![],
             allow_duplicate_symbols: vec![],
+            allow_duplicate_pairs: vec![],
             allow_unused: vec![],
             ignored_cycles: vec![],
             sql_allowed_tags: vec![],

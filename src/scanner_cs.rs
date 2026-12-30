@@ -5,6 +5,8 @@ use std::collections::BTreeSet;
 mod scanner_cs_axaml;
 #[path = "scanner_cs_contracts.rs"]
 mod scanner_cs_contracts;
+#[path = "scanner_cs_dupes.rs"]
+mod scanner_cs_dupes;
 #[path = "scanner_cs_lexer.rs"]
 mod scanner_cs_lexer;
 #[path = "scanner_cs_preproc.rs"]
@@ -73,6 +75,7 @@ pub fn scan_csharp_source(rel_path: &str, source: &str) -> Result<ScanResult, Sc
         .collect();
 
     let contracts = scanner_cs_contracts::extract_cs_contracts(clean, &tokens);
+    let functions = scanner_cs_dupes::extract_cs_functions(clean, &tokens);
     let state_signals = scanner_cs_state::extract_cs_state_signals(clean, &tokens);
     Ok(ScanResult {
         path: norm_path,
@@ -82,6 +85,7 @@ pub fn scan_csharp_source(rel_path: &str, source: &str) -> Result<ScanResult, Sc
         modules: parser.modules.into_iter().collect(),
         symbols: parser.symbols.into_iter().collect(),
         contracts,
+        functions,
         refs,
         state_signals,
         ignored_test_items: parser.ignored_test_items,

@@ -2,7 +2,7 @@ use crate::analyzer::{
     attach_block_learnings, attach_block_tests, attach_flow_perf, attach_solutions,
     compute_flow_report, compute_ui_model, evaluate_architecture_full,
 };
-use crate::schema::{is_valid_theme_name, LayoutSpec};
+use crate::schema::{is_valid_theme_name, locale_json, Lang, LayoutSpec};
 use crate::storage::{
     load_arch_spec_in_root, load_block_learnings, load_layout_spec, load_or_scan_project,
     load_perf_report, load_proposals, load_user_prefs, record_recent_project, write_layout_atomic,
@@ -49,6 +49,8 @@ const STATIC_ASSETS: &[(&str, &str, &str)] = &[
     ("/app_events.js", "application/javascript; charset=utf-8", include_str!("../ui/app_events.js")),
     ("/canvas.js", "application/javascript; charset=utf-8", include_str!("../ui/canvas.js")),
     ("/canvas_draw.js", "application/javascript; charset=utf-8", include_str!("../ui/canvas_draw.js")),
+    ("/canvas_edges.js", "application/javascript; charset=utf-8", include_str!("../ui/canvas_edges.js")),
+    ("/canvas_whatif.js", "application/javascript; charset=utf-8", include_str!("../ui/canvas_whatif.js")),
     ("/canvas_theme.js", "application/javascript; charset=utf-8", include_str!("../ui/canvas_theme.js")),
     ("/panel.js", "application/javascript; charset=utf-8", include_str!("../ui/panel.js")),
     ("/panel_overview.js", "application/javascript; charset=utf-8", include_str!("../ui/panel_overview.js")),
@@ -57,21 +59,17 @@ const STATIC_ASSETS: &[(&str, &str, &str)] = &[
     ("/edge_inspector.js", "application/javascript; charset=utf-8", include_str!("../ui/edge_inspector.js")),
     ("/heat.js", "application/javascript; charset=utf-8", include_str!("../ui/heat.js")),
     ("/canvas_heat.js", "application/javascript; charset=utf-8", include_str!("../ui/canvas_heat.js")),
-    ("/i18n_heat.js", "application/javascript; charset=utf-8", include_str!("../ui/i18n_heat.js")),
-    ("/i18n_fas7.js", "application/javascript; charset=utf-8", include_str!("../ui/i18n_fas7.js")),
     ("/review.js", "application/javascript; charset=utf-8", include_str!("../ui/review.js")),
     ("/hotspots.js", "application/javascript; charset=utf-8", include_str!("../ui/hotspots.js")),
     ("/state.js", "application/javascript; charset=utf-8", include_str!("../ui/state.js")),
     ("/styles_panels.css", "text/css; charset=utf-8", include_str!("../ui/styles_panels.css")),
     ("/styles_v2.css", "text/css; charset=utf-8", include_str!("../ui/styles_v2.css")),
-    ("/i18n_v2.js", "application/javascript; charset=utf-8", include_str!("../ui/i18n_v2.js")),
     ("/portfolio.js", "application/javascript; charset=utf-8", include_str!("../ui/portfolio.js")),
     ("/canvas_flows.js", "application/javascript; charset=utf-8", include_str!("../ui/canvas_flows.js")),
     ("/v2_panels.js", "application/javascript; charset=utf-8", include_str!("../ui/v2_panels.js")),
     ("/v2_panels_next.js", "application/javascript; charset=utf-8", include_str!("../ui/v2_panels_next.js")),
     ("/prompt.js", "application/javascript; charset=utf-8", include_str!("../ui/prompt.js")),
     ("/i18n.js", "application/javascript; charset=utf-8", include_str!("../ui/i18n.js")),
-    ("/i18n_lenses.js", "application/javascript; charset=utf-8", include_str!("../ui/i18n_lenses.js")),
     ("/lenses.js", "application/javascript; charset=utf-8", include_str!("../ui/lenses.js")),
     ("/spotlight.js", "application/javascript; charset=utf-8", include_str!("../ui/spotlight.js")),
     ("/actions.js", "application/javascript; charset=utf-8", include_str!("../ui/actions.js")),
@@ -297,6 +295,12 @@ fn handle_request(
             let html = render_index_html(state, initial_boot);
             respond_text(req, 200, "text/html; charset=utf-8", &html);
         }
+        (Method::Get, "/locales/sv.json") => {
+            respond_text(req, 200, "application/json; charset=utf-8", locale_json(Lang::Sv));
+        }
+        (Method::Get, "/locales/en.json") => {
+            respond_text(req, 200, "application/json; charset=utf-8", locale_json(Lang::En));
+        }
         (Method::Get, "/api/health") => {
             let body = serde_json::json!({
                 "ok": true,
@@ -435,7 +439,15 @@ fn render_index_html(state: &UiRuntimeState, initial_boot: &Mutex<Option<String>
         }
         Err(_) => String::new(),
     };
-    UI_INDEX_HTML.replace("<!--NORDARCH_BOOT-->", &boot_tag)
+    let locales_raw = format!(
+        r#"{{"sv":{},"en":{}}}"#,
+        locale_json(Lang::Sv),
+        locale_json(Lang::En)
+    );
+    let safe_locales = locales_raw.replace("</", r"<\/");
+    let locales_tag =
+        format!(r#"<script id="nordarch-locales" type="application/json">{safe_locales}</script>"#);
+    UI_INDEX_HTML.replace("<!--NORDARCH_BOOT-->", &format!("{locales_tag}\n  {boot_tag}"))
 }
 
 fn build_ui_model_json(state: &UiRuntimeState) -> Result<String, LocalServerError> {

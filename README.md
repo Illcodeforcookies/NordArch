@@ -42,7 +42,8 @@ AI coding agents are fast — and notorious for silently breaking your architect
 | Architectural mistakes are caught after editing | **`whatif`** simulates moving a block or adding an edge in memory — **zero disk writes** |
 | Hairball graphs nobody understands | Calm **3-mode desktop UI** (**Map · Approve · Next steps**) in pure HTML5 Canvas, zero Node.js and zero Electron |
 | Slow repeat reviews across Git history | **Commit-cached Git analysis** speeds up `review`, `diff`, and `heat` by **4.8×–11.3×** |
-| Silent architectural decay over time | **`review --strict`**, **`hotspots`**, **`heat`**, **`state`**, **`cleanup`**, and **`plan`** catch drift early |
+| Silent architectural decay over time | **`review --strict`**, **`dupes`**, **`hotspots`**, **`heat`**, **`state`**, **`cleanup`**, and **`plan`** catch drift early |
+| Reinvented helper functions across blocks | **`nordarch dupes`** flags copied, renamed, and structurally rewritten functions in Rust, Python, C#, and TS/JS in milliseconds — locally and deterministically |
 
 ---
 
@@ -138,6 +139,7 @@ nordarch check --strict
   - Simulate before editing (zero disk writes): `nordarch whatif move <block> <zone>` | `nordarch whatif edge <A> <B>`
   - Prioritized fixes & block splitting: `nordarch plan [--limit N]` | `nordarch split <block> [--groups N]`
   - Deep checks: `nordarch dataflow` | `nordarch state [--pure]` | `nordarch cleanup` | `nordarch hotspots` | `nordarch heat [--days 30|90]`
+  - Duplicate detection (local, Layer 1): `nordarch dupes [--file <file>] [--base main] [--strict]` *(exceptions: `nordarch dupes allow|restore <key>`)*
   - Flows, edge cases, Git diff & trend: `nordarch flow [id]` | `nordarch matrix --gaps` | `nordarch diff --base main --strict` | `nordarch trend`
   - Propose rules without editing `docs/arch.json`: `nordarch proposal add learning <block> --rule "..."`
   - Exclude third-party/generated paths only: `nordarch exclude add|remove <glob>` *(never hide issues in your own code)*
@@ -183,7 +185,7 @@ nordarch mission start --title "Add CSV export" --blocks analyzer,agent_format -
 ```text
 $ nordarch whatif edge schema analyzer
 WHATIF FAIL · ΔR +26 · ΔY +0 · 25 new cycles
-Lägg till kant 'schema' -> 'analyzer': ΔR +26, ΔY +0, 25 nya cirklar
+Add edge 'schema' -> 'analyzer': ΔR +26, ΔY +0, 25 new cycles
 AFFECTED BLOCKS: agent_format, analyzer, local_server, main, scanner_cs, scanner_py, scanner_rs, scanner_sql, (+3)
 AFFECTED TESTS: tests/agent_format_tests.rs, tests/analyzer_edge_tests.rs, tests/analyzer_layout_tests.rs, tests/analyzer_tests.rs, tests/architecture_guard_tests.rs, tests/brief_tests_cycle_cut_tests.rs, (+31)
 NEW CYCLE: src/analyzer.rs -> src/analyzer_dataflow.rs -> src/schema.rs -> src/analyzer.rs
@@ -195,7 +197,7 @@ NEW CYCLE: src/analyzer.rs -> src/analyzer_dataflow.rs -> src/schema.rs -> src/a
 **5. Verify before commit (`nordarch check --strict` & `nordarch review`)**:
 ```text
 $ nordarch check --strict
-OK 161 files · 12 blocks · 0 red · 0 yellow
+OK 168 files · 12 blocks · 0 red · 0 yellow
 
 $ nordarch review --base HEAD~1
 REVIEW vs HEAD~1: WARN | breaking=0 changed=0 added=1 · +R=0 +Y=0 +viol_edge=0 · untested=1
@@ -269,10 +271,10 @@ Every scanner is written in **pure Rust** with zero external runtime dependencie
 
 | Language / Format | What NordArch extracts |
 | :--- | :--- |
-| **Rust** (`syn`) | Modules, imports, public contracts, signatures, line numbers, cross-file refs, tests, implicit state |
-| **TypeScript / JavaScript** (`oxc_parser`) | ESM/CommonJS imports, exports, signatures, cross-file refs, implicit state |
-| **Python** (`rustpython-parser`) | Imports (including PEP 701 f-strings & relative imports), functions/classes, contracts, tests, implicit state |
-| **C# & Avalonia** (`.sln`, `.csproj`, `.cs`, `.axaml`) | Solution/project grouping, namespaces, `using` edges, SQL boundary guards, `.axaml` binding hints |
+| **Rust** (`syn`) | Modules, imports, public contracts, signatures, line numbers, cross-file refs, tests, implicit state, duplicate function fingerprints |
+| **TypeScript / JavaScript** (`oxc_parser`) | ESM/CommonJS imports, exports, signatures, cross-file refs, implicit state, duplicate function fingerprints |
+| **Python** (`rustpython-parser`) | Imports (including PEP 701 f-strings & relative imports), functions/classes, contracts, tests, implicit state, duplicate function fingerprints |
+| **C# & Avalonia** (`.sln`, `.csproj`, `.cs`, `.axaml`) | Solution/project grouping, namespaces, `using` edges, SQL boundary guards, `.axaml` binding hints, duplicate function fingerprints |
 | **SQL** (SQLite / PostgreSQL) | Table reads (`sql_read::`), writes (`sql_write::`), references (`sql_ref::`), and multi-writer detection (`dataflow`) |
 
 ---
@@ -287,10 +289,10 @@ All commands support `--json`, `--lang sv|en` (default: `en`), `--max-tokens <N>
 | **AI Rails (2.0)** | `task "<query>" [--limit N]` · `brief <block\|file>` · `mission start\|show\|check\|clear` · `plan [--limit N]` |
 | **Contracts & Navigation** | `api <block\|file>` · `refs <symbol>` · `impact <block\|file>` · `path <A> <B>` · `why <A> <B>` · `flow [id]` · `matrix [id\|block] [--gaps]` |
 | **Deep Analysis (2.0)** | `whatif move <block> <zone>` · `whatif edge <A> <B>` · `split <block> [--groups N]` · `dataflow` · `state [block] [--kind global\|env\|flags\|all] [--pure] [--strict]` |
-| **Git Guards & Quality** | `review [--base <ref>] [--strict]` · `diff [--base <ref>] [--strict]` · `heat [--days 30\|90]` · `hotspots [--days N]` · `cleanup [block] [allow\|restore <k>]` · `trend [--limit N]` |
+| **Git Guards & Quality** | `review [--base <ref>] [--strict]` · `dupes [--file F] [--base R] [--threshold 0.85] [--strict] [allow\|restore <k>]` · `diff [--base <ref>] [--strict]` · `heat [--days 30\|90]` · `hotspots [--days N]` · `cleanup [block] [allow\|restore <k>]` · `trend [--limit N]` |
 | **Mutations & UI** | `block add\|update ...` · `drift approve\|reject ...` · `exclude add\|remove <glob>` · `matrix set ...` · `proposal add ...` · `ui [--port N] [--no-open]` |
 
-**Useful flags:** `--root <dir>` (external folders are read-only unless `--cache` is given), `--arch <file>`, `--cache <file>`, `--no-cache`, `--layout <file>`, `--base <ref>`, `--days <N>`, `--min-commits <N>`, `--limit <N>`, `--groups <2–4>`, `--title`, `--blocks`, `--paths`, `--forbid-new-edges-out`, `--allow-breaking`, `--allow-new-red`, `--strict`, `--json`, `--lang sv|en`, `--version`.
+**Useful flags:** `--root <dir>` (external folders are read-only unless `--cache` is given), `--arch <file>`, `--cache <file>`, `--no-cache`, `--layout <file>`, `--base <ref>`, `--file <path>`, `--threshold <0..1>`, `--zone <id>`, `--days <N>`, `--min-commits <N>`, `--limit <N>`, `--groups <2–4>`, `--title`, `--blocks`, `--paths`, `--forbid-new-edges-out`, `--allow-breaking`, `--allow-new-red`, `--strict`, `--json`, `--lang sv|en`, `--version`.
 
 <details>
 <summary><strong>Excluding third-party or generated code (<code>meta.exclude_paths</code>)</strong></summary>
@@ -335,9 +337,9 @@ More technical details: [docs/ARKITEKTUR.md](docs/ARKITEKTUR.md) *(Swedish)*.
 
 ## Performance & Design Principles
 
-- **Fast & lightweight:** **~6.6 ms** median release CLI startup (`nordarch --version`). Pure Rust binary + zero-build HTML5 Canvas UI — **no Node.js, no Electron, no background database**.
+- **Fast & lightweight:** **~6.6 ms** median release CLI startup (`nordarch --version`), **~26 ms** warm whole-repo duplicate check (`nordarch dupes`), and **~19 ms** single-file `dupes --file`. Pure Rust binary + zero-build HTML5 Canvas UI with unified SV/EN catalogs (`locales/*.json`) — **no Node.js, no Electron, no background database**.
 - **Cached Git history:** Commit-keyed caching speeds up repeat `review` / `diff` / `heat` checks by **4.8×–11.3×**.
-- **Strict self-governance:** NordArch checks its own architecture on every release — **161 source files**, **12 blocks**, **0 red**, **0 yellow**, **0 cycles**, **0 unused cleanup items**, and every source/UI/test/script file **≤ 600 lines**.
+- **Strict self-governance:** NordArch checks its own architecture on every release — **168 source files**, **12 blocks**, **0 red**, **0 yellow**, **0 cycles**, **0 unused cleanup items**, and every source/UI/test/script file **≤ 600 lines**.
 - **100% local & read-only by default:** Preview any code folder safely without touching a single file inside it.
 
 ---

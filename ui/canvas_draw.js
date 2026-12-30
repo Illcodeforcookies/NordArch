@@ -1,3 +1,4 @@
+import { computeRoutedEdgeGeometry, edgeAnchorPoints, edgeCurveGeometry, placePillAvoidObstacles } from "./canvas_edges.js";
 import { buildActiveFlowOverlay, drawFlowBlockBadges, drawFlowEdgesOverlay } from "./canvas_flows.js";
 import { buildHeatLookup, drawBlockHeatOverlay, drawHeatCouplings } from "./canvas_heat.js";
 import {
@@ -8,6 +9,7 @@ import {
   ghostBadgeForBlock,
   themeFor,
 } from "./canvas_theme.js";
+import { drawWhatifOverlay } from "./canvas_whatif.js";
 import { findingIcon, statusGlyph } from "./i18n.js";
 
 function palFor(state, health) {
@@ -196,30 +198,6 @@ export function drawSystemView(ctx, state, inView) {
   }
 }
 
-function edgeAnchorPoints(fb, tb) {
-  const fCy = fb.y + fb.h * 0.5;
-  const tCy = tb.y + tb.h * 0.5;
-  if (Math.abs(fCy - tCy) < Math.max(fb.h, tb.h) * 0.9) {
-    if (fb.x + fb.w <= tb.x) return { x1: fb.x + fb.w, y1: fCy, x2: tb.x, y2: tCy, horizontal: true };
-    if (tb.x + tb.w <= fb.x) return { x1: fb.x, y1: fCy, x2: tb.x + tb.w, y2: tCy, horizontal: true };
-  }
-  if (fb.y + fb.h <= tb.y) {
-    return { x1: fb.x + fb.w * 0.5, y1: fb.y + fb.h, x2: tb.x + tb.w * 0.5, y2: tb.y, horizontal: false };
-  }
-  return { x1: fb.x + fb.w * 0.5, y1: fb.y, x2: tb.x + tb.w * 0.5, y2: tb.y + tb.h, horizontal: false };
-}
-
-function edgeCurveGeometry(fb, tb) {
-  const { x1, y1, x2, y2, horizontal } = edgeAnchorPoints(fb, tb);
-  const cx1 = horizontal ? (x1 + x2) * 0.5 : x1;
-  const cy1 = horizontal ? y1 : (y1 + y2) * 0.5;
-  const cx2 = horizontal ? (x1 + x2) * 0.5 : x2;
-  const cy2 = horizontal ? y2 : (y1 + y2) * 0.5;
-  const mx = 0.125 * x1 + 0.375 * cx1 + 0.375 * cx2 + 0.125 * x2;
-  const my = 0.125 * y1 + 0.375 * cy1 + 0.375 * cy2 + 0.125 * y2;
-  return { x1, y1, cx1, cy1, cx2, cy2, x2, y2, mx, my, horizontal };
-}
-
 function sameEdge(a, b) {
   return Boolean(a && b && a.from === b.from && a.to === b.to);
 }
@@ -243,6 +221,9 @@ export function drawCityView(ctx, state, inView) {
   const heatMap = state.heatReport ? buildHeatLookup(state.heatReport) : null;
   const heatPair = state.selectedHeatPair;
   const flowOverlay = state.activeFlowId ? buildActiveFlowOverlay(state.model, state.activeFlowId) : null;
+  const whatifOverlay = !flowOverlay ? state.whatifOverlay : null;
+  const allBlocks = state.model.blocks || [];
+  const allZones = state.model.zones || [];
 
   for (const z of state.model.zones) {
     if (!inView(z.rect)) continue;
@@ -292,8 +273,11 @@ export function drawCityView(ctx, state, inView) {
   }
 
   let drawnEdges = 0;
+  let archedLaneCount = 0;
   state.renderedEdges = [];
   const hasSelectedEdge = Boolean(state.selectedEdge);
+  const routeEdge = (fbRect, tbRect, blocks, zones, fromId, toId, laneIdx = 0) =>
+    computeRoutedEdgeGeometry(fbRect, tbRect, blocks, zones, fromId, toId, laneIdx);
   for (const edge of state.model.block_edges) {
     if (!isEdgeVisible(state, edge, focusIds)) continue;
     const fb = state.blocksById.get(edge.from);
@@ -310,7 +294,8 @@ export function drawCityView(ctx, state, inView) {
       (hasSelectedEdge && !isSelectedEdge && !spotlightSet) ||
       (spotlightSet && !highlighted && !edge.has_violation) ||
       (state.onlyProblems && !edge.has_violation);
-    const geom = edgeCurveGeometry(fb.rect, tb.rect);
+    const geom = routeEdge(fb.rect, tb.rect, allBlocks, allZones, edge.from, edge.to, archedLaneCount);
+    if (geom.arched) archedLaneCount += 1;
     state.renderedEdges.push({
       from: edge.from,
       to: edge.to,
@@ -323,7 +308,9 @@ export function drawCityView(ctx, state, inView) {
     ctx.save();
     ctx.globalAlpha = flowOverlay
       ? 0.09
-      : isSelectedEdge ? 1.0 : isHoveredEdge ? 0.96 : dimmed ? 0.12 : highlighted || edgeDiff ? 0.95 : 0.65;
+      : whatifOverlay
+        ? 0.14
+        : isSelectedEdge ? 1.0 : isHoveredEdge ? 0.96 : dimmed ? 0.12 : highlighted || edgeDiff ? 0.95 : 0.65;
     ctx.strokeStyle = edge.has_violation
       ? redPal.border
       : isSelectedEdge || isHoveredEdge || edgeDiff || highlighted
@@ -392,6 +379,7 @@ export function drawCityView(ctx, state, inView) {
       Boolean(heatPair) && b.id !== heatPair.block_a && b.id !== heatPair.block_b;
     const dimByZone = state.selectedZoneId && b.zone !== state.selectedZoneId;
     const dimByFlow = flowOverlay && !flowOverlay.blockIds.has(b.id);
+    const dimByWhatif = whatifOverlay && !whatifOverlay.affectedIds.has(b.id);
     const heatEntry = heatMap ? heatMap.get(b.id) : null;
     const ghostTag = ghostBadgeForBlock(b.id, state.ghostDiff);
 
@@ -401,7 +389,7 @@ export function drawCityView(ctx, state, inView) {
     const baseLineWidth = b.health === "red" ? 2.0 : b.health === "yellow" ? 1.8 : 1.3;
 
     ctx.save();
-    ctx.globalAlpha = dimByProblems || dimBySpotlight || dimBySelectedEdge || dimByHeatPair || dimByZone || dimByFlow ? 0.24 : 1;
+    ctx.globalAlpha = dimByProblems || dimBySpotlight || dimBySelectedEdge || dimByHeatPair || dimByZone || dimByFlow || dimByWhatif ? 0.24 : 1;
     ctx.fillStyle = pal.fill;
     ctx.strokeStyle = isSelected ? tTheme.selectedStroke : isHovered ? tTheme.hoverStroke : baseStroke;
     ctx.lineWidth = isSelected ? 2.4 : baseLineWidth;
@@ -499,7 +487,13 @@ export function drawCityView(ctx, state, inView) {
     state.renderedHeatCouplings = [];
   }
   if (flowOverlay) {
-    drawFlowEdgesOverlay(ctx, state, flowOverlay, edgeCurveGeometry, drawArrowHead, drawRoundedRect);
+    drawFlowEdgesOverlay(ctx, state, flowOverlay, routeEdge, placePillAvoidObstacles, drawArrowHead, drawRoundedRect);
     drawFlowBlockBadges(ctx, state, flowOverlay, drawRoundedRect);
+  } else {
+    state.renderedFlowPills = [];
+    state.renderedFlowEdges = [];
+  }
+  if (whatifOverlay) {
+    drawWhatifOverlay(ctx, state, whatifOverlay, routeEdge, placePillAvoidObstacles, drawArrowHead, drawRoundedRect, tTheme);
   }
 }

@@ -64,7 +64,7 @@ Copy-Item templates\agent-starter\hooks\*.ps1, templates\agent-starter\hooks\*.s
 > Review this diff with zero prior chat history or excuses: (1) Code Review using `.agents/skills/code-review.md` (including the Big-Picture Debt P1 question), and (2) Functional/Visual Review using `.agents/skills/feature-review.md` (6 critical questions on real `1440×800` screenshots or CLI output).
 
 **Run a 3:1 cleanup pass:**
-> Zero new features. Run `nordarch cleanup`, remove dead code and replaced helpers, check for files nearing 600 lines, roll `HANDOVER.md` / `DECISIONS.md` into `docs/archive/` if over ~35 KB, and verify `nordarch check --strict` exits `0`.
+> Zero new features. Run `nordarch cleanup` and `nordarch dupes`, remove dead code, duplicates, and replaced helpers, check for files nearing 600 lines, roll `HANDOVER.md` / `DECISIONS.md` into `docs/archive/` if over ~35 KB, and verify `nordarch check --strict` exits `0`.
 
 **Debug without breaking architecture:**
 > Apply the 2-Strikes Rule: after 2 failed fixes on the same assumption, stop, write down the assumption, and prove it directly before attempt #3. Use `nordarch whatif` before changing any dependency.
@@ -75,7 +75,7 @@ Copy-Item templates\agent-starter\hooks\*.ps1, templates\agent-starter\hooks\*.s
 
 - **Starta etapp:** *"Lås 1–3 konkreta godkännandekrav ur `docs/MASTERPLAN.md`, kör `nordarch task` och `nordarch mission start`, skriv det röda testet först, bygg minsta rena lösning i `Features/<Funktion>/` och visa verkliga testutdata (plus `1440×800`-bilder för UI)."*
 - **Dubbel oberoende granskning:** *"Granska diffen helt utan tidigare chatthistorik eller ursäkter: (1) kodgranskning enligt `.agents/skills/granska-kod.md` (inkl. storbildsfrågan om skuld), och (2) funktions-/bildgranskning enligt `.agents/skills/granska-funktion.md` (6 tvingande frågor på riktiga `1440×800`-bilder eller CLI-utdata)."*
-- **3:1-städrunda:** *"0 nya funktioner. Kör `nordarch cleanup`, rensa död kod och gamla hjälpare, kolla filer nära 600 rader, rulla in `HANDOVER.md`/`DECISIONS.md` i `docs/archive/` om över ~35 KB och verifiera att `nordarch check --strict` ger exit `0`."*
+- **3:1-städrunda:** *"0 nya funktioner. Kör `nordarch cleanup` och `nordarch dupes`, rensa död kod, dubbletter och gamla hjälpare, kolla filer nära 600 rader, rulla in `HANDOVER.md`/`DECISIONS.md` i `docs/archive/` om över ~35 KB och verifiera att `nordarch check --strict` ger exit `0`."*
 - **Felsökning:** *"Följ 2-strikes-regeln: efter 2 misslyckade rättningar på samma antagande, stanna, skriv ner antagandet och bevisa det direkt innan försök nr 3. Kör `nordarch whatif` innan du ändrar ett beroende."*
 
 ---

@@ -180,9 +180,9 @@ fn plan_agents_action(
 
 fn plan_hook_action(hook_exists: bool, sv: bool, force: bool) -> SetupFileAction {
     let hook_content = if sv {
-        "& nordarch check --strict; if ($LASTEXITCODE -ne 0) { throw \"Arkitekturkontroll misslyckades!\" }\n"
+        "& nordarch check --strict; if ($LASTEXITCODE -ne 0) { throw \"Arkitekturkontroll misslyckades!\" }\n& nordarch dupes --lang sv\n"
     } else {
-        "& nordarch check --strict; if ($LASTEXITCODE -ne 0) { throw \"Architecture check failed!\" }\n"
+        "& nordarch check --strict; if ($LASTEXITCODE -ne 0) { throw \"Architecture check failed!\" }\n& nordarch dupes --lang en\n"
     };
 
     if !hook_exists {
@@ -252,6 +252,7 @@ fn render_agents_block(sv: bool) -> String {
   - Riskradar — prioritera var nästa insats gör störst nytta: `nordarch hotspots [--days 30|90]`\n\
   - Sök implicita tillstånd (globalt minne, klocka/slump/miljö, valfritt `--kind flags`): `nordarch state [--pure]`\n\
   - Leverans- & kontraktsvakt mot Git-baslinje: `nordarch review --base main [--strict]`\n\
+  - Automatisk dubblettdetektering (Lager 1): `nordarch dupes [--file <fil>] [--base main] [--strict]`\n\
   - Visa flödesbudget eller kantfallsluckor: `nordarch flow [id]` / `nordarch matrix --gaps`\n\
   - Jämför mot Git-baslinje inför merge: `nordarch diff --base main --strict`\n\
 - Läs alltid de faktiska filerna du ändrar före redigering — kontrakt och sammanfattningar ersätter inte källkod.\n\
@@ -277,6 +278,7 @@ fn render_agents_block(sv: bool) -> String {
   - Risk radar — prioritize where the next hour helps most: `nordarch hotspots [--days 30|90]`\n\
   - Search implicit state (global state, clock/random/env, optional `--kind flags`): `nordarch state [--pure]`\n\
   - Delivery & contract guard against Git baseline: `nordarch review --base main [--strict]`\n\
+  - Automatic duplicate detection (Layer 1): `nordarch dupes [--file <file>] [--base main] [--strict]`\n\
   - Inspect flow budgets or matrix gaps: `nordarch flow [id]` / `nordarch matrix --gaps`\n\
   - Compare changes against Git base before merge: `nordarch diff --base main --strict`\n\
 - Always read the actual files you modify before editing — contracts and summaries do not replace source code.\n\

@@ -18,12 +18,12 @@ use std::collections::{BTreeMap, BTreeSet};
 const BLOCK_W: f64 = 196.0;
 const BLOCK_H: f64 = 84.0;
 const BLOCK_GAP_X: f64 = 16.0;
-const BLOCK_GAP_Y: f64 = 12.0;
+const BLOCK_GAP_Y: f64 = 26.0;
 const ZONE_PAD_X: f64 = 18.0;
-const ZONE_HEADER_H: f64 = 44.0;
+const ZONE_HEADER_H: f64 = 48.0;
 const ZONE_PAD_BOTTOM: f64 = 16.0;
 const ZONE_GAP_X: f64 = 48.0;
-const LAYER_GAP_Y: f64 = 44.0;
+const LAYER_GAP_Y: f64 = 54.0;
 
 pub fn compute_ui_model(
     analysis: &ArchitectureAnalysis,

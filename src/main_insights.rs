@@ -1,19 +1,23 @@
 use nordarch::agent_format::{
-    format_diff, format_heat, format_hotspots, format_review, format_state, format_trend,
-    FormatOptions,
+    format_diff, format_dupes, format_heat, format_hotspots, format_review, format_state,
+    format_trend, FormatOptions,
 };
 use nordarch::analyzer::{
-    build_trend_report, compute_arch_diff, compute_heat_report, compute_hotspots_report,
-    compute_review_report, compute_state_report, evaluate_architecture_with_docs,
-    ArchitectureAnalysis, ReviewVerdict, StateKindFilter, DEFAULT_HEAT_DAYS,
+    build_trend_report, compute_arch_diff, compute_dupes_from_files, compute_heat_report,
+    compute_hotspots_report, compute_review_report, compute_state_report,
+    evaluate_architecture_with_docs, qualified_fn_name, ArchitectureAnalysis, DupesOptions,
+    ExcludeMatcher, ReviewVerdict, StateKindFilter, DEFAULT_DUPE_LIMIT,
+    DEFAULT_DUPE_STRICT_THRESHOLD_PCT, DEFAULT_DUPE_THRESHOLD_PCT, DEFAULT_HEAT_DAYS,
     DEFAULT_HOTSPOTS_LIMIT, DEFAULT_MIN_SHARED_COMMITS, DEFAULT_STATE_LIMIT,
 };
 use crate::main_args::CliFlags;
-use nordarch::schema::{ObservedTestFile, Severity};
+use nordarch::schema::{is_safe_rel_path, normalize_rel_path, ObservedTestFile, Severity};
 use nordarch::storage::{
-    collect_git_heat_commits, collect_git_trend_points, is_git_repo, load_arch_spec_in_root,
-    load_git_baseline_cached, load_or_scan_project, resolve_default_base_ref,
+    collect_git_changed_files, collect_git_heat_commits, collect_git_trend_points, is_git_repo,
+    load_arch_spec_in_root, load_git_baseline_cached, load_or_scan_project,
+    resolve_default_base_ref,
 };
+use std::collections::BTreeSet;
 use std::path::Path;
 
 fn load_baseline_and_current(
@@ -190,4 +194,111 @@ pub(crate) fn run_state(
     println!("{}", format_state(&report, fmt_opts));
     let fail = flags.strict && report.total_pure_violations > 0;
     Ok(if fail { 1 } else { 0 })
+}
+
+pub(crate) fn run_dupes(
+    project_root: &Path,
+    arch_path: &Path,
+    cache_path: Option<&Path>,
+    flags: &CliFlags,
+    fmt_opts: &FormatOptions,
+) -> Result<i32, String> {
+    let cur_spec = load_arch_spec_in_root(project_root, arch_path).map_err(|e| e.to_string())?;
+    let cur_snap =
+        load_or_scan_project(project_root, &cur_spec, cache_path).map_err(|e| e.to_string())?;
+
+    let mut target_files: Option<BTreeSet<String>> = None;
+    let mut baseline_unchanged: Option<BTreeSet<(String, String, u64)>> = None;
+
+    if let Some(raw_file) = flags.file.as_deref() {
+        let rel = normalize_cli_target_file(project_root, raw_file)?;
+        let exclude = ExcludeMatcher::new(&cur_spec).map_err(|e| e.to_string())?;
+        let exists = !exclude.is_excluded(&rel)
+            && cur_snap
+                .files
+                .iter()
+                .any(|f| normalize_rel_path(&f.path) == rel);
+        if !exists {
+            return Err(format!(
+                "Filen '{rel}' hittades inte bland skannade källfiler."
+            ));
+        }
+        let mut set = BTreeSet::new();
+        set.insert(rel);
+        target_files = Some(set);
+    }
+
+    if let Some(base_ref) = flags.base.as_deref() {
+        let changed = collect_git_changed_files(project_root, Some(base_ref))
+            .map_err(|e| e.to_string())?;
+        let git_cache_dir = if flags.root.is_none() && cache_path.is_some() {
+            Some(project_root.join(".nordarch").join("git_cache"))
+        } else {
+            None
+        };
+        let (_, _, base_snap) = load_git_baseline_cached(
+            project_root,
+            arch_path,
+            base_ref,
+            git_cache_dir.as_deref(),
+        )
+        .map_err(|e| e.to_string())?;
+
+        let mut base_set: BTreeSet<(String, String, u64)> = BTreeSet::new();
+        for f in &base_snap.files {
+            for fp in &f.functions {
+                base_set.insert((f.path.clone(), qualified_fn_name(fp), fp.exact_hash));
+            }
+        }
+        baseline_unchanged = Some(base_set);
+
+        let changed_set: BTreeSet<String> = changed.into_iter().collect();
+        target_files = match target_files {
+            Some(existing) => Some(existing.intersection(&changed_set).cloned().collect()),
+            None => Some(changed_set),
+        };
+    }
+
+    let (threshold_pct, strict_threshold_pct) = match flags.threshold_pct {
+        Some(pct) => (pct, pct),
+        None => (DEFAULT_DUPE_THRESHOLD_PCT, DEFAULT_DUPE_STRICT_THRESHOLD_PCT),
+    };
+    let opts = DupesOptions {
+        threshold_pct,
+        strict_threshold_pct,
+        zone_filter: flags.zone.as_deref(),
+        target_files: target_files.as_ref(),
+        baseline_unchanged: baseline_unchanged.as_ref(),
+        limit: flags.limit.unwrap_or(DEFAULT_DUPE_LIMIT),
+    };
+    let report = compute_dupes_from_files(&cur_spec, &cur_snap.files, &opts)
+        .map_err(|e| e.to_string())?;
+    println!("{}", format_dupes(&report, fmt_opts));
+    let fail = flags.strict && report.strict_matches > 0;
+    Ok(if fail { 1 } else { 0 })
+}
+
+fn normalize_cli_target_file(project_root: &Path, raw: &str) -> Result<String, String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err("Flaggan --file kräver en giltig sökväg.".to_string());
+    }
+    let p = Path::new(trimmed);
+    let rel_str = if p.is_absolute() {
+        let abs_root = std::fs::canonicalize(project_root)
+            .unwrap_or_else(|_| project_root.to_path_buf());
+        let abs_file = std::fs::canonicalize(p)
+            .map_err(|_| format!("Kunde inte hitta filen '{trimmed}'."))?;
+        abs_file
+            .strip_prefix(&abs_root)
+            .map_err(|_| format!("Filen '{trimmed}' ligger utanför projektroten."))?
+            .to_string_lossy()
+            .into_owned()
+    } else {
+        if !is_safe_rel_path(trimmed) {
+            return Err(format!("Ogiltig relativ sökväg för --file: '{trimmed}'."));
+        }
+        trimmed.to_string()
+    };
+    Ok(normalize_rel_path(&rel_str))
 }

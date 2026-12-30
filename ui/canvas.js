@@ -25,6 +25,9 @@ export function createMapCanvas(canvas, handlers) {
     hoveredHeatPair: null,
     renderedHeatCouplings: [],
     activeFlowId: null,
+    renderedFlowPills: [],
+    renderedFlowEdges: [],
+    whatifOverlay: null,
     ghostDiff: null,
     camera: { x: 0, y: 0, scale: 1 },
     drag: null,
@@ -404,6 +407,10 @@ export function createMapCanvas(canvas, handlers) {
         heatBlockCount: state.heatReport?.blocks?.length || 0,
         selectedHeatPair: state.selectedHeatPair ? { ...state.selectedHeatPair } : null,
         activeFlowId: state.activeFlowId || null,
+        renderedFlowPills: (state.renderedFlowPills || []).map((p) => ({ label: p.label, rect: { ...p.rect } })),
+        renderedFlowEdges: (state.renderedFlowEdges || []).map((e) => ({ from: e.from, to: e.to, geom: { ...e.geom } })),
+        whatifActive: Boolean(state.whatifOverlay),
+        whatifAffectedCount: state.whatifOverlay ? state.whatifOverlay.affectedIds.size : 0,
         renderedHeatCouplings: (state.renderedHeatCouplings || []).map((c) => ({
           block_a: c.block_a,
           block_b: c.block_b,
@@ -472,7 +479,7 @@ export function createMapCanvas(canvas, handlers) {
         }
       }
     },
-    setViewOptions({ zoomLevel, onlyProblems, hideDetours, theme, lang, selectedBlockIds, selectedZoneId, selectedEdge, spotlightPrimary, ghostDiff, heatReport, selectedHeatPair, activeFlowId }) {
+    setViewOptions({ zoomLevel, onlyProblems, hideDetours, theme, lang, selectedBlockIds, selectedZoneId, selectedEdge, spotlightPrimary, ghostDiff, heatReport, selectedHeatPair, activeFlowId, whatifOverlay }) {
       if (zoomLevel !== undefined) state.zoomLevel = zoomLevel;
       if (onlyProblems !== undefined) state.onlyProblems = onlyProblems;
       if (hideDetours !== undefined) state.hideDetours = hideDetours;
@@ -485,6 +492,7 @@ export function createMapCanvas(canvas, handlers) {
       if (heatReport !== undefined) state.heatReport = heatReport;
       if (selectedHeatPair !== undefined) state.selectedHeatPair = selectedHeatPair;
       if (activeFlowId !== undefined) state.activeFlowId = activeFlowId;
+      if (whatifOverlay !== undefined) state.whatifOverlay = whatifOverlay;
       if (spotlightPrimary !== undefined) {
         state.spotlightPrimary = spotlightPrimary;
         state.spotlightSet = computeSpotlightSet(spotlightPrimary);

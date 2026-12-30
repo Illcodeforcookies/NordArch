@@ -160,6 +160,10 @@ export function createPanelHandlers({
       appState.showWhatif = false;
       syncView();
     },
+    onClearFlow() {
+      appState.activeFlowId = null;
+      syncView();
+    },
     onSetWhatifOp(op) {
       appState.whatifState = { ...(appState.whatifState || {}), op, result: null, error: null, notAvailable: false };
       syncView();
@@ -470,9 +474,11 @@ export function bindAppEvents({
     appState.selectedEdge = null;
     appState.selectedHeatPair = null;
     appState.spotlightPrimary = null;
-    // Om bara den passiva värmelins- eller flödesbannern visas ska "Rensa" stänga den direkt.
+    // Om bara den passiva värmelins-, flödes- eller whatif-bannern visas ska "Rensa" stänga den direkt.
     if (!hadSubSelection && appState.activeFlowId) {
       appState.activeFlowId = null;
+    } else if (!hadSubSelection && appState.showWhatif && appState.whatifState?.result) {
+      appState.whatifState = { ...appState.whatifState, result: null };
     } else if (!hadSubSelection && appState.showHeat) {
       appState.showHeat = false;
     }

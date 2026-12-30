@@ -29,6 +29,7 @@ Håll varje modul ren från början (låst i arkitekturtester + `.agents/hooks/w
   - Åtgärdsplan & delningsförslag: `nordarch plan [--limit N]` | `nordarch split <kloss> [--groups N]`
   - Riktad felsökning: `nordarch dataflow` | `nordarch state [kloss]` *(använd `--kind flags` bara vid felsökning av flagg-kluster, inte som ständigt stopp)*
   - Städkoll, hetta & riskradar: `nordarch cleanup` | `nordarch heat [--days 30|90]` | `nordarch hotspots [--days 30|90]`
+  - Dubblettkoll (lokalt, Lager 1): `nordarch dupes [--file <fil>] [--base main]` *(undantag: `nordarch dupes allow|restore <nyckel>`)*
   - Flöden, kantfall, Git-diff & granskning: `nordarch flow [id]` | `nordarch matrix --gaps` | `nordarch diff --base main --strict` | `nordarch review --base main --strict`
   - Föreslå lärdomar utan att röra `docs/arch.json`: `nordarch proposal add learning <kloss> --rule "..."`
   - `meta.exclude_paths` (`nordarch exclude`) används enbart för tredjeparts- eller genererad kod — aldrig för egen kod.

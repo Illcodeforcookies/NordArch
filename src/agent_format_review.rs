@@ -140,6 +140,27 @@ pub fn format_review(report: &ReviewReport, opts: &FormatOptions) -> String {
         ));
     }
 
+    if !report.duplicate_warnings.is_empty() {
+        lines.push(if sv {
+            format!("MÖJLIGA DUBBLETTER ({}):", report.duplicate_warnings.len())
+        } else {
+            format!("POSSIBLE DUPLICATES ({}):", report.duplicate_warnings.len())
+        });
+        for d in &report.duplicate_warnings {
+            let ex_blk = d.existing.block_id.as_deref().unwrap_or("-");
+            lines.push(format!(
+                "- [{}%] {}:{} {} ≈ {}:{} {} ({ex_blk})",
+                d.similarity_pct,
+                short_file_name(&d.source.path),
+                d.source.line,
+                d.source.name,
+                short_file_name(&d.existing.path),
+                d.existing.line,
+                d.existing.name,
+            ));
+        }
+    }
+
     let hint = "nordarch review --json";
     apply_section_token_budget(&lines, opts.max_tokens, hint, sv)
 }

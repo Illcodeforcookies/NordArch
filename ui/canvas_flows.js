@@ -196,21 +196,56 @@ export function buildActiveFlowOverlay(model, flowId) {
   };
 }
 
-export function drawFlowEdgesOverlay(ctx, state, overlay, edgeCurveGeometry, drawArrowHead, drawRoundedRect) {
+function measureBlockBadgeRects(ctx, state, overlay) {
+  const rects = [];
+  for (const [blockId, info] of overlay.stepByBlock.entries()) {
+    const blk = state.blocksById.get(blockId);
+    if (!blk) continue;
+    const stepText = info.orders.join("·");
+    ctx.font = "800 10.5px Segoe UI, sans-serif";
+    const bw = Math.max(20, Math.ceil(ctx.measureText(stepText).width) + 10);
+    const bx = blk.rect.x - 6;
+    const by = blk.rect.y - 11;
+    rects.push({ x: bx, y: by, w: bw, h: 19 });
+    const msText = info.actualMs !== null
+      ? `${info.over ? "▲ " : ""}${formatMs(info.actualMs)}/${formatMs(info.plannedMs)} ms`
+      : info.plannedMs > 0
+        ? `${formatMs(info.plannedMs)} ms`
+        : "";
+    if (msText) {
+      ctx.font = "700 9px Cascadia Code, Consolas, monospace";
+      const mw = Math.ceil(ctx.measureText(msText).width) + 9;
+      rects.push({ x: bx + bw + 4, y: by + 1.5, w: mw, h: 16 });
+    }
+  }
+  return rects;
+}
+
+export function drawFlowEdgesOverlay(ctx, state, overlay, routeEdge, placePill, drawArrowHead, drawRoundedRect) {
   if (!overlay) return;
   const pal = flowTheme(state.theme);
   const isColorblind = state.theme === "colorblind" || state.theme === "high_contrast";
+  const allBlocks = state.model?.blocks || [];
+  const allZones = state.model?.zones || [];
 
-  for (const se of overlay.stepEdges) {
+  const placedObstacles = [
+    ...allBlocks.map((b) => ({ x: b.rect.x - 3, y: b.rect.y - 3, w: b.rect.w + 6, h: b.rect.h + 6 })),
+    ...measureBlockBadgeRects(ctx, state, overlay),
+  ];
+  state.renderedFlowPills = [];
+  state.renderedFlowEdges = [];
+
+  for (let i = 0; i < overlay.stepEdges.length; i += 1) {
+    const se = overlay.stepEdges[i];
     const fb = state.blocksById.get(se.from);
     const tb = state.blocksById.get(se.to);
     if (!fb || !tb || se.from === se.to) continue;
 
-    const geom = edgeCurveGeometry(fb.rect, tb.rect);
+    const geom = routeEdge(fb.rect, tb.rect, allBlocks, allZones, se.from, se.to, i);
+    state.renderedFlowEdges.push({ from: se.from, to: se.to, geom });
     const mainColor = se.over ? pal.strokeOver : pal.stroke;
 
     ctx.save();
-    // Subtle outer halo so the path pops above dimmed edges in every theme.
     ctx.strokeStyle = se.over ? pal.haloOver : pal.halo;
     ctx.lineWidth = 8.5;
     ctx.lineCap = "round";
@@ -221,7 +256,7 @@ export function drawFlowEdgesOverlay(ctx, state, overlay, edgeCurveGeometry, dra
 
     ctx.strokeStyle = mainColor;
     ctx.fillStyle = mainColor;
-    ctx.lineWidth = 3.2;
+    ctx.lineWidth = 3.1;
     if (se.over && isColorblind) ctx.setLineDash([8, 4]);
     ctx.beginPath();
     ctx.moveTo(geom.x1, geom.y1);
@@ -230,38 +265,26 @@ export function drawFlowEdgesOverlay(ctx, state, overlay, edgeCurveGeometry, dra
     ctx.setLineDash([]);
     drawArrowHead(ctx, geom.cx2, geom.cy2, geom.x2, geom.y2, 10.5);
 
-    const hopText = `${se.order}→${se.order + 1}`;
-    const timingText = se.actualMs !== null
-      ? `${formatMs(se.actualMs)}/${formatMs(se.budgetMs)}ms`
-      : se.budgetMs > 0
-        ? `${formatMs(se.budgetMs)}ms`
-        : "";
-    const label = timingText ? `${hopText} · ${timingText}` : hopText;
+    // Concise hop label on edge (durations live on each block badge to avoid duplication).
+    const label = se.over ? `${se.order}→${se.order + 1} ▲` : `${se.order}→${se.order + 1}`;
     ctx.font = "700 9.5px Cascadia Code, Consolas, monospace";
-    const pillW = Math.max(42, Math.ceil(ctx.measureText(label).width) + 12);
+    const pillW = Math.max(38, Math.ceil(ctx.measureText(label).width) + 12);
     const pillH = 17;
-    const pillX = geom.horizontal ? geom.mx - pillW * 0.5 : geom.mx + 10;
-    let pillY = geom.my - pillH * 0.5;
-    for (const blk of state.blocksById.values()) {
-      const br = blk.rect;
-      const hitX = pillX < br.x + br.w + 10 && pillX + pillW > br.x - 10;
-      const hitBadgeY = pillY < br.y + 8 && pillY + pillH > br.y - 22;
-      if (hitX && hitBadgeY) {
-        pillY = br.y + 14;
-      }
-    }
+    const pillRect = placePill(geom, pillW, pillH, placedObstacles);
+    placedObstacles.push(pillRect);
+    state.renderedFlowPills.push({ label, rect: pillRect });
 
     ctx.fillStyle = se.over ? pal.pillOverBg : pal.pillBg;
     ctx.strokeStyle = se.over ? pal.pillOverBorder : pal.pillBorder;
     ctx.lineWidth = 1.4;
-    drawRoundedRect(ctx, pillX, pillY, pillW, pillH, 8.5);
+    drawRoundedRect(ctx, pillRect.x, pillRect.y, pillRect.w, pillRect.h, 8.5);
     ctx.fill();
     ctx.stroke();
 
     ctx.fillStyle = se.over ? pal.pillOverText : pal.pillText;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(label, pillX + pillW * 0.5, pillY + pillH * 0.5 + 0.4);
+    ctx.fillText(label, pillRect.x + pillRect.w * 0.5, pillRect.y + pillRect.h * 0.5 + 0.4);
     ctx.restore();
   }
 }
@@ -278,18 +301,16 @@ export function drawFlowBlockBadges(ctx, state, overlay, drawRoundedRect) {
     const badgeColor = isOver ? pal.badgeOverBg : pal.badgeBg;
 
     ctx.save();
-    // Highlight outline around participating block.
     ctx.strokeStyle = isOver ? pal.strokeOver : pal.stroke;
     ctx.lineWidth = 2.6;
     drawRoundedRect(ctx, blk.rect.x - 1, blk.rect.y - 1, blk.rect.w + 2, blk.rect.h + 2, 9);
     ctx.stroke();
 
-    // Numbered step badge anchored cleanly at top-left corner outside title text.
     ctx.font = "800 10.5px Segoe UI, sans-serif";
     const bw = Math.max(20, Math.ceil(ctx.measureText(stepText).width) + 10);
     const bh = 19;
     const bx = blk.rect.x - 6;
-    const by = blk.rect.y - 10;
+    const by = blk.rect.y - 11;
     ctx.fillStyle = badgeColor;
     ctx.strokeStyle = state.theme === "default" || state.theme === "colorblind" ? "#ffffff" : "#0b0e14";
     ctx.lineWidth = 1.8;
@@ -302,7 +323,6 @@ export function drawFlowBlockBadges(ctx, state, overlay, drawRoundedRect) {
     ctx.textBaseline = "middle";
     ctx.fillText(stepText, bx + bw * 0.5, by + bh * 0.5 + 0.4);
 
-    // Optional planned vs actual chip right next to step badge.
     const msText = info.actualMs !== null
       ? `${isOver ? "▲ " : ""}${formatMs(info.actualMs)}/${formatMs(info.plannedMs)} ms`
       : info.plannedMs > 0

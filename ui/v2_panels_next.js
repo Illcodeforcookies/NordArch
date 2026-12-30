@@ -1,4 +1,6 @@
-import { esc, t } from "./i18n.js";
+import { buildActiveFlowOverlay } from "./canvas_flows.js";
+import { buildActiveWhatifOverlay } from "./canvas_whatif.js";
+import { esc, formatRemediationText, t } from "./i18n.js";
 
 let planSeq = 0;
 let dataflowSeq = 0;
@@ -38,7 +40,8 @@ export async function loadPlanState(appState, syncView) {
   const reqId = ++planSeq;
   appState.planState = { ...(appState.planState || {}), loading: true, error: null, notAvailable: false };
   syncView();
-  const res = await fetchV2Json("/api/plan");
+  const lang = encodeURIComponent(appState.lang || "en");
+  const res = await fetchV2Json(`/api/plan?lang=${lang}`);
   if (reqId !== planSeq) return;
   if (res.notAvailable) {
     appState.planState = { loading: false, error: null, notAvailable: true, report: null };
@@ -80,8 +83,8 @@ export function renderPlanPanel(panelEl, appState, handlers) {
             ${s.kind ? `<span class="tag">${esc(s.kind)}</span>` : ""}
             <span class="tag">${esc(t(lang, "plan.impact", { n: s.impact_count || 0 }))}</span>
           </div>
-          <strong>${esc(s.title || "")}</strong>
-          ${s.detail ? `<div class="panel-summary">${esc(s.detail)}</div>` : ""}
+          <strong>${esc(formatRemediationText(s, "title", lang))}</strong>
+          ${s.detail ? `<div class="panel-summary">${esc(formatRemediationText(s, "detail", lang))}</div>` : ""}
           ${(s.files || []).length ? `<div class="cleanup-subpath">${esc((s.files || []).slice(0, 4).join(", "))}</div>` : ""}
           <button type="button" class="ghost-btn v2-copy-btn" data-plan-idx="${idx}">${esc(t(lang, "plan.copy_prompt"))}</button>
         </div>`).join("")
@@ -289,5 +292,77 @@ export function updateCalmTopbarControls(els, appState, flowOverlay) {
         });
     els.stageBanner.classList.remove("hidden");
     els.stageBannerText.textContent = `${msg} · ${verdict}`;
+  } else if (appState.showWhatif && appState.whatifState?.result && onMap && !appState.spotlightPrimary && !(appState.showHeat && appState.selectedHeatPair)) {
+    const wf = buildActiveWhatifOverlay(appState.whatifState);
+    if (wf) {
+      const dr = wf.deltaRed >= 0 ? `+${wf.deltaRed}` : String(wf.deltaRed);
+      const txt = wf.op?.op === "move_block"
+        ? t(lang, "whatif.banner_move", { block: wf.op.block || "", to_zone: wf.op.to_zone || "", delta_red: dr, cycles: wf.newCyclesCount })
+        : t(lang, "whatif.banner_edge", { from: wf.op?.from || "", to: wf.op?.to || "", delta_red: dr, cycles: wf.newCyclesCount });
+      els.stageBanner.classList.remove("hidden");
+      els.stageBannerText.textContent = txt;
+    }
   }
+}
+
+export function renderActiveFlowPanel(panelEl, appState, handlers) {
+  const lang = appState.lang || "sv";
+  const overlay = buildActiveFlowOverlay(appState.model, appState.activeFlowId);
+  if (!overlay) return;
+  const { flow, stepCount, budgetMs, plannedTotalMs, actualTotalMs, actualOverBudget } = overlay;
+  const maxStepMs = Math.max(1, ...flow.steps.map((s) => Number(s.actual_ms ?? s.budget_ms ?? 0)));
+  const budgetTxt = actualTotalMs !== null
+    ? t(lang, "flow_panel.budget_actual", {
+        actual: Math.round(actualTotalMs),
+        budget: Math.round(budgetMs),
+        planned: Math.round(plannedTotalMs),
+      })
+    : t(lang, "flow_panel.budget_planned", {
+        planned: Math.round(plannedTotalMs),
+        budget: Math.round(budgetMs),
+      });
+  const verdictTxt = t(lang, actualOverBudget ? "banner.flow_over" : "banner.flow_ok");
+
+  const stepsHtml = flow.steps.map((st, idx) => {
+    const order = idx + 1;
+    const stepBudget = Number(st.budget_ms || 0);
+    const stepActual = Number.isFinite(Number(st.actual_ms)) ? Number(st.actual_ms) : null;
+    const isOver = stepActual !== null && stepBudget > 0 && stepActual > stepBudget;
+    const shownMs = stepActual !== null ? stepActual : stepBudget;
+    const pct = Math.max(4, Math.min(100, Math.round((shownMs / maxStepMs) * 100)));
+    const msTag = stepActual !== null
+      ? t(lang, "flow_panel.step_actual", { actual: Math.round(stepActual), planned: Math.round(stepBudget) })
+      : t(lang, "flow_panel.step_planned", { planned: Math.round(stepBudget) });
+    return `<div class="v2-card ${isOver ? "red" : "accent"}">
+      <div class="v2-card-head">
+        <span class="v2-rank">${order}</span>
+        <button type="button" class="link-chip" data-jump="${esc(st.block)}">${esc(st.block)}</button>
+        <span class="tag">${esc(msTag)}</span>
+      </div>
+      ${st.action ? `<div class="panel-summary">${esc(st.action)}</div>` : ""}
+      <div class="flow-bar-track"><div class="flow-bar-fill ${isOver ? "red" : "green"}" style="width: ${pct}%"></div></div>
+    </div>`;
+  }).join("");
+
+  panelEl.innerHTML = `<div class="panel-header">
+      <div class="panel-kicker">${esc(t(lang, "flow_panel.kicker"))}</div>
+      <div class="panel-title-row">
+        <h2 class="panel-title">${esc(flow.name)}</h2>
+        <button id="btn-clear-flow-panel" type="button" class="ghost-btn">${esc(t(lang, "flow_panel.close"))}</button>
+      </div>
+      <p class="panel-summary">${esc(t(lang, "flow_panel.trigger", { trigger: flow.trigger || "" }))}</p>
+      <div class="tag-row">
+        <span class="badge badge-health ${actualOverBudget ? "red" : "green"}">${esc(verdictTxt)}</span>
+        <span class="tag">${esc(budgetTxt)}</span>
+      </div>
+    </div>
+    <div class="section-block">
+      <h3 class="section-title">${esc(t(lang, "flow_panel.steps_title", { n: stepCount }))}</h3>
+      <div class="v2-list">${stepsHtml}</div>
+    </div>`;
+
+  panelEl.querySelector("#btn-clear-flow-panel")?.addEventListener("click", () => handlers.onClearFlow?.());
+  panelEl.querySelectorAll("[data-jump]").forEach((btn) => {
+    btn.addEventListener("click", () => handlers.onSelectBlock(btn.getAttribute("data-jump")));
+  });
 }

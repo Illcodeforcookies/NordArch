@@ -298,6 +298,17 @@ pub(super) fn validate_allow_duplicate_symbols(items: &[String]) -> Result<(), S
     Ok(())
 }
 
+pub(super) fn validate_allow_duplicate_pairs(items: &[String]) -> Result<(), SchemaError> {
+    for item in items {
+        if super::schema_dupes::normalize_allow_duplicate_pair_key(item).is_none() {
+            return Err(SchemaError::new(format!(
+                "Ogiltig post i rules.allow_duplicate_pairs '{item}': ange '<scope>::<fn>' eller '<scopeA>::<fnA> <-> <scopeB>::<fnB>'."
+            )));
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn validate_allow_unused(items: &[String]) -> Result<(), SchemaError> {
     for item in items {
         if super::schema_types::normalize_allow_unused_key(item).is_none() {

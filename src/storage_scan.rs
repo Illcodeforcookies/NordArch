@@ -76,6 +76,7 @@ pub(super) fn scan_bytes_to_observed(
             modules: res.modules,
             symbols: res.symbols,
             contracts: res.contracts,
+            functions: res.functions,
             refs: res.refs,
             state_signals: res.state_signals,
             ignored_test_items: res.ignored_test_items,

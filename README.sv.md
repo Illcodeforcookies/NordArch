@@ -42,7 +42,8 @@ AI-agenter kodar snabbt — men är ökända för att tyst bryta sönder arkitek
 | Misstag upptäcks först efter att koden redan ändrats | **`whatif`** simulerar flytt av kloss eller ny pil direkt i minnet — **noll diskskrivningar** |
 | Hårbollskartor som ingen orkar läsa | Lugnt **3-lägesgränssnitt** (**Karta · Godkänn · Nästa steg**) i ren HTML5 Canvas, utan Node.js eller Electron |
 | Långsamma omkörningar över Git-historik | **Commit-cachad Git-analys** gör `review`, `diff` och `heat` **4,8×–11,3×** snabbare |
-| Tyst arkitekturförfall över tid | **`review --strict`**, **`hotspots`**, **`heat`**, **`state`**, **`cleanup`** och **`plan`** fångar avvikelser direkt |
+| Tyst arkitekturförfall över tid | **`review --strict`**, **`dupes`**, **`hotspots`**, **`heat`**, **`state`**, **`cleanup`** och **`plan`** fångar avvikelser direkt |
+| Återuppfunna hjälpfunktioner mellan klossar | **`nordarch dupes`** fångar kopierade, omdöpta och omskrivna funktioner i Rust, Python, C# och TS/JS på millisekunder — lokalt och deterministiskt |
 
 ---
 
@@ -138,6 +139,7 @@ nordarch check --strict --lang sv
   - Simulera före kodändring (0 diskändringar): `nordarch whatif move <kloss> <zon>` | `nordarch whatif edge <A> <B>`
   - Prioriterad åtgärdsplan & delningsförslag: `nordarch plan [--limit N]` | `nordarch split <kloss> [--groups N]`
   - Djupkoll: `nordarch dataflow` | `nordarch state [--pure]` | `nordarch cleanup` | `nordarch hotspots` | `nordarch heat [--days 30|90]`
+  - Dubblettdetektering (lokalt, Lager 1): `nordarch dupes [--file <fil>] [--base main] [--strict]` *(undantag: `nordarch dupes allow|restore <nyckel>`)*
   - Flöden, kantfall, Git-diff & trend: `nordarch flow [id]` | `nordarch matrix --gaps` | `nordarch diff --base main --strict` | `nordarch trend`
   - Lämna förslag utan att röra `docs/arch.json`: `nordarch proposal add learning <kloss> --rule "..."`
   - Undanta endast tredjeparts-/genererad kod: `nordarch exclude add|remove <mönster>` *(aldrig för att dölja egna arkitekturfel)*
@@ -195,7 +197,7 @@ NEW CYCLE: src/analyzer.rs -> src/analyzer_dataflow.rs -> src/schema.rs -> src/a
 **5. Kontrollera före commit (`nordarch check --strict` & `nordarch review`)**:
 ```text
 $ nordarch check --strict
-OK 161 files · 12 blocks · 0 red · 0 yellow
+OK 168 files · 12 blocks · 0 red · 0 yellow
 
 $ nordarch review --base HEAD~1
 REVIEW vs HEAD~1: WARN | breaking=0 changed=0 added=1 · +R=0 +Y=0 +viol_edge=0 · untested=1
@@ -269,10 +271,10 @@ Samtliga skannrar är skrivna i **ren Rust** utan externa körtidsberoenden:
 
 | Språk / format | Vad NordArch plockar ut |
 | :--- | :--- |
-| **Rust** (`syn`) | Moduler, importer, publika kontrakt, signaturer, radnummer, korsfilsreferenser, tester, implicita tillstånd |
-| **TypeScript / JavaScript** (`oxc_parser`) | ESM/CommonJS-importer, exporter, signaturer, referenser, implicita tillstånd |
-| **Python** (`rustpython-parser`) | Importer (inkl. PEP 701 f-strängar & relativa importer), funktioner/klasser, kontrakt, tester, implicita tillstånd |
-| **C# & Avalonia** (`.sln`, `.csproj`, `.cs`, `.axaml`) | Lösnings-/projektgruppering, namnrymder, `using`-pilar, SQL-gränsskydd, `.axaml`-bindningstips |
+| **Rust** (`syn`) | Moduler, importer, publika kontrakt, signaturer, radnummer, korsfilsreferenser, tester, implicita tillstånd, dubblettfingeravtryck |
+| **TypeScript / JavaScript** (`oxc_parser`) | ESM/CommonJS-importer, exporter, signaturer, referenser, implicita tillstånd, dubblettfingeravtryck |
+| **Python** (`rustpython-parser`) | Importer (inkl. PEP 701 f-strängar & relativa importer), funktioner/klasser, kontrakt, tester, implicita tillstånd, dubblettfingeravtryck |
+| **C# & Avalonia** (`.sln`, `.csproj`, `.cs`, `.axaml`) | Lösnings-/projektgruppering, namnrymder, `using`-pilar, SQL-gränsskydd, `.axaml`-bindningstips, dubblettfingeravtryck |
 | **SQL** (SQLite / PostgreSQL) | Tabell-läsningar (`sql_read::`), skrivningar (`sql_write::`), referenser (`sql_ref::`) och flerskrivarkontroll (`dataflow`) |
 
 ---
@@ -287,10 +289,10 @@ Alla kommandon stöder `--json`, `--lang sv|en` (standard: `en`), `--max-tokens 
 | **AI-räls (2.0)** | `task "<fråga>" [--limit N]` · `brief <kloss\|fil>` · `mission start\|show\|check\|clear` · `plan [--limit N]` |
 | **Kontrakt & navigation** | `api <kloss\|fil>` · `refs <symbol>` · `impact <kloss\|fil>` · `path <A> <B>` · `why <A> <B>` · `flow [id]` · `matrix [id\|kloss] [--gaps]` |
 | **Djupanalys (2.0)** | `whatif move <kloss> <zon>` · `whatif edge <A> <B>` · `split <kloss> [--groups N]` · `dataflow` · `state [kloss] [--kind global\|env\|flags\|all] [--pure] [--strict]` |
-| **Git-vakter & kvalitet** | `review [--base <ref>] [--strict]` · `diff [--base <ref>] [--strict]` · `heat [--days 30\|90]` · `hotspots [--days N]` · `cleanup [kloss] [allow\|restore <k>]` · `trend [--limit N]` |
+| **Git-vakter & kvalitet** | `review [--base <ref>] [--strict]` · `dupes [--file F] [--base R] [--threshold 0.85] [--strict] [allow\|restore <k>]` · `diff [--base <ref>] [--strict]` · `heat [--days 30\|90]` · `hotspots [--days N]` · `cleanup [kloss] [allow\|restore <k>]` · `trend [--limit N]` |
 | **Ändringar & UI** | `block add\|update ...` · `drift approve\|reject ...` · `exclude add\|remove <glob>` · `matrix set ...` · `proposal add ...` · `ui [--port N] [--no-open]` |
 
-**Vanliga flaggor:** `--root <mapp>` (externa mappar är skrivskyddade utan `--cache`), `--arch <fil>`, `--cache <fil>`, `--no-cache`, `--layout <fil>`, `--base <ref>`, `--days <N>`, `--min-commits <N>`, `--limit <N>`, `--groups <2–4>`, `--title`, `--blocks`, `--paths`, `--forbid-new-edges-out`, `--allow-breaking`, `--allow-new-red`, `--strict`, `--json`, `--lang sv|en`, `--version`.
+**Vanliga flaggor:** `--root <mapp>` (externa mappar är skrivskyddade utan `--cache`), `--arch <fil>`, `--cache <fil>`, `--no-cache`, `--layout <fil>`, `--base <ref>`, `--file <fil>`, `--threshold <0..1>`, `--zone <id>`, `--days <N>`, `--min-commits <N>`, `--limit <N>`, `--groups <2–4>`, `--title`, `--blocks`, `--paths`, `--forbid-new-edges-out`, `--allow-breaking`, `--allow-new-red`, `--strict`, `--json`, `--lang sv|en`, `--version`.
 
 <details>
 <summary><strong>Undanta tredjeparts- och genererad kod (<code>meta.exclude_paths</code>)</strong></summary>
@@ -335,9 +337,9 @@ Mer teknisk dokumentation finns i [docs/ARKITEKTUR.md](docs/ARKITEKTUR.md).
 
 ## Prestanda & byggprinciper
 
-- **Snabbt & lättviktigt:** **~6,6 ms** medianstarttid för release-CLI (`nordarch --version`). Ren Rust-binär + byggfritt HTML5 Canvas-UI — **ingen Node.js, ingen Electron, ingen bakgrundsdatabas**.
+- **Snabbt & lättviktigt:** **~6,6 ms** medianstarttid för release-CLI (`nordarch --version`), **~26 ms** varm dubblettkontroll över hela kodbasen (`nordarch dupes`) och **~19 ms** för en enskild fil (`dupes --file`). Ren Rust-binär + byggfritt HTML5 Canvas-UI med samlad SV/EN-katalog (`locales/*.json`) — **ingen Node.js, ingen Electron, ingen bakgrundsdatabas**.
 - **Cachad Git-historik:** Commit-nycklad cache snabbar upp upprepade `review` / `diff` / `heat`-körningar med **4,8×–11,3×**.
-- **Strikt självkontroll:** NordArch granskar sin egen arkitektur vid varje leverans — **161 källfiler**, **12 klossar**, **0 röda**, **0 gula**, **0 cirklar**, **0 städkoll-fynd** och alla käll-/UI-/test-/skriptfiler **≤ 600 rader**.
+- **Strikt självkontroll:** NordArch granskar sin egen arkitektur vid varje leverans — **168 källfiler**, **12 klossar**, **0 röda**, **0 gula**, **0 cirklar**, **0 städkoll-fynd** och alla käll-/UI-/test-/skriptfiler **≤ 600 rader**.
 - **100 % lokalt & skrivskyddat som standard:** Förhandsvisa valfri kodmapp tryggt utan att röra en enda fil.
 
 ---

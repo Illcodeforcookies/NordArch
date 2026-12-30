@@ -1,7 +1,7 @@
 use super::scanner_cs_lexer::{CsTokKind, CsToken};
 use super::scanner_cs_refs::{
-    find_matching, find_stmt_end, ident_text_at, is_kw, kw_at, read_qualified_name,
-    skip_balanced_angles, skip_declaration_after_attrs, TEST_ATTRS,
+    advance_namespace_body, find_matching, find_stmt_end, ident_text_at, is_kw, kw_at,
+    skip_attrs_check_test, skip_balanced_angles, skip_declaration_after_attrs,
 };
 use crate::schema::{
     extract_preceding_comment, normalize_signature, sort_contracts, CommentStyle, ContractItem,
@@ -83,45 +83,14 @@ impl<'a> CsContractExtractor<'a> {
     }
 
     fn parse_namespace(&mut self, limit: usize) {
-        self.pos += 1;
-        while self.pos < limit
-            && !matches!(
-                self.tokens[self.pos].kind,
-                CsTokKind::Semi | CsTokKind::LBrace
-            )
-        {
-            self.pos += 1;
-        }
-        if self.pos < limit && matches!(self.tokens[self.pos].kind, CsTokKind::Semi) {
-            self.pos += 1;
-        } else if self.pos < limit && matches!(self.tokens[self.pos].kind, CsTokKind::LBrace) {
-            let end = find_matching(self.tokens, self.pos, limit, &CsTokKind::LBrace, &CsTokKind::RBrace);
-            self.pos += 1;
+        if let Some(end) = advance_namespace_body(self.tokens, &mut self.pos, limit) {
             self.parse_scope(end);
             self.pos = (end + 1).min(limit);
         }
     }
 
     fn try_skip_attrs_check_test(&mut self, limit: usize) -> bool {
-        let mut is_test = false;
-        while self.pos < limit && matches!(self.tokens[self.pos].kind, CsTokKind::LBracket) {
-            let end_br = find_matching(self.tokens, self.pos, limit, &CsTokKind::LBracket, &CsTokKind::RBracket);
-            let mut inner = self.pos + 1;
-            while inner < end_br {
-                if let Some((qname, after)) = read_qualified_name(self.tokens, inner, end_br) {
-                    let last = qname.rsplit('.').next().unwrap_or(&qname);
-                    let stripped = last.strip_suffix("Attribute").unwrap_or(last);
-                    if TEST_ATTRS.contains(&stripped) {
-                        is_test = true;
-                    }
-                    inner = after;
-                } else {
-                    inner += 1;
-                }
-            }
-            self.pos = (end_br + 1).min(limit);
-        }
-        is_test
+        skip_attrs_check_test(self.tokens, &mut self.pos, limit)
     }
 
     fn try_parse_type(&mut self, limit: usize) -> bool {
