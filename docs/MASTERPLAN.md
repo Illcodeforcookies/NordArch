@@ -138,3 +138,14 @@
 24. **Etapp 26 (Fas 7.3) — Färdig `.exe` & Windows-paketering (`1.0.0`, KLAR)**
     - Byggt och installerat skarpa `1.0.0`-binärer med ikon **3A (Kolonnaden — sten & guld)** (`nordarch.exe` och `nordarch-app.exe` i `D:\.cargo\bin\` + Startmeny-genväg via `scripts/install.ps1 -CreateShortcut` + grönt `scripts/verify-release.ps1`).
     - Reproducerbar Windows-installation via `scripts/package.ps1` + Inno Setup 6 (`D:\Tools\Inno Setup 6`): `dist\NordArch-Setup-1.0.0-x64.exe` (svenska/engelska, egen ikon, Startmeny-genväg, automatisk `PATH` och avinstallation) samt `dist\NordArch-1.0.0-win-x64-portable.zip` + `dist\SHA256SUMS.txt`.
+
+### Fas 8 — Dubblettvakt, Skrivspärrar & Leveranssignaler
+*(Körs i 3:1-rytm från `0 / 3` -> kort städrunda efter Etapp 29. Noll tunga beroenden, noll ONNX Runtime eller molntjänster.)*
+
+25. **Etapp 27 (Fas 8.1) — Automatisk dubblettdetektering (`nordarch dupes`, Lager 1)**
+    - Deterministisk struktur- + namn-/signatur-/anropslikhet i Rust, Python, C# och TS/JS (`--file`, `--base`, `--zone`, `--threshold`, `--strict`, `--json`) med falsklarmskydd, `dupes allow|restore` i `rules.allow_duplicate_pairs` (inkl. `includes`-ägarskap) samt mjuk inkoppling i `review` och `setup`. *(Medveten avgränsning: utvärdera verkligt utfall först innan ev. valfritt lokalt Ollama-Lager 2 på `127.0.0.1` — aldrig ONNX.)* *(3:1-räknare → `1 / 3`.)*
+26. **Etapp 28 (Fas 8.2) — Deklarativa skrivspärrar & omförsökstak (`arch.json` / `mission`)**
+    - `frozen: true` på zoner/klossar samt `rules.readonly_paths` i `arch.json` (inkl. `includes`), kontrollerat mot Git-ändrade filer i `diff --strict`, `review --strict`, `mission check` och `check`/hook.
+    - Omförsökstak i `nordarch mission check` (`--max-failures N`): räknar konsekutiva misslyckanden i rad på **samma blockerande orsak** i `.nordarch/mission.json`, nollställs vid grönt (`0` skrivningar vid `--root`), och ger en tydlig **ESKALERA / STOPPA LOOP**-signal. *(3:1-räknare → `2 / 3`.)*
+27. **Etapp 29 (Fas 8.3) — "Grunda gränssnitt" & maskerad hemlighetskoll**
+    - Mjuk "grunda gränssnitt"-signal i `hotspots`/`review` (exkl. `hub`/datamodeller) samt diff-baserad, maskerad hemlighetskoll på tillagda `+`-rader i `nordarch review --base main`. *(3:1-räknare → `3 / 3`, följs av kort städrunda.)*

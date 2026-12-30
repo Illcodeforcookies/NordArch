@@ -121,6 +121,32 @@ pub fn apply_allow_duplicate(
     finalize_patch(next, "allow_duplicate", sym, detail.to_string(), !already)
 }
 
+fn apply_key_list_toggle<F>(
+    spec: &ArchSpec,
+    key: String,
+    allow: bool,
+    on_labels: (&str, &str),
+    off_labels: (&str, &str),
+    select_list: F,
+) -> Result<(ArchSpec, PatchResult), AnalyzerError>
+where
+    F: Fn(&mut ArchSpec) -> &mut Vec<String>,
+{
+    let mut next = spec.normalized();
+    let before = select_list(&mut next).clone();
+    if allow {
+        let list = select_list(&mut next);
+        if !list.contains(&key) {
+            list.push(key.clone());
+        }
+    } else {
+        select_list(&mut next).retain(|e| e != &key);
+    }
+    let changed = select_list(&mut next.normalized()) != &before;
+    let (action, detail) = if allow { on_labels } else { off_labels };
+    finalize_patch(next, action, &key, detail.to_string(), changed)
+}
+
 pub fn apply_allow_unused_toggle(
     spec: &ArchSpec,
     raw_key: &str,
@@ -131,19 +157,34 @@ pub fn apply_allow_unused_toggle(
             "Ogiltig nyckel '{raw_key}': ange en säker relativ filsökväg, 'kloss::symbol' eller ett symbolnamn utan mellanslag."
         ))
     })?;
-    let mut next = spec.normalized();
-    let before = next.rules.allow_unused.clone();
-    if allow {
-        if !next.rules.allow_unused.contains(&key) {
-            next.rules.allow_unused.push(key.clone());
-        }
-    } else {
-        next.rules.allow_unused.retain(|e| e != &key);
-    }
-    let changed = next.normalized().rules.allow_unused != before;
-    let action = if allow { "cleanup_allow" } else { "cleanup_restore" };
-    let detail = if allow { "allowed" } else { "restored" };
-    finalize_patch(next, action, &key, detail.to_string(), changed)
+    apply_key_list_toggle(
+        spec,
+        key,
+        allow,
+        ("cleanup_allow", "allowed"),
+        ("cleanup_restore", "restored"),
+        |s| &mut s.rules.allow_unused,
+    )
+}
+
+pub fn apply_allow_duplicate_pair_toggle(
+    spec: &ArchSpec,
+    raw_key: &str,
+    allow: bool,
+) -> Result<(ArchSpec, PatchResult), AnalyzerError> {
+    let key = crate::schema::normalize_allow_duplicate_pair_key(raw_key).ok_or_else(|| {
+        AnalyzerError::new(format!(
+            "Ogiltig nyckel '{raw_key}': ange '<scope>::<fn>' eller '<scopeA>::<fnA> <-> <scopeB>::<fnB>'."
+        ))
+    })?;
+    apply_key_list_toggle(
+        spec,
+        key,
+        allow,
+        ("dupes_allow", "allowed"),
+        ("dupes_restore", "restored"),
+        |s| &mut s.rules.allow_duplicate_pairs,
+    )
 }
 
 pub fn apply_exclude_path_toggle(
@@ -158,19 +199,14 @@ pub fn apply_exclude_path_toggle(
         ));
     }
     let _ = super::ExcludeMatcher::from_patterns(std::slice::from_ref(&norm))?;
-    let mut next = spec.normalized();
-    let before = next.meta.exclude_paths.clone();
-    if exclude {
-        if !next.meta.exclude_paths.contains(&norm) {
-            next.meta.exclude_paths.push(norm.clone());
-        }
-    } else {
-        next.meta.exclude_paths.retain(|p| p != &norm);
-    }
-    let changed = next.normalized().meta.exclude_paths != before;
-    let action = if exclude { "exclude_add" } else { "exclude_remove" };
-    let detail = if exclude { "excluded" } else { "removed" };
-    finalize_patch(next, action, &norm, detail.to_string(), changed)
+    apply_key_list_toggle(
+        spec,
+        norm,
+        exclude,
+        ("exclude_add", "excluded"),
+        ("exclude_remove", "removed"),
+        |s| &mut s.meta.exclude_paths,
+    )
 }
 
 pub fn apply_ignored_cycle_toggle(
@@ -183,19 +219,14 @@ pub fn apply_ignored_cycle_toggle(
             "Ogiltig cirkelnyckel '{raw_cycle}': ange relativa filsökvägar avgränsade med ' -> '."
         ))
     })?;
-    let mut next = spec.normalized();
-    let before = next.rules.ignored_cycles.clone();
-    if ignore {
-        if !next.rules.ignored_cycles.contains(&key) {
-            next.rules.ignored_cycles.push(key.clone());
-        }
-    } else {
-        next.rules.ignored_cycles.retain(|c| c != &key);
-    }
-    let changed = next.normalized().rules.ignored_cycles != before;
-    let action = if ignore { "cycle_ignore" } else { "cycle_restore" };
-    let detail = if ignore { "ignored" } else { "restored" };
-    finalize_patch(next, action, &key, detail.to_string(), changed)
+    apply_key_list_toggle(
+        spec,
+        key,
+        ignore,
+        ("cycle_ignore", "ignored"),
+        ("cycle_restore", "restored"),
+        |s| &mut s.rules.ignored_cycles,
+    )
 }
 
 pub(super) fn apply_learning_add(

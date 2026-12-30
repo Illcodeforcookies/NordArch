@@ -183,7 +183,7 @@ nordarch mission start --title "Add CSV export" --blocks analyzer,agent_format -
 ```text
 $ nordarch whatif edge schema analyzer
 WHATIF FAIL · ΔR +26 · ΔY +0 · 25 new cycles
-Lägg till kant 'schema' -> 'analyzer': ΔR +26, ΔY +0, 25 nya cirklar
+Add edge 'schema' -> 'analyzer': ΔR +26, ΔY +0, 25 new cycles
 AFFECTED BLOCKS: agent_format, analyzer, local_server, main, scanner_cs, scanner_py, scanner_rs, scanner_sql, (+3)
 AFFECTED TESTS: tests/agent_format_tests.rs, tests/analyzer_edge_tests.rs, tests/analyzer_layout_tests.rs, tests/analyzer_tests.rs, tests/architecture_guard_tests.rs, tests/brief_tests_cycle_cut_tests.rs, (+31)
 NEW CYCLE: src/analyzer.rs -> src/analyzer_dataflow.rs -> src/schema.rs -> src/analyzer.rs

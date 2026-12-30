@@ -2,6 +2,8 @@
 mod agent_format_brief;
 #[path = "agent_format_cleanup.rs"]
 mod agent_format_cleanup;
+#[path = "agent_format_dupes.rs"]
+mod agent_format_dupes;
 #[path = "agent_format_heat.rs"]
 mod agent_format_heat;
 #[path = "agent_format_hotspots.rs"]
@@ -27,6 +29,7 @@ mod agent_format_write;
 
 pub use agent_format_brief::{format_brief, DEFAULT_BRIEF_MAX_TOKENS};
 pub use agent_format_cleanup::format_cleanup;
+pub use agent_format_dupes::format_dupes;
 pub use agent_format_heat::format_heat;
 pub use agent_format_hotspots::format_hotspots;
 pub use agent_format_i18n::OutputLang;

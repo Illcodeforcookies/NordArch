@@ -127,7 +127,8 @@ pub fn load_or_scan_project(
     let discovered = discover_project_files(project_root, spec, true)?;
     let matcher = BlockMatcher::new(spec).map_err(|e| StorageError::new(e.to_string()))?;
     let exclude = ExcludeMatcher::new(spec).map_err(|e| StorageError::new(e.to_string()))?;
-    let cache = load_observed_cache(cache_path, &spec.meta.project);
+    let mut cache = load_observed_cache(cache_path, &spec.meta.project);
+    let cached_file_count = cache.files.len();
 
     let lang_flags = EnabledLangs::from_spec(&spec.meta.languages);
     let (cs_projects, cs_proj_dirty) = load_cs_projects(
@@ -159,13 +160,12 @@ pub fn load_or_scan_project(
             continue;
         }
 
-        if let Some(prev) = cache.files.get(&rel_path) {
-            if prev.size_bytes == info.size_bytes
-                && prev.mtime_ns == info.mtime_ns
-                && prev.language.as_deref() == lang
+        if let Some(mut reused) = cache.files.remove(&rel_path) {
+            if reused.size_bytes == info.size_bytes
+                && reused.mtime_ns == info.mtime_ns
+                && reused.language.as_deref() == lang
             {
                 matched_cache_entries += 1;
-                let mut reused = prev.clone();
                 if reused.block_id != block_id {
                     reused.block_id = block_id;
                     cache_dirty = true;
@@ -187,7 +187,7 @@ pub fn load_or_scan_project(
         out_files.push(observed);
     }
 
-    if matched_cache_entries != cache.files.len() {
+    if matched_cache_entries != cached_file_count {
         cache_dirty = true;
     }
     if cs_proj_dirty || !cs_projects.is_empty() {

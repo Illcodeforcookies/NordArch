@@ -79,6 +79,7 @@ pub fn scan_sql_source(rel_path: &str, source: &str) -> Result<ScanResult, ScanE
         modules: modules.into_iter().collect(),
         symbols: symbols.into_iter().collect(),
         contracts,
+        functions: Vec::new(),
         refs,
         state_signals: Vec::new(),
         ignored_test_items: 0,

@@ -2,8 +2,8 @@ use super::analyzer_path::{check_path, compute_impact};
 use super::analyzer_tests_map::compute_block_tests;
 use super::analyzer_types::{AnalyzerError, ArchitectureAnalysis, BlockEdge};
 use crate::schema::{
-    normalize_rel_path, ArchSpec, BlockSpec, CheckFinding, ObservedDoc, ObservedFile,
-    ObservedTestFile, Severity,
+    localize_finding_msg, localize_path_reason, normalize_rel_path, tr, ArchSpec, BlockSpec,
+    CheckFinding, Lang, ObservedDoc, ObservedFile, ObservedTestFile, Severity,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -27,6 +27,10 @@ pub enum WhatIfOp {
 pub struct WhatIfReport {
     pub ok: bool,
     pub summary: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub op: Option<WhatIfOp>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from_zone: Option<String>,
     pub delta_red: isize,
     pub delta_yellow: isize,
     pub new_findings: Vec<String>,
@@ -40,6 +44,7 @@ pub(super) fn simulate_whatif_with(
     analysis: &ArchitectureAnalysis,
     test_files: &[ObservedTestFile],
     op: &WhatIfOp,
+    lang: Lang,
     eval_fn: EvalFn,
 ) -> Result<WhatIfReport, AnalyzerError> {
     let mut sim_spec = analysis.spec.clone();
@@ -55,40 +60,34 @@ pub(super) fn simulate_whatif_with(
         .report
         .findings
         .iter()
-        .map(format_finding_key)
+        .map(|f| format_finding_key(f, lang))
         .collect();
     let before_cycles: BTreeSet<String> = analysis.cycles.iter().map(|c| c.join(" -> ")).collect();
 
-    let (op_desc, seed_blocks, fallback_edge) = match op {
+    let (op_desc, from_zone_opt, seed_blocks, fallback_edge) = match op {
         WhatIfOp::MoveBlock { block, to_zone } => {
             let (block_id, zone_id) = (block.trim(), to_zone.trim());
             if !sim_spec.zones.iter().any(|z| z.id == zone_id) {
-                return Err(AnalyzerError::new(format!("Okänd zon: '{zone_id}'.")));
+                return Err(AnalyzerError::new(tr(lang, "err.unknown_zone", &[("zone", zone_id)])));
             }
             let Some(blk) = sim_spec.blocks.iter_mut().find(|b| b.id == block_id) else {
-                return Err(AnalyzerError::new(format!("Okänd byggkloss: '{block_id}'.")));
+                return Err(AnalyzerError::new(tr(lang, "err.unknown_block", &[("block", block_id)])));
             };
             let from_zone = std::mem::replace(&mut blk.zone, zone_id.to_string());
-            (
-                format!("Flytta '{block_id}' från '{from_zone}' till '{zone_id}'"),
-                vec![block_id.to_string()],
-                None,
-            )
+            let desc = tr(lang, "whatif.op_move_desc", &[("block", block_id), ("from_zone", &from_zone), ("to_zone", zone_id)]);
+            (desc, Some(from_zone), vec![block_id.to_string()], None)
         }
         WhatIfOp::AddEdge { from, to } => {
             let (from_id, to_id) = (from.trim(), to.trim());
             let Some(from_blk) = sim_spec.blocks.iter().find(|b| b.id == from_id).cloned() else {
-                return Err(AnalyzerError::new(format!("Okänd byggkloss: '{from_id}'.")));
+                return Err(AnalyzerError::new(tr(lang, "err.unknown_block", &[("block", from_id)])));
             };
             let Some(to_blk) = sim_spec.blocks.iter().find(|b| b.id == to_id).cloned() else {
-                return Err(AnalyzerError::new(format!("Okänd byggkloss: '{to_id}'.")));
+                return Err(AnalyzerError::new(tr(lang, "err.unknown_block", &[("block", to_id)])));
             };
             let pair = inject_synthetic_edge(&sim_spec, &mut sim_files, &from_blk, &to_blk);
-            (
-                format!("Lägg till kant '{from_id}' -> '{to_id}'"),
-                vec![from_id.to_string(), to_id.to_string()],
-                Some((from_id.to_string(), to_id.to_string(), pair)),
-            )
+            let desc = tr(lang, "whatif.op_edge_desc", &[("from", from_id), ("to", to_id)]);
+            (desc, None, vec![from_id.to_string(), to_id.to_string()], Some((from_id.to_string(), to_id.to_string(), pair)))
         }
     };
 
@@ -104,7 +103,7 @@ pub(super) fn simulate_whatif_with(
         .report
         .findings
         .iter()
-        .map(format_finding_key)
+        .map(|f| format_finding_key(f, lang))
         .collect();
     let mut after_cycles: BTreeSet<String> =
         sim_analysis.cycles.iter().map(|c| c.join(" -> ")).collect();
@@ -121,9 +120,10 @@ pub(super) fn simulate_whatif_with(
             // Fallback för tomma/planerade klossar eller tvärspråkliga kanter utan AST-import.
             let decision = check_path(analysis, &from_id, &to_id)?;
             for reason in &decision.reasons {
+                let detail = localize_path_reason(lang, &reason.rule, &reason.detail);
                 let msg = format!(
-                    "RED [{}] {from_id}: {from_id} -> {to_id}: {}",
-                    reason.rule, reason.detail
+                    "RED [{}] {from_id}: {from_id} -> {to_id}: {detail}",
+                    reason.rule
                 );
                 if !before_findings.contains(&msg) && after_findings.insert(msg) {
                     extra_red += 1;
@@ -161,13 +161,13 @@ pub(super) fn simulate_whatif_with(
         &new_cycles,
     );
     let affected_tests = collect_affected_tests(&sim_analysis, test_files, &affected_blocks);
-    let summary = format!(
-        "{op_desc}: ΔR {delta_red:+}, ΔY {delta_yellow:+}, {} nya cirklar",
-        new_cycles.len()
-    );
+    let (dr, dy, cyc_count) = (format!("{delta_red:+}"), format!("{delta_yellow:+}"), new_cycles.len().to_string());
+    let summary = tr(lang, "whatif.summary", &[("op", &op_desc), ("delta_red", &dr), ("delta_yellow", &dy), ("cycles", &cyc_count)]);
     Ok(WhatIfReport {
         ok,
         summary,
+        op: Some(op.clone()),
+        from_zone: from_zone_opt,
         delta_red,
         delta_yellow,
         new_findings,
@@ -178,14 +178,15 @@ pub(super) fn simulate_whatif_with(
     })
 }
 
-fn format_finding_key(f: &CheckFinding) -> String {
+fn format_finding_key(f: &CheckFinding, lang: Lang) -> String {
     let sev = match f.severity {
         Severity::Red => "RED",
         Severity::Yellow => "YELLOW",
         Severity::Info => "INFO",
     };
     let target = f.path.as_deref().or(f.block_id.as_deref()).unwrap_or("-");
-    format!("{sev} [{}] {target}: {}", f.rule, f.message)
+    let msg = localize_finding_msg(lang, &f.rule, &f.message);
+    format!("{sev} [{}] {target}: {msg}", f.rule)
 }
 
 fn pick_block_file(files: &[ObservedFile], block: &BlockSpec) -> Option<usize> {

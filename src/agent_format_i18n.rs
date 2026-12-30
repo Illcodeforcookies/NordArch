@@ -1,10 +1,19 @@
-use crate::schema::ArchSpec;
+use crate::schema::{localize_finding_msg as schema_localize_finding, localize_path_reason as schema_localize_reason, ArchSpec, Lang};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum OutputLang {
     #[default]
     En,
     Sv,
+}
+
+impl From<OutputLang> for Lang {
+    fn from(lang: OutputLang) -> Self {
+        match lang {
+            OutputLang::En => Lang::En,
+            OutputLang::Sv => Lang::Sv,
+        }
+    }
 }
 
 impl OutputLang {
@@ -211,75 +220,10 @@ pub(super) fn format_init_lines(
 }
 
 pub(super) fn localize_finding_message(rule: &str, msg: &str, lang: OutputLang) -> String {
-    if lang == OutputLang::Sv {
-        return msg.to_string();
-    }
-    match rule {
-        "cycle" => msg.replacen("Cirkelberoende:", "Cycle:", 1),
-        "zone_dep" => msg.replace(" ej tillåten (", " not allowed ("),
-        "forbid_tag_dep" => msg.replacen(" förbjuden: ", " forbidden: ", 1),
-        "facade_bypass" => msg
-            .replace(" kringgår fasaden i ", " bypasses facade of ")
-            .replace("Importera fasaden ", "Import facade ")
-            .replace(" i stället för ", " instead of "),
-        "file_lines_limit" => msg.replace(" rader (över taket)", " lines (over limit)"),
-        "file_lines_warn" => msg.replace(" rader (närmar sig taket)", " lines (approaching limit)"),
-        "unmapped_file" => match msg {
-            "Fil saknar byggkloss i arch.json" => "File lacks block in arch.json".to_string(),
-            "Okänd fil utanför byggklossarna (drift-inkorg)" => {
-                "Unmapped file outside blocks (drift inbox)".to_string()
-            }
-            _ => msg.to_string(),
-        },
-        "missing_symbol" => msg
-            .replacen("Officiell symbol ", "Declared symbol ", 1)
-            .replace(" saknas i klossen ", " missing in block "),
-        "missing_doc" => msg
-            .replacen("Dokument ", "Document ", 1)
-            .replace(" saknas på disk: ", " missing on disk: "),
-        "rejected_drift" => msg
-            .replacen("Avslagen drift-fil finns kvar på disk: ", "Rejected drift file still on disk: ", 1)
-            .replace("(ta bort filen eller godkänn till en kloss)", "(delete file or approve to a block)"),
-        "parse_error" => msg.replacen("Kunde inte parsa AST:", "Failed to parse AST:", 1),
-        "possible_duplicate" => msg.replacen(
-            "Möjlig dubblettsymbol ",
-            "Possible duplicate symbol ",
-            1,
-        )
-        .replace(" i flera klossar: ", " across blocks: "),
-        "orphan_doc" => msg.replacen(
-            "Föräldralöst dokument utanför docs[] i arch.json: ",
-            "Orphan document outside docs[] in arch.json: ",
-            1,
-        ),
-        "stale_doc_ref" => msg
-            .replacen("Dokument '", "Document '", 1)
-            .replace("' refererar till saknad fil: ", "' references missing file: "),
-        "pure_global_state" => msg
-            .replacen("Dolt globalt/delat tillstånd ", "Hidden global/shared state ", 1)
-            .replace(" på rad ", " on line ")
-            .replace(" i ren kloss ('pure'): ", " in pure block ('pure'): "),
-        "pure_env_state" => msg
-            .replacen("Dold klocka/slump/miljö ", "Hidden clock/random/env ", 1)
-            .replace(" på rad ", " on line ")
-            .replace(" i ren kloss ('pure'): ", " in pure block ('pure'): "),
-        _ => msg.to_string(),
-    }
+    schema_localize_finding(lang.into(), rule, msg)
 }
 
 pub(super) fn localize_path_reason(rule: &str, detail: &str, lang: OutputLang) -> String {
-    if lang == OutputLang::Sv {
-        return detail.to_string();
-    }
-    match rule {
-        "zone_dep" => detail.replace(" ej tillåten", " not allowed"),
-        "facade_bypass" => detail
-            .replace("Importera fasaden ", "Import facade ")
-            .replace(" i stället för ", " instead of "),
-        "cycle" => detail
-            .replacen("Sluter cirkel:", "Closes cycle:", 1)
-            .replacen("Sluter filcirkel:", "Closes file cycle:", 1),
-        _ => detail.to_string(),
-    }
+    schema_localize_reason(lang.into(), rule, detail)
 }
 

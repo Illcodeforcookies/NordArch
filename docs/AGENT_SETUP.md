@@ -50,6 +50,7 @@ nordarch check --strict
   - Riskradar — prioritera var nästa insats gör störst nytta: `nordarch hotspots [--days 30|90]`
   - Sök implicita tillstånd (globalt minne, klocka/slump/miljö, valfritt `--kind flags`): `nordarch state [--pure]` *(slå valfritt på `"forbid_pure_implicit_state": true` under `rules` i `docs/arch.json` för automatisk vakt i `"pure"`-klossar)*
   - Leverans- & kontraktsvakt mot Git-baslinje: `nordarch review --base main [--strict]`
+  - Automatisk dubblettdetektering (Lager 1, struktur + namn/signatur/anrop): `nordarch dupes [--file <fil>] [--base main] [--zone <id>] [--threshold 0.85] [--strict] [--json]` (undantag: `nordarch dupes allow|restore <nyckel>`)
   - Undanta tredjeparts-/genererade sökvägar i `meta.exclude_paths`: `nordarch exclude add|remove <mönster>` *(primärt för importerad tredjepartskod eller genererade filer — **använd aldrig** för att dölja cirklar, radgränsbrott eller andra arkitekturfel i projektets egen kod).*
   - Visa flödesbudget eller kantfallsluckor: `nordarch flow [id]` / `nordarch matrix --gaps`
   - Jämför mot Git-baslinje & hälsotrend: `nordarch diff --base main --strict` / `nordarch trend --limit 6`
@@ -86,6 +87,7 @@ nordarch check --strict
   - Risk radar — prioritize where the next hour helps most: `nordarch hotspots [--days 30|90]`
   - Search implicit state (global state, clock/random/env, optional `--kind flags`): `nordarch state [--pure]` *(optionally set `"forbid_pure_implicit_state": true` under `rules` in `docs/arch.json` to guard `"pure"` blocks automatically)*
   - Delivery & contract guard against Git baseline: `nordarch review --base main [--strict]`
+  - Automatic duplicate detection (Layer 1, structure + name/signature/calls): `nordarch dupes [--file <file>] [--base main] [--zone <id>] [--threshold 0.85] [--strict] [--json]` (exceptions: `nordarch dupes allow|restore <key>`)
   - Exclude third-party/generated paths in `meta.exclude_paths`: `nordarch exclude add|remove <pattern>` *(primarily for imported third-party code or generated files — **never** use it to hide cycles, line-limit violations, or other architecture issues in your own code).*
   - Inspect flow budgets or matrix gaps: `nordarch flow [id]` / `nordarch matrix --gaps`
   - Compare against Git base & health trend: `nordarch diff --base main --strict` / `nordarch trend --limit 6`

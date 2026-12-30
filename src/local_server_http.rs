@@ -77,6 +77,7 @@ pub(super) fn build_welcome_spec() -> ArchSpec {
             forbid_tag_deps: Vec::new(),
             rejected_paths: Vec::new(),
             allow_duplicate_symbols: Vec::new(),
+            allow_duplicate_pairs: Vec::new(),
             allow_unused: Vec::new(),
             ignored_cycles: Vec::new(),
             sql_allowed_tags: Vec::new(),

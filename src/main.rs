@@ -53,6 +53,8 @@ fn main() {
     let is_write_cmd = matches!(args[0].as_str(), "block" | "drift" | "proposal" | "exclude")
         || (args[0] == "matrix" && args.get(1).map(String::as_str) == Some("set"))
         || (args[0] == "cleanup"
+            && matches!(args.get(1).map(String::as_str), Some("allow" | "restore")))
+        || (args[0] == "dupes"
             && matches!(args.get(1).map(String::as_str), Some("allow" | "restore")));
     if is_write_cmd {
         match main_write::run_write_command(&args) {
@@ -114,6 +116,7 @@ enum CommandKind {
     Matrix(Option<String>),
     Diff,
     Review,
+    Dupes,
     Heat,
     Hotspots,
     State(Option<String>),
@@ -130,102 +133,41 @@ enum CommandKind {
 
 fn parse_command(cmd: &str, rest: &[String]) -> Result<CommandKind, String> {
     match cmd {
-        "init" => {
-            ensure_arg_count(rest, 0, "init")?;
-            Ok(CommandKind::Init)
-        }
-        "setup" => {
-            ensure_arg_count(rest, 0, "setup")?;
-            Ok(CommandKind::Setup)
-        }
-        "check" => {
-            ensure_arg_count(rest, 0, "check")?;
-            Ok(CommandKind::Check)
-        }
-        "overview" => {
-            ensure_arg_count(rest, 0, "overview")?;
-            Ok(CommandKind::Overview)
-        }
-        "find" => {
-            ensure_arg_count(rest, 1, "find <ord>")?;
-            Ok(CommandKind::Find(rest[0].clone()))
-        }
-        "focus" => {
-            ensure_arg_count(rest, 1, "focus <kloss|fil>")?;
-            Ok(CommandKind::Focus(rest[0].clone()))
-        }
-        "brief" => {
-            ensure_arg_count(rest, 1, "brief <kloss|fil>")?;
-            Ok(CommandKind::Brief(rest[0].clone()))
-        }
-        "api" => {
-            ensure_arg_count(rest, 1, "api <kloss|fil>")?;
-            Ok(CommandKind::Api(rest[0].clone()))
-        }
-        "refs" => {
-            ensure_arg_count(rest, 1, "refs <symbol>")?;
-            Ok(CommandKind::Refs(rest[0].clone()))
-        }
+        "init" => { ensure_arg_count(rest, 0, "init")?; Ok(CommandKind::Init) }
+        "setup" => { ensure_arg_count(rest, 0, "setup")?; Ok(CommandKind::Setup) }
+        "check" => { ensure_arg_count(rest, 0, "check")?; Ok(CommandKind::Check) }
+        "overview" => { ensure_arg_count(rest, 0, "overview")?; Ok(CommandKind::Overview) }
+        "find" => { ensure_arg_count(rest, 1, "find <ord>")?; Ok(CommandKind::Find(rest[0].clone())) }
+        "focus" => { ensure_arg_count(rest, 1, "focus <kloss|fil>")?; Ok(CommandKind::Focus(rest[0].clone())) }
+        "brief" => { ensure_arg_count(rest, 1, "brief <kloss|fil>")?; Ok(CommandKind::Brief(rest[0].clone())) }
+        "api" => { ensure_arg_count(rest, 1, "api <kloss|fil>")?; Ok(CommandKind::Api(rest[0].clone())) }
+        "refs" => { ensure_arg_count(rest, 1, "refs <symbol>")?; Ok(CommandKind::Refs(rest[0].clone())) }
         "cleanup" => {
-            if rest.len() > 1 {
-                return Err("Fel antal argument för `cleanup [kloss]`.".to_string());
-            }
+            if rest.len() > 1 { return Err("Fel antal argument för `cleanup [kloss]`.".to_string()); }
             Ok(CommandKind::Cleanup(rest.first().cloned()))
         }
-        "impact" => {
-            ensure_arg_count(rest, 1, "impact <kloss|fil>")?;
-            Ok(CommandKind::Impact(rest[0].clone()))
-        }
-        "path" => {
-            ensure_arg_count(rest, 2, "path <A> <B>")?;
-            Ok(CommandKind::Path(rest[0].clone(), rest[1].clone()))
-        }
-        "why" => {
-            ensure_arg_count(rest, 2, "why <A> <B>")?;
-            Ok(CommandKind::Why(rest[0].clone(), rest[1].clone()))
-        }
+        "impact" => { ensure_arg_count(rest, 1, "impact <kloss|fil>")?; Ok(CommandKind::Impact(rest[0].clone())) }
+        "path" => { ensure_arg_count(rest, 2, "path <A> <B>")?; Ok(CommandKind::Path(rest[0].clone(), rest[1].clone())) }
+        "why" => { ensure_arg_count(rest, 2, "why <A> <B>")?; Ok(CommandKind::Why(rest[0].clone(), rest[1].clone())) }
         "flow" => {
-            if rest.len() > 1 {
-                return Err("Fel antal argument för `flow [id]`.".to_string());
-            }
+            if rest.len() > 1 { return Err("Fel antal argument för `flow [id]`.".to_string()); }
             Ok(CommandKind::Flow(rest.first().cloned()))
         }
         "matrix" => {
-            if rest.len() > 1 {
-                return Err("Fel antal argument för `matrix [id|kloss]`.".to_string());
-            }
+            if rest.len() > 1 { return Err("Fel antal argument för `matrix [id|kloss]`.".to_string()); }
             Ok(CommandKind::Matrix(rest.first().cloned()))
         }
-        "diff" => {
-            ensure_arg_count(rest, 0, "diff")?;
-            Ok(CommandKind::Diff)
-        }
-        "review" => {
-            ensure_arg_count(rest, 0, "review")?;
-            Ok(CommandKind::Review)
-        }
-        "heat" => {
-            ensure_arg_count(rest, 0, "heat")?;
-            Ok(CommandKind::Heat)
-        }
-        "hotspots" => {
-            ensure_arg_count(rest, 0, "hotspots")?;
-            Ok(CommandKind::Hotspots)
-        }
+        "diff" => { ensure_arg_count(rest, 0, "diff")?; Ok(CommandKind::Diff) }
+        "review" => { ensure_arg_count(rest, 0, "review")?; Ok(CommandKind::Review) }
+        "dupes" => { ensure_arg_count(rest, 0, "dupes")?; Ok(CommandKind::Dupes) }
+        "heat" => { ensure_arg_count(rest, 0, "heat")?; Ok(CommandKind::Heat) }
+        "hotspots" => { ensure_arg_count(rest, 0, "hotspots")?; Ok(CommandKind::Hotspots) }
         "state" => {
-            if rest.len() > 1 {
-                return Err("Fel antal argument för `state [kloss]`.".to_string());
-            }
+            if rest.len() > 1 { return Err("Fel antal argument för `state [kloss]`.".to_string()); }
             Ok(CommandKind::State(rest.first().cloned()))
         }
-        "trend" => {
-            ensure_arg_count(rest, 0, "trend")?;
-            Ok(CommandKind::Trend)
-        }
-        "export" => {
-            ensure_arg_count(rest, 0, "export")?;
-            Ok(CommandKind::Export)
-        }
+        "trend" => { ensure_arg_count(rest, 0, "trend")?; Ok(CommandKind::Trend) }
+        "export" => { ensure_arg_count(rest, 0, "export")?; Ok(CommandKind::Export) }
         "ui" => { ensure_arg_count(rest, 0, "ui")?; Ok(CommandKind::Ui) }
         "mission" => Ok(CommandKind::Mission(rest.to_vec())),
         "task" => { ensure_arg_count(rest, 1, "task <fråga>")?; Ok(CommandKind::Task(rest[0].clone())) }
@@ -233,9 +175,7 @@ fn parse_command(cmd: &str, rest: &[String]) -> Result<CommandKind, String> {
         "whatif" => Ok(CommandKind::WhatIf(rest.to_vec())),
         "split" => { ensure_arg_count(rest, 1, "split <kloss>")?; Ok(CommandKind::Split(rest[0].clone())) }
         "dataflow" => { ensure_arg_count(rest, 0, "dataflow")?; Ok(CommandKind::Dataflow) }
-        _ => Err(format!(
-            "Okänt kommando: '{cmd}'. Kör `nordarch --help`."
-        )),
+        _ => Err(format!("Okänt kommando: '{cmd}'. Kör `nordarch --help`.")),
     }
 }
 
@@ -339,6 +279,16 @@ fn run_cli(args: &[String]) -> Result<i32, String> {
         );
     }
 
+    if matches!(cmd, CommandKind::Dupes) {
+        return main_insights::run_dupes(
+            &project_root,
+            &arch_path,
+            cache_path.as_deref(),
+            &flags,
+            &fmt_opts,
+        );
+    }
+
     if let CommandKind::Mission(ref m_args) = cmd {
         return main_v2::run_mission_command(
             m_args,
@@ -373,6 +323,7 @@ fn run_cli(args: &[String]) -> Result<i32, String> {
         | CommandKind::Ui
         | CommandKind::Diff
         | CommandKind::Review
+        | CommandKind::Dupes
         | CommandKind::Trend
         | CommandKind::Mission(_) => {
             unreachable!()

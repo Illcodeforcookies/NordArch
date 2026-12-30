@@ -1,8 +1,9 @@
-import { esc, t } from "./i18n.js";
+import { esc, formatSplitReason, formatWhatifSummary, t } from "./i18n.js";
 import {
   fetchV2Json,
   loadDataflowState,
   loadPlanState,
+  renderActiveFlowPanel,
   renderDataflowPanel,
   renderNotReadyCard,
   renderPlanPanel,
@@ -12,6 +13,7 @@ import {
 export {
   loadDataflowState,
   loadPlanState,
+  renderActiveFlowPanel,
   renderDataflowPanel,
   renderPlanPanel,
   updateCalmTopbarControls,
@@ -213,7 +215,8 @@ export function renderMissionPanel(panelEl, appState, handlers) {
 export async function runWhatifSimulation(appState, payload, syncView) {
   appState.whatifState = { ...(appState.whatifState || {}), ...payload, loading: true, error: null, notAvailable: false };
   syncView();
-  const res = await fetchV2Json("/api/whatif", {
+  const lang = encodeURIComponent(appState.lang || "en");
+  const res = await fetchV2Json(`/api/whatif?lang=${lang}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
@@ -261,7 +264,7 @@ export function renderWhatifPanel(panelEl, appState, handlers) {
     const yelCls = r.delta_yellow > 0 ? "yellow" : r.delta_yellow < 0 ? "green" : "";
     const affChips = (r.affected_blocks || []).map((id) => `<button type="button" class="link-chip" data-jump="${esc(id)}">${esc(id)}</button>`).join("");
     resultHtml = `<div class="v2-card ${r.ok ? "green" : "red"}">
-        <strong>${r.ok ? "✓" : "✕"} ${esc(r.summary || "")}</strong>
+        <strong>${r.ok ? "✓" : "✕"} ${esc(formatWhatifSummary(r, lang))}</strong>
         <div class="v2-delta-row">
           <span class="badge badge-health ${redCls}">${esc(t(lang, "whatif.delta_red", { v: signed(r.delta_red) }))}</span>
           <span class="badge badge-health ${yelCls}">${esc(t(lang, "whatif.delta_yellow", { v: signed(r.delta_yellow) }))}</span>
@@ -325,7 +328,8 @@ export async function loadSplitProposal(appState, blockId, groups, syncView) {
   appState.splitGroups = g;
   appState.splitState = { blockId, groups: g, loading: true, error: null, notAvailable: false, report: null };
   syncView();
-  const res = await fetchV2Json(`/api/split?block=${encodeURIComponent(blockId)}&groups=${g}`);
+  const langParam = encodeURIComponent(appState.lang || "en");
+  const res = await fetchV2Json(`/api/split?block=${encodeURIComponent(blockId)}&groups=${g}&lang=${langParam}`);
   if (reqId !== splitSeq) return;
   if (res.notAvailable) {
     appState.splitState = { blockId, groups: g, loading: false, error: null, notAvailable: true, report: null };
@@ -357,7 +361,8 @@ export function renderSplitTabHtml(primary, splitState, splitGroups, lang) {
   } else if (st.report) {
     const rep = st.report;
     if (!rep.can_split) {
-      body = `<div class="finding-card yellow"><strong>${esc(t(lang, "split.cannot"))}</strong>${rep.reason ? `<div class="cleanup-subpath">${esc(rep.reason)}</div>` : ""}</div>`;
+      const reasonTxt = formatSplitReason(rep, lang);
+      body = `<div class="finding-card yellow"><strong>${esc(t(lang, "split.cannot"))}</strong>${reasonTxt ? `<div class="cleanup-subpath">${esc(reasonTxt)}</div>` : ""}</div>`;
     } else {
       const cards = (rep.groups || []).map((grp) => {
         const files = (grp.files || []).map((f) => `<div class="file-row"><span class="file-path">${esc(f)}</span></div>`).join("");

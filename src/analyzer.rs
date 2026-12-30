@@ -1,7 +1,7 @@
 use crate::schema::{
-    normalize_rel_path, ArchSpec, BlockSpec, CheckFinding, CheckReport, MissionSpec, ObservedDoc,
-    ObservedFile, ObservedSnapshot, ObservedTestFile, PerfReport, PortfolioProjectCard, Severity,
-    UnmappedFileMode, ZoneSpec,
+    normalize_rel_path, ArchSpec, BlockSpec, CheckFinding, CheckReport, Lang, MissionSpec,
+    ObservedDoc, ObservedFile, ObservedSnapshot, ObservedTestFile, PerfReport,
+    PortfolioProjectCard, Severity, UnmappedFileMode, ZoneSpec,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -21,6 +21,8 @@ mod analyzer_diff;
 mod analyzer_doc_health;
 #[path = "analyzer_docs.rs"]
 mod analyzer_docs;
+#[path = "analyzer_dupes.rs"]
+mod analyzer_dupes;
 #[path = "analyzer_edge_why.rs"]
 mod analyzer_edge_why;
 #[path = "analyzer_graph.rs"]
@@ -111,6 +113,11 @@ pub use analyzer_dataflow::{AxamlBindingCheck, DataflowReport, TableAccessEntry}
 pub use analyzer_doc_health::{
     check_doc_health, default_learning_doc_path, parse_learning_bullets,
 };
+pub use analyzer_dupes::{
+    compute_dupes_from_files, compute_dupes_report, qualified_fn_name, DupeFnRef, DupeMatchKind,
+    DupePair, DupesOptions, DupesReport, DEFAULT_DUPE_LIMIT, DEFAULT_DUPE_STRICT_THRESHOLD_PCT,
+    DEFAULT_DUPE_THRESHOLD_PCT,
+};
 pub use analyzer_edge_why::{compute_edge_detail, EdgeDetailReport, EdgeFileLink, EdgeSymbolHit};
 pub use analyzer_heat::{
     compute_heat_report, BlockHeatEntry, GitCommitTouch, GitFileTouch, HeatReport,
@@ -155,8 +162,9 @@ pub use analyzer_patch::{
     apply_proposal, BlockAddInput, BlockUpdateInput,
 };
 pub use analyzer_patch_rules::{
-    apply_allow_duplicate, apply_allow_unused_toggle, apply_exclude_path_toggle,
-    apply_ignored_cycle_toggle, apply_matrix_set, MatrixSetInput, PatchResult,
+    apply_allow_duplicate, apply_allow_duplicate_pair_toggle, apply_allow_unused_toggle,
+    apply_exclude_path_toggle, apply_ignored_cycle_toggle, apply_matrix_set, MatrixSetInput,
+    PatchResult,
 };
 pub use analyzer_refs::{
     compute_refs_report, ContractUsage, ContractUsageStatus, RefKind, RefsReport, SymbolDefinition,
@@ -222,6 +230,8 @@ pub fn evaluate_architecture_full(
         f.modules.dedup();
         f.symbols.sort();
         f.symbols.dedup();
+        f.functions.sort();
+        f.functions.dedup();
         f.refs.sort();
         f.refs.dedup();
         f.state_signals.sort();
@@ -337,6 +347,7 @@ pub fn check_path(analysis: &ArchitectureAnalysis, from_target: &str, to_target:
 pub fn evaluate_mission_check(mission: &MissionSpec, analysis: &ArchitectureAnalysis, changed_files: &[String], review: Option<&ReviewReport>) -> MissionCheckReport { analyzer_mission::evaluate_mission_check(mission, analysis, changed_files, review) }
 pub fn compute_task_context(analysis: &ArchitectureAnalysis, test_files: &[ObservedTestFile], learnings: &BTreeMap<String, Vec<String>>, query: &str, max_blocks: usize) -> TaskContextReport { analyzer_task::compute_task_context(analysis, test_files, learnings, query, max_blocks) }
 pub fn compute_remediation_plan(analysis: &ArchitectureAnalysis, max_steps: usize) -> RemediationPlanReport { analyzer_remediate::compute_remediation_plan(analysis, max_steps) }
+pub fn compute_remediation_plan_lang(analysis: &ArchitectureAnalysis, max_steps: usize, lang: Lang) -> RemediationPlanReport { analyzer_remediate::compute_remediation_plan_lang(analysis, max_steps, lang) }
 pub fn compute_block_split(analysis: &ArchitectureAnalysis, block_id: &str, target_groups: usize) -> Result<SplitReport, AnalyzerError> { analyzer_split::compute_block_split(analysis, block_id, target_groups) }
 pub fn compute_dataflow_report(analysis: &ArchitectureAnalysis) -> DataflowReport { analyzer_dataflow::compute_dataflow_report(analysis) }
 pub fn attach_flow_perf(report: &mut FlowReport, perf: &PerfReport) { analyzer_lenses::attach_flow_perf(report, perf); }
@@ -364,7 +375,16 @@ pub fn simulate_whatif(
     test_files: &[ObservedTestFile],
     op: &WhatIfOp,
 ) -> Result<WhatIfReport, AnalyzerError> {
-    analyzer_whatif::simulate_whatif_with(analysis, test_files, op, evaluate_architecture_full)
+    simulate_whatif_lang(analysis, test_files, op, Lang::En)
+}
+
+pub fn simulate_whatif_lang(
+    analysis: &ArchitectureAnalysis,
+    test_files: &[ObservedTestFile],
+    op: &WhatIfOp,
+    lang: Lang,
+) -> Result<WhatIfReport, AnalyzerError> {
+    analyzer_whatif::simulate_whatif_with(analysis, test_files, op, lang, evaluate_architecture_full)
 }
 
 fn build_block_edges(

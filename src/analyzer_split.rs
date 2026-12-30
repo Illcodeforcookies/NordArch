@@ -1,4 +1,5 @@
 use super::analyzer_types::{AnalyzerError, ArchitectureAnalysis};
+use crate::schema::{tr, Lang};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -17,6 +18,10 @@ pub struct SplitReport {
     pub file_count: usize,
     pub can_split: bool,
     pub reason: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason_key: Option<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub reason_args: BTreeMap<String, String>,
     pub cut_edges: usize,
     pub total_internal_edges: usize,
     pub groups: Vec<SplitGroup>,
@@ -29,7 +34,11 @@ pub fn compute_block_split(
 ) -> Result<SplitReport, AnalyzerError> {
     let bid = block_id.trim();
     if !analysis.spec.blocks.iter().any(|b| b.id == bid) {
-        return Err(AnalyzerError::new(format!("Okänd byggkloss: '{bid}'.")));
+        return Err(AnalyzerError::new(tr(
+            Lang::En,
+            "err.unknown_block",
+            &[("block", bid)],
+        )));
     }
     let k = target_groups.clamp(2, 4);
 
@@ -48,20 +57,31 @@ pub fn compute_block_split(
             block_id: bid.to_string(),
             file_count,
             can_split: false,
-            reason: Some("Klossen har färre än 2 filer och kan inte klyvas.".to_string()),
+            reason: Some(tr(Lang::En, "split.reason_too_few", &[])),
+            reason_key: Some("split.reason_too_few".to_string()),
+            reason_args: BTreeMap::new(),
             cut_edges: 0,
             total_internal_edges: 0,
             groups: Vec::new(),
         });
     }
     if file_count < k {
+        let f_str = file_count.to_string();
+        let g_str = k.to_string();
+        let mut reason_args = BTreeMap::new();
+        reason_args.insert("files".to_string(), f_str.clone());
+        reason_args.insert("groups".to_string(), g_str.clone());
         return Ok(SplitReport {
             block_id: bid.to_string(),
             file_count,
             can_split: false,
-            reason: Some(format!(
-                "Klossen har bara {file_count} filer men minst {k} behövs för {k} grupper."
+            reason: Some(tr(
+                Lang::En,
+                "split.reason_need_more",
+                &[("files", &f_str), ("groups", &g_str)],
             )),
+            reason_key: Some("split.reason_need_more".to_string()),
+            reason_args,
             cut_edges: 0,
             total_internal_edges: 0,
             groups: Vec::new(),
@@ -152,7 +172,7 @@ pub fn compute_block_split(
             external_edges: group_external[idx],
         })
         .collect();
-    Ok(SplitReport { block_id: bid.to_string(), file_count, can_split: true, reason: None, cut_edges, total_internal_edges, groups })
+    Ok(SplitReport { block_id: bid.to_string(), file_count, can_split: true, reason: None, reason_key: None, reason_args: BTreeMap::new(), cut_edges, total_internal_edges, groups })
 }
 
 fn connected_components(n: usize, adj: &[BTreeMap<usize, usize>]) -> Vec<Vec<usize>> {

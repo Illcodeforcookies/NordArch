@@ -63,6 +63,8 @@ pub struct ArchIncludeSpec {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub allow_duplicate_symbols: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub allow_duplicate_pairs: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub allow_unused: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ignored_cycles: Vec<String>,
@@ -116,6 +118,8 @@ pub struct RulesSpec {
     pub rejected_paths: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub allow_duplicate_symbols: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub allow_duplicate_pairs: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub allow_unused: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

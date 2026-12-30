@@ -498,7 +498,7 @@ fn server_heat_endpoint_handles_git_and_non_git_read_only() {
     let (s_bad_big, _) = http_get(handle.port(), "/api/heat?days=99999");
     assert_eq!(s_bad_big, 400);
 
-    for asset in ["/heat.js", "/canvas_heat.js", "/i18n_heat.js"] {
+    for asset in ["/heat.js", "/canvas_heat.js", "/locales/sv.json", "/locales/en.json"] {
         let (sa, _) = http_get(handle.port(), asset);
         assert_eq!(sa, 200, "Asset {asset} saknas i servern");
     }

@@ -18,6 +18,7 @@ import { renderDocsPanel, renderDriftPanel } from "./panel_views.js";
 import { buildAiMissionPrompt, defaultIntentForBlock, estimateTokens } from "./prompt.js";
 import {
   bindSplitTabEvents,
+  renderActiveFlowPanel,
   renderDataflowPanel,
   renderMissionPanel,
   renderPlanPanel,
@@ -305,7 +306,7 @@ export function renderSidePanel(panelEl, state, handlers) {
     : state.showMission
       ? `mission:${lang}:${state.missionState?.loading ? "1" : "0"}:${state.missionState?.notAvailable ? "na" : "ok"}:${state.missionState?.data?.active ? "on" : "off"}`
       : state.showWhatif
-        ? `whatif:${lang}:${state.whatifState?.op || "move_block"}:${state.whatifState?.loading ? "1" : "0"}:${state.whatifState?.notAvailable ? "na" : "ok"}:${state.whatifState?.result ? "r" : "e"}`
+        ? `whatif:${lang}:${state.whatifState?.op || "move_block"}:${state.whatifState?.loading ? "1" : "0"}:${state.whatifState?.notAvailable ? "na" : "ok"}:${state.whatifState?.result ? `${state.whatifState.result.delta_red}:${state.whatifState.result.new_cycles?.length || 0}:${state.whatifState.result.summary || ""}` : "e"}`
         : state.showPlan
           ? `plan:${lang}:${state.planState?.loading ? "1" : "0"}:${state.planState?.notAvailable ? "na" : "ok"}:${state.planState?.report?.steps?.length || 0}`
           : state.showDataflow
@@ -330,7 +331,9 @@ export function renderSidePanel(panelEl, state, handlers) {
             ? `edge:${state.selectedEdge.from}->${state.selectedEdge.to}:${state.edgeState?.loading ? "1" : "0"}:${state.edgeState?.report?.file_link_count || 0}`
             : state.selectedBlockIds.length > 0
             ? `block:${state.selectedBlockIds.join(",")}:${state.blockTab || "overview"}`
-            : `overview:${state.showGhost ? (state.ghostDiff?.base_ref || "on") : "off"}`;
+            : state.activeFlowId
+              ? `flow:${state.activeFlowId}:${lang}`
+              : `overview:${state.showGhost ? (state.ghostDiff?.base_ref || "on") : "off"}`;
   const viewChanged = panelEl.dataset.viewKey !== viewKey;
   panelEl.dataset.viewKey = viewKey;
 
@@ -366,6 +369,8 @@ export function renderSidePanel(panelEl, state, handlers) {
     renderEdgePanel(panelEl, state.selectedEdge, state.edgeState || {}, lang, handlers);
   } else if (state.selectedBlockIds.length > 0) {
     renderBlockPanel(panelEl, state, handlers);
+  } else if (state.activeFlowId) {
+    renderActiveFlowPanel(panelEl, state, handlers);
   } else {
     renderOverviewPanel(panelEl, state.model, lang, handlers, state.showGhost ? state.ghostDiff : null);
   }

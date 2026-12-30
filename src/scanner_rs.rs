@@ -9,6 +9,8 @@ use syn::{Item, Path, QSelf, UseTree, Visibility};
 mod scanner_rs_attrs;
 #[path = "scanner_rs_contracts.rs"]
 mod scanner_rs_contracts;
+#[path = "scanner_rs_dupes.rs"]
+mod scanner_rs_dupes;
 #[path = "scanner_rs_refs.rs"]
 mod scanner_rs_refs;
 #[path = "scanner_rs_state.rs"]
@@ -35,6 +37,7 @@ pub fn scan_rust_source(rel_path: &str, source: &str) -> Result<ScanResult, Scan
     collector.resolve_inline_paths();
 
     let contracts = scanner_rs_contracts::extract_rs_contracts(clean, &file);
+    let functions = scanner_rs_dupes::extract_rs_functions(&file);
     let refs = scanner_rs_refs::extract_rust_refs(&file);
     let state_signals = scanner_rs_state::extract_rs_state_signals(&file);
     Ok(ScanResult {
@@ -45,6 +48,7 @@ pub fn scan_rust_source(rel_path: &str, source: &str) -> Result<ScanResult, Scan
         modules: collector.modules.into_iter().collect(),
         symbols: collector.symbols.into_iter().collect(),
         contracts,
+        functions,
         refs,
         state_signals,
         ignored_test_items: collector.ignored_test_items,

@@ -1,6 +1,7 @@
 import { createActionController } from "./actions.js";
 import { bindAppEvents, closeOverlayPanels, createPanelHandlers } from "./app_events.js";
 import { createMapCanvas } from "./canvas.js";
+import { buildActiveWhatifOverlay } from "./canvas_whatif.js";
 import { loadCleanupState } from "./cleanup.js";
 import { ensureBlockContractsState, refreshOpenContractViews } from "./contracts.js";
 import { loadEdgeDetailState } from "./edge_inspector.js";
@@ -236,6 +237,9 @@ function syncView() {
     heatReport: appState.showHeat && appState.heatState?.available ? appState.heatState.report : null,
     selectedHeatPair: appState.showHeat ? appState.selectedHeatPair : null,
     activeFlowId: appState.activeFlowId || null,
+    whatifOverlay: appState.showWhatif && appState.whatifState?.result
+      ? buildActiveWhatifOverlay(appState.whatifState)
+      : null,
   });
   if (appState.showPortfolio) {
     renderPortfolioStage(els.portfolioStage, appState, {

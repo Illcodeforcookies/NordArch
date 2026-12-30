@@ -53,7 +53,7 @@ fn base_spec(zones: Vec<ZoneSpec>, blocks: Vec<BlockSpec>) -> ArchSpec {
         rules: RulesSpec {
             max_file_lines: 600, allow_cycles: false, unmapped_file_mode: UnmappedFileMode::WarnQuarantine,
             forbid_tag_deps: Vec::new(), rejected_paths: Vec::new(), allow_duplicate_symbols: Vec::new(),
-            allow_unused: Vec::new(), ignored_cycles: Vec::new(), sql_allowed_tags: Vec::new(),
+            allow_duplicate_pairs: Vec::new(), allow_unused: Vec::new(), ignored_cycles: Vec::new(), sql_allowed_tags: Vec::new(),
             forbid_pure_implicit_state: false,
         },
         zones, blocks, flows: Vec::new(), matrices: Vec::new(), docs: Vec::new(),

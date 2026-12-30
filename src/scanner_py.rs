@@ -1,5 +1,7 @@
 #[path = "scanner_py_contracts.rs"]
 mod scanner_py_contracts;
+#[path = "scanner_py_dupes.rs"]
+mod scanner_py_dupes;
 #[path = "scanner_py_pep701.rs"]
 mod scanner_py_pep701;
 #[path = "scanner_py_refs.rs"]
@@ -57,6 +59,7 @@ pub fn scan_python_source(rel_path: &str, source: &str) -> Result<ScanResult, Sc
     let reexports = ctx.finish_reexports();
     let contracts =
         scanner_py_contracts::extract_py_contracts(parsed_source, &suite, ctx.dunder_all.as_ref());
+    let functions = scanner_py_dupes::extract_py_functions(parsed_source, &suite);
     let refs = scanner_py_refs::extract_py_refs(&suite, &ctx.imports);
     let state_signals = scanner_py_state::extract_py_state_signals(parsed_source, &suite);
     Ok(ScanResult {
@@ -67,6 +70,7 @@ pub fn scan_python_source(rel_path: &str, source: &str) -> Result<ScanResult, Sc
         modules: Vec::new(),
         symbols: ctx.symbols.into_iter().collect(),
         contracts,
+        functions,
         refs,
         state_signals,
         ignored_test_items: 0,

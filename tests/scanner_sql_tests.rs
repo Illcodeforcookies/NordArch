@@ -272,6 +272,7 @@ impl IntoObserved for nordarch::schema::ScanResult {
             modules: self.modules,
             symbols: self.symbols,
             contracts: self.contracts,
+            functions: self.functions,
             refs: self.refs,
             state_signals: self.state_signals,
             ignored_test_items: self.ignored_test_items,

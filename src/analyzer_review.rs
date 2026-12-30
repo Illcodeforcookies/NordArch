@@ -1,4 +1,5 @@
 use super::analyzer_diff::{compute_arch_diff, ArchDiffReport};
+use super::analyzer_dupes::DupePair;
 use super::analyzer_tests_map::compute_block_tests;
 use super::analyzer_types::{ArchitectureAnalysis, BlockTestLink};
 use crate::schema::{
@@ -81,6 +82,8 @@ pub struct ReviewReport {
     pub affected_tests: Vec<ReviewBlockTests>,
     #[serde(default)]
     pub untested_touched_blocks: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub duplicate_warnings: Vec<DupePair>,
 }
 
 type MembersKey = Vec<(String, ContractKind, String)>;
@@ -233,12 +236,15 @@ pub fn compute_review_report(
         }
     }
 
+    let duplicate_warnings = super::analyzer_dupes::compute_dupes_for_review(base, current);
+
     let verdict = if new_red_count > 0 || new_violating_edge_count > 0 || breaking_contract_count > 0 {
         ReviewVerdict::Block
     } else if new_yellow_count > 0
         || changed_contract_count > 0
         || !diff.edges_added.is_empty()
         || !untested_touched_blocks.is_empty()
+        || !duplicate_warnings.is_empty()
     {
         ReviewVerdict::Warn
     } else {
@@ -260,6 +266,7 @@ pub fn compute_review_report(
         touched_blocks,
         affected_tests,
         untested_touched_blocks,
+        duplicate_warnings,
     }
 }
 

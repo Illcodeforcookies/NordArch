@@ -114,6 +114,7 @@ where
     next_root.rules.forbid_tag_deps.clear();
     next_root.rules.rejected_paths.clear();
     next_root.rules.allow_duplicate_symbols.clear();
+    next_root.rules.allow_duplicate_pairs.clear();
     next_root.rules.allow_unused.clear();
     next_root.rules.ignored_cycles.clear();
     next_root.rules.sql_allowed_tags.clear();
@@ -131,6 +132,7 @@ where
             empty.forbid_tag_deps.clear();
             empty.rejected_paths.clear();
             empty.allow_duplicate_symbols.clear();
+            empty.allow_duplicate_pairs.clear();
             empty.allow_unused.clear();
             empty.ignored_cycles.clear();
             empty.sql_allowed_tags.clear();
@@ -209,6 +211,15 @@ where
             next_root.rules.allow_duplicate_symbols.push(trimmed);
         }
     }
+    for pair in merged_after.rules.allow_duplicate_pairs {
+        let key = crate::schema::normalize_allow_duplicate_pair_key(&pair)
+            .unwrap_or_else(|| pair.trim().to_string());
+        if let Some(&idx) = owners.duplicate_pairs.get(&key) {
+            next_frags[idx].allow_duplicate_pairs.push(key);
+        } else {
+            next_root.rules.allow_duplicate_pairs.push(key);
+        }
+    }
     for entry in merged_after.rules.allow_unused {
         let key = crate::schema::normalize_allow_unused_key(&entry)
             .unwrap_or_else(|| entry.trim().to_string());
@@ -271,6 +282,7 @@ struct IncludeOwnershipMaps {
     tags: BTreeMap<crate::schema::ForbidTagRule, usize>,
     rejected: BTreeMap<String, usize>,
     duplicates: BTreeMap<String, usize>,
+    duplicate_pairs: BTreeMap<String, usize>,
     allow_unused: BTreeMap<String, usize>,
     cycles: BTreeMap<String, usize>,
     sql_tags: BTreeMap<String, usize>,
@@ -306,6 +318,9 @@ fn build_ownership_maps(frags: &[LoadedFragment]) -> IncludeOwnershipMaps {
         }
         for s in norm.allow_duplicate_symbols {
             owners.duplicates.entry(s).or_insert(idx);
+        }
+        for p in norm.allow_duplicate_pairs {
+            owners.duplicate_pairs.entry(p).or_insert(idx);
         }
         for u in norm.allow_unused {
             owners.allow_unused.entry(u).or_insert(idx);

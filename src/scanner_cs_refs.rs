@@ -285,6 +285,56 @@ pub(super) fn detect_extension_method_name(
     None
 }
 
+pub(super) fn advance_namespace_body(
+    tokens: &[CsToken],
+    pos: &mut usize,
+    limit: usize,
+) -> Option<usize> {
+    *pos += 1;
+    while *pos < limit
+        && !matches!(tokens[*pos].kind, CsTokKind::Semi | CsTokKind::LBrace)
+    {
+        *pos += 1;
+    }
+    if *pos < limit && matches!(tokens[*pos].kind, CsTokKind::Semi) {
+        *pos += 1;
+        None
+    } else if *pos < limit && matches!(tokens[*pos].kind, CsTokKind::LBrace) {
+        let end = find_matching(tokens, *pos, limit, &CsTokKind::LBrace, &CsTokKind::RBrace);
+        *pos += 1;
+        Some(end)
+    } else {
+        None
+    }
+}
+
+pub(super) fn skip_attrs_check_test(tokens: &[CsToken], pos: &mut usize, limit: usize) -> bool {
+    let mut is_test = false;
+    while *pos < limit && matches!(tokens[*pos].kind, CsTokKind::LBracket) {
+        let end_br = find_matching(tokens, *pos, limit, &CsTokKind::LBracket, &CsTokKind::RBracket);
+        let mut inner = *pos + 1;
+        let is_target_attr = inner + 1 < end_br
+            && matches!(tokens[inner + 1].kind, CsTokKind::Colon)
+            && matches!(ident_text_at(tokens, inner), Some("assembly" | "module" | "return"));
+        if !is_target_attr {
+            while inner < end_br {
+                if let Some((qname, after)) = read_qualified_name(tokens, inner, end_br) {
+                    let last = qname.rsplit('.').next().unwrap_or(&qname);
+                    let stripped = last.strip_suffix("Attribute").unwrap_or(last);
+                    if TEST_ATTRS.contains(&stripped) {
+                        is_test = true;
+                    }
+                    inner = after;
+                } else {
+                    inner += 1;
+                }
+            }
+        }
+        *pos = (end_br + 1).min(limit);
+    }
+    is_test
+}
+
 pub(super) fn parse_attribute_lists_refs(
     tokens: &[CsToken],
     pos: &mut usize,
