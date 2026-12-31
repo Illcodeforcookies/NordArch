@@ -3,7 +3,14 @@ use super::schema_dupes::FunctionFingerprint;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
-pub const OBSERVED_SCANNER_VERSION: u32 = 14;
+pub const OBSERVED_SCANNER_VERSION: u32 = 15;
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
+pub struct CanonicalHit {
+    pub canonical_id: String,
+    pub pattern_index: usize,
+    pub line: usize,
+}
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ObservedCsProject {
@@ -76,6 +83,8 @@ pub struct ObservedSnapshot {
     pub solutions: Vec<ObservedSolution>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub test_files: Vec<ObservedTestFile>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub canonical_rules_hash: String,
 }
 
 fn is_zero_usize(v: &usize) -> bool {
@@ -138,6 +147,8 @@ pub struct ObservedFile {
     pub refs: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub state_signals: Vec<StateSignal>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub canonical_hits: Vec<CanonicalHit>,
     #[serde(default, skip_serializing_if = "is_zero_usize")]
     pub ignored_test_items: usize,
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -56,7 +56,7 @@ fn base_spec(zones: Vec<ZoneSpec>, blocks: Vec<BlockSpec>) -> ArchSpec {
             allow_duplicate_pairs: Vec::new(), allow_unused: Vec::new(), ignored_cycles: Vec::new(), sql_allowed_tags: Vec::new(),
             forbid_pure_implicit_state: false,
         },
-        zones, blocks, flows: Vec::new(), matrices: Vec::new(), docs: Vec::new(),
+        zones, blocks, flows: Vec::new(), matrices: Vec::new(), docs: Vec::new(), canonical_blocks: Vec::new(),
     }
 }
 
@@ -469,6 +469,7 @@ fn format_brief_never_leaves_orphaned_section_headers_and_balances_large_blocks(
             BriefMatrixItem { matrix_id: "m1".into(), row: "Över tak".into(), col: "Svar".into(), expect: "RÖD (exit 1) i check; gul varning från 90%".into(), test: None, is_gap: true },
         ],
         tests, impact_blocks: vec!["agent_format".into(), "local_server".into(), "main".into(), "storage".into()],
+        canonical_blocks: Vec::new(),
     };
 
     for lang in [OutputLang::Sv, OutputLang::En] {

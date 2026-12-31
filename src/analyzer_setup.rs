@@ -8,6 +8,8 @@ const AGENTS_SETUP_END: &str = "<!-- nordarch:setup:end -->";
 const ARCH_JSON_REL_PATH: &str = "docs/arch.json";
 const AGENTS_MD_REL_PATH: &str = "AGENTS.md";
 const HOOK_REL_PATH: &str = ".agents/hooks/nordarch-check.ps1";
+const HOOKS_JSON_REL_PATH: &str = ".agents/hooks.json";
+const PRE_COMMIT_REL_PATH: &str = ".githooks/pre-commit";
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -32,6 +34,8 @@ pub struct SetupExistingState {
     pub arch_exists: bool,
     pub agents_md: Option<String>,
     pub hook_exists: bool,
+    pub hooks_json_exists: bool,
+    pub pre_commit_exists: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -47,17 +51,33 @@ pub fn plan_project_setup(
     sv: bool,
     force: bool,
 ) -> SetupPlan {
+    plan_project_setup_with_hooks(discovery, existing, sv, force, false)
+}
+
+pub fn plan_project_setup_with_hooks(
+    discovery: &InitDiscovery,
+    existing: &SetupExistingState,
+    sv: bool,
+    force: bool,
+    include_hooks: bool,
+) -> SetupPlan {
     let arch_spec = generate_initial_arch(discovery, sv);
     let project = arch_spec.meta.project.clone();
 
-    let arch_action = plan_arch_action(existing.arch_exists, sv, force);
-    let agents_action = plan_agents_action(&project, existing.agents_md.as_deref(), sv, force);
-    let hook_action = plan_hook_action(existing.hook_exists, sv, force);
+    let mut actions = vec![
+        plan_arch_action(existing.arch_exists, sv, force),
+        plan_agents_action(&project, existing.agents_md.as_deref(), sv, force),
+        plan_hook_action(existing.hook_exists, sv, force),
+    ];
+    if include_hooks {
+        actions.push(plan_hooks_json_action(existing.hooks_json_exists, sv, force));
+        actions.push(plan_pre_commit_action(existing.pre_commit_exists, sv, force));
+    }
 
     SetupPlan {
         project,
         arch_spec,
-        actions: vec![arch_action, agents_action, hook_action],
+        actions,
     }
 }
 
@@ -180,9 +200,9 @@ fn plan_agents_action(
 
 fn plan_hook_action(hook_exists: bool, sv: bool, force: bool) -> SetupFileAction {
     let hook_content = if sv {
-        "& nordarch check --strict; if ($LASTEXITCODE -ne 0) { throw \"Arkitekturkontroll misslyckades!\" }\n& nordarch dupes --lang sv\n"
+        "& nordarch check --strict; if ($LASTEXITCODE -ne 0) { throw \"Arkitekturkontroll misslyckades!\" }\n& nordarch guard --changed --lang sv; if ($LASTEXITCODE -ne 0) { throw \"Skrivvakt (canonical_blocks) blockerade ändringen!\" }\n& nordarch dupes --lang sv\n"
     } else {
-        "& nordarch check --strict; if ($LASTEXITCODE -ne 0) { throw \"Architecture check failed!\" }\n& nordarch dupes --lang en\n"
+        "& nordarch check --strict; if ($LASTEXITCODE -ne 0) { throw \"Architecture check failed!\" }\n& nordarch guard --changed --lang en; if ($LASTEXITCODE -ne 0) { throw \"Write guard (canonical_blocks) blocked changes!\" }\n& nordarch dupes --lang en\n"
     };
 
     if !hook_exists {
@@ -224,6 +244,124 @@ fn plan_hook_action(hook_exists: bool, sv: bool, force: bool) -> SetupFileAction
     }
 }
 
+fn plan_hooks_json_action(exists: bool, sv: bool, force: bool) -> SetupFileAction {
+    let lang_flag = if sv { "sv" } else { "en" };
+    let content = format!(
+        concat!(
+            "{{\n",
+            "  \"nordarch-canonical-guard\": {{\n",
+            "    \"PreToolUse\": [\n",
+            "      {{\n",
+            "        \"matcher\": \"write_file|edit_file\",\n",
+            "        \"hooks\": [\n",
+            "          {{\n",
+            "            \"type\": \"command\",\n",
+            "            \"command\": \"nordarch guard --hook-stdin --lang {lang}\",\n",
+            "            \"timeout\": 10\n",
+            "          }}\n",
+            "        ]\n",
+            "      }}\n",
+            "    ]\n",
+            "  }},\n",
+            "  \"nordarch-quality-on-stop\": {{\n",
+            "    \"Stop\": [\n",
+            "      {{\n",
+            "        \"type\": \"command\",\n",
+            "        \"command\": \"powershell -NoProfile -ExecutionPolicy Bypass -File .agents\\\\hooks\\\\nordarch-check.ps1\",\n",
+            "        \"timeout\": 120\n",
+            "      }}\n",
+            "    ]\n",
+            "  }}\n",
+            "}}\n"
+        ),
+        lang = lang_flag
+    );
+    simple_file_action(
+        HOOKS_JSON_REL_PATH,
+        exists,
+        force,
+        content,
+        if sv {
+            "Skapa .agents/hooks.json (direkt nordarch guard --hook-stdin + Stop-hook)"
+        } else {
+            "Create .agents/hooks.json (direct nordarch guard --hook-stdin + Stop hook)"
+        },
+        if sv {
+            "Skriv över .agents/hooks.json (--force)"
+        } else {
+            "Overwrite .agents/hooks.json (--force)"
+        },
+        if sv {
+            "Behåll befintlig .agents/hooks.json"
+        } else {
+            "Keep existing .agents/hooks.json"
+        },
+    )
+}
+
+fn plan_pre_commit_action(exists: bool, sv: bool, force: bool) -> SetupFileAction {
+    let lang_flag = if sv { "sv" } else { "en" };
+    let content = format!(
+        concat!(
+            "#!/usr/bin/env sh\n",
+            "set -e\n",
+            "BASE_REF=\"HEAD\"\n",
+            "if git rev-parse --verify --quiet main >/dev/null 2>&1; then\n",
+            "  BASE_REF=\"main\"\n",
+            "fi\n",
+            "nordarch guard --changed --base \"$BASE_REF\" --lang {lang}\n",
+            "nordarch diff --base \"$BASE_REF\" --strict --lang {lang}\n",
+            "nordarch check --strict --lang {lang}\n"
+        ),
+        lang = lang_flag
+    );
+    simple_file_action(
+        PRE_COMMIT_REL_PATH,
+        exists,
+        force,
+        content,
+        if sv {
+            "Skapa .githooks/pre-commit (guard --changed + diff --strict + check --strict)"
+        } else {
+            "Create .githooks/pre-commit (guard --changed + diff --strict + check --strict)"
+        },
+        if sv {
+            "Skriv över .githooks/pre-commit (--force)"
+        } else {
+            "Overwrite .githooks/pre-commit (--force)"
+        },
+        if sv {
+            "Behåll befintlig .githooks/pre-commit"
+        } else {
+            "Keep existing .githooks/pre-commit"
+        },
+    )
+}
+
+fn simple_file_action(
+    path: &str,
+    exists: bool,
+    force: bool,
+    content: String,
+    create_desc: &str,
+    overwrite_desc: &str,
+    keep_desc: &str,
+) -> SetupFileAction {
+    let (status, description, payload) = if !exists {
+        (SetupStepStatus::Create, create_desc, Some(content))
+    } else if force {
+        (SetupStepStatus::Overwrite, overwrite_desc, Some(content))
+    } else {
+        (SetupStepStatus::Keep, keep_desc, None)
+    };
+    SetupFileAction {
+        path: path.to_string(),
+        status,
+        description: description.to_string(),
+        content: payload,
+    }
+}
+
 fn find_marker_span(text: &str) -> Option<(usize, usize)> {
     let start = text.find(AGENTS_SETUP_START)?;
     let tail = &text[start + AGENTS_SETUP_START.len()..];
@@ -240,7 +378,7 @@ fn render_agents_block(sv: bool) -> String {
 - Före ändring eller sökning i kodbasen: fråga `nordarch` i stället för att läsa många källfiler.\n\
   - Snabb startbrief för en kloss: `nordarch brief <kloss>`\n\
   - Snabb översikt: `nordarch overview`\n\
-  - Hitta kloss, symbol eller dokument: `nordarch find <ord>`\n\
+  - Hitta kloss, officiell byggkloss (`canonical_blocks`), symbol eller dokument: `nordarch find <ord>`\n\
   - Granska ansvar, filer, dokument & regler: `nordarch focus <kloss>`\n\
   - Hämta publika signaturer & radnummer: `nordarch api <kloss|fil>`\n\
   - Hitta vem som använder en symbol: `nordarch refs <symbol>`\n\
@@ -252,6 +390,7 @@ fn render_agents_block(sv: bool) -> String {
   - Riskradar — prioritera var nästa insats gör störst nytta: `nordarch hotspots [--days 30|90]`\n\
   - Sök implicita tillstånd (globalt minne, klocka/slump/miljö, valfritt `--kind flags`): `nordarch state [--pure]`\n\
   - Leverans- & kontraktsvakt mot Git-baslinje: `nordarch review --base main [--strict]`\n\
+  - Skrivvakt mot dubbelbygge (`canonical_blocks`): `nordarch guard --changed` (eller `--file <fil> --stdin` / `--hook-stdin`)\n\
   - Automatisk dubblettdetektering (Lager 1): `nordarch dupes [--file <fil>] [--base main] [--strict]`\n\
   - Visa flödesbudget eller kantfallsluckor: `nordarch flow [id]` / `nordarch matrix --gaps`\n\
   - Jämför mot Git-baslinje inför merge: `nordarch diff --base main --strict`\n\
@@ -266,7 +405,7 @@ fn render_agents_block(sv: bool) -> String {
 - Before reading multiple source files or adding dependencies, query `nordarch` first:\n\
   - Compact block brief: `nordarch brief <block>`\n\
   - Compact map: `nordarch overview`\n\
-  - Find block, symbol or doc: `nordarch find <query>`\n\
+  - Find block, canonical block (`canonical_blocks`), symbol or doc: `nordarch find <query>`\n\
   - Inspect files, docs and rules for a block: `nordarch focus <block>`\n\
   - Inspect public signatures & line numbers: `nordarch api <block|file>`\n\
   - Find cross-file references & callers for a symbol: `nordarch refs <symbol>`\n\
@@ -278,6 +417,7 @@ fn render_agents_block(sv: bool) -> String {
   - Risk radar — prioritize where the next hour helps most: `nordarch hotspots [--days 30|90]`\n\
   - Search implicit state (global state, clock/random/env, optional `--kind flags`): `nordarch state [--pure]`\n\
   - Delivery & contract guard against Git baseline: `nordarch review --base main [--strict]`\n\
+  - Canonical write guard (prevent reimplementing `canonical_blocks`): `nordarch guard --changed` (or `--file <file> --stdin` / `--hook-stdin`)\n\
   - Automatic duplicate detection (Layer 1): `nordarch dupes [--file <file>] [--base main] [--strict]`\n\
   - Inspect flow budgets or matrix gaps: `nordarch flow [id]` / `nordarch matrix --gaps`\n\
   - Compare changes against Git base before merge: `nordarch diff --base main --strict`\n\

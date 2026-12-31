@@ -65,11 +65,15 @@ pub fn inspect_setup_state(
         .join("hooks")
         .join("nordarch-check.ps1")
         .exists();
+    let hooks_json_exists = project_root.join(".agents").join("hooks.json").exists();
+    let pre_commit_exists = project_root.join(".githooks").join("pre-commit").exists();
 
     Ok(SetupExistingState {
         arch_exists,
         agents_md,
         hook_exists,
+        hooks_json_exists,
+        pre_commit_exists,
     })
 }
 

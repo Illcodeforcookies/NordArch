@@ -68,6 +68,8 @@ pub struct BriefReport {
     pub tests: Vec<BlockTestLink>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub impact_blocks: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub canonical_blocks: Vec<super::analyzer_guard_rules::BriefCanonicalBlock>,
 }
 
 pub fn compute_brief_report(
@@ -157,6 +159,12 @@ pub fn compute_brief_report(
         }
     }
 
+    let canonical_blocks = super::analyzer_guard_rules::collect_brief_canonical_blocks(
+        analysis,
+        &focus.block_id,
+        &focus.dependencies,
+    );
+
     Ok(BriefReport {
         target: focus.target,
         block_id: focus.block_id,
@@ -178,6 +186,7 @@ pub fn compute_brief_report(
         matrix_items,
         tests,
         impact_blocks,
+        canonical_blocks,
     })
 }
 

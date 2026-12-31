@@ -184,6 +184,13 @@
   - **Falsklarmsskydd & cykelhygien:** `DupeMatchKind` placerad i `analyzer_dupes_score.rs` (0 filcykler), `GENERIC_STDLIB_CALLS` filtrerar standardanrop, `looks_like_dispatch_table` (tolerar `<= 2` icke-logiska felkonstruktorer som `Err(...InvalidValue/Validation(format!(...)))` utan kontrollflöde/operatorer) och `looks_like_data_preset` (rena struct-/array-literaler utan styrflöde/anrop/operatorer) tog bort samtliga falsklarm i `NordPillar` topp 15 (`184/105 -> 142/63`). `rules.allow_duplicate_pairs` hanteras via `dupes allow|restore <key>` med `includes`-fragmentägarskap, och `review --base` lägger till `duplicate_warnings` som mjuk `Warn` (aldrig `Block`).
   - Noll nya tredjepartspaket. 3:1-räknare → `1 / 3`.
 
+- **D35 (2026-12-30) — Etapp 28 (Fas 8.2): Generellt skydd mot dubbelbygge (`canonical_blocks` + `nordarch guard`):**
+  - **0 nya crates i `Cargo.lock`:** Återanvände befintliga `regex-automata 0.4.19` (redan transitivt beroende via `globset`, MIT OR Apache-2.0, linjärtids-regex utan ReDoS-risk).
+  - **Direkt `--hook-stdin`-läge (0 PowerShell-overhead):** Utöver `--file --stdin` och `--changed` tolkar `src/analyzer_guard_hook.rs` direkt Antigravity (`toolCall.args` → `{"decision":"allow"|"deny"}`) och Claude Code/Cursor (`tool_input` → `exit 2`/`0`), så `.agents/hooks.json` slipper skalskript och kan svara långt under `< 50 ms` per filredigering.
+  - **Tre nivåer (`block` / `ratchet` / `warn`) & radskiftståligt spärrhjul:** `"ratchet"` ger gul varning i `check --strict` (gamla kodbaser kan slå på skyddet Dag 1) men blockerar all **ny** skuld i `guard`, `diff --strict` och `review`. Delta- och spärrhjulslogiken räknar antal träffar per `(canonical_id, fil)` i stället för exakta radnummer så radskift aldrig ger falsklarm. `load_git_baseline_cached_with_canonical` gör att även en ny `canonical_block` lagd i aktuell branch får ett exakt dag-1-spärrhjul mot bascommit.
+  - **Språkmedveten tvätt med bevarad byte-/radmappning:** `src/analyzer_guard_strip.rs` ersätter kommentarer/strängar byte-för-byte med `' '` (bevarar `\n` och UTF-8-offset 1:1) i C# (inkl. verbatim/interpolerade/raw strings), Rust (inkl. nästlade `/* /* */ */`, `r#"..."#` och lifetime-skydd för `'a`/`'static`), Python (inkl. `"""` och `f"..."`), TS/JS (inkl. template literals `${...}`), SQL och AXAML.
+  - **Ägarskaps- & brief-koppling:** `check` flaggar `canonical_owner_missing` och `canonical_symbol_missing`; `find` och `brief` exponerar registrerade `canonical_blocks` (via valfritt `block`-fält); `nordarch setup --hooks` skapar `.agents/hooks.json` + `.githooks/pre-commit` och uppdaterar `AGENTS.md`. `OBSERVED_SCANNER_VERSION = 15`. 3:1-räknare → `2 / 3`.
+
 
 
 

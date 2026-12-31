@@ -6,8 +6,8 @@ use crate::analyzer::{
 };
 use crate::schema::ObservedTestFile;
 use crate::storage::{
-    collect_git_heat_commits, is_git_repo, load_git_baseline_cached, load_or_scan_project,
-    resolve_default_base_ref, MAX_HEAT_DAYS,
+    collect_git_heat_commits, is_git_repo, load_git_baseline_cached_with_canonical,
+    load_or_scan_project, resolve_default_base_ref, MAX_HEAT_DAYS,
 };
 use std::path::Path;
 use tiny_http::Request;
@@ -30,10 +30,12 @@ pub(super) fn load_git_baseline_and_current(
     } else {
         None
     };
-    let (resolved_ref, base_spec, base_snap) = load_git_baseline_cached(
+    let cur_spec = resolve_runtime_spec(state)?;
+    let (resolved_ref, base_spec, base_snap) = load_git_baseline_cached_with_canonical(
         &config.project_root,
         &config.arch_path,
         &base_ref,
+        &cur_spec.canonical_blocks,
         git_cache_dir.as_deref(),
     )
     .map_err(|e| e.to_string())?;
@@ -44,7 +46,6 @@ pub(super) fn load_git_baseline_and_current(
         false,
     )
     .map_err(|e| e.to_string())?;
-    let cur_spec = resolve_runtime_spec(state)?;
     let cur_snap = load_or_scan_project(
         &config.project_root,
         &cur_spec,

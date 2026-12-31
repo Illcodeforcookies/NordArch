@@ -112,6 +112,7 @@ fn sample_spec() -> ArchSpec {
         flows: vec![],
         matrices: vec![],
         docs: vec![],
+        canonical_blocks: vec![],
     }
 }
 
@@ -341,6 +342,7 @@ fn ui_model_500_nodes_has_zero_overlaps_and_fast_layout() {
         flows: vec![],
         matrices: vec![],
         docs: vec![],
+        canonical_blocks: vec![],
     };
 
     let analysis = evaluate_architecture(&spec, &files, false).expect("evaluate 500");

@@ -1,6 +1,6 @@
 use crate::schema::{
-    ArchSpec, BlockStatus, CheckFinding, CheckReport, FlowSpec, MatrixSpec, ObservedDoc,
-    ObservedFile, ProposalSpec,
+    ArchSpec, BlockStatus, CanonicalSeverity, CheckFinding, CheckReport, FlowSpec, MatrixSpec,
+    ObservedDoc, ObservedFile, ProposalSpec,
 };
 use serde::{Deserialize, Serialize};
 use std::fmt;
@@ -152,6 +152,22 @@ pub struct DocFindMatch {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct CanonicalFindMatch {
+    pub id: String,
+    pub summary: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub block: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub owner_paths: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub owner_symbols: Vec<String>,
+    pub severity: CanonicalSeverity,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub message: String,
+    pub score: u8,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct FindReport {
     pub query: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -159,6 +175,8 @@ pub struct FindReport {
     pub matches: Vec<FindMatch>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub doc_matches: Vec<DocFindMatch>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub canonical_matches: Vec<CanonicalFindMatch>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

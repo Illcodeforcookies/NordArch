@@ -275,6 +275,7 @@ impl IntoObserved for nordarch::schema::ScanResult {
             functions: self.functions,
             refs: self.refs,
             state_signals: self.state_signals,
+            canonical_hits: Vec::new(),
             ignored_test_items: self.ignored_test_items,
             parse_error: None,
         }

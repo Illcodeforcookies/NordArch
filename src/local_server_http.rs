@@ -95,6 +95,7 @@ pub(super) fn build_welcome_spec() -> ArchSpec {
         flows: Vec::new(),
         matrices: Vec::new(),
         docs: Vec::new(),
+        canonical_blocks: Vec::new(),
     }
 }
 

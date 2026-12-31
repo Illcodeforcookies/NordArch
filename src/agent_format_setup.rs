@@ -58,6 +58,13 @@ pub fn format_setup(plan: &SetupPlan, written: bool, opts: &FormatOptions) -> St
             "OK: Already configured (0 changes needed).".to_string()
         });
     }
+    if plan.actions.iter().any(|a| a.path == ".githooks/pre-commit") {
+        lines.push(if sv {
+            "GIT: Aktivera pre-commit med `git config core.hooksPath .githooks`.".to_string()
+        } else {
+            "GIT: Enable pre-commit with `git config core.hooksPath .githooks`.".to_string()
+        });
+    }
 
     apply_token_budget(&lines, opts.max_tokens, l.use_json_hint, l.more_word)
 }

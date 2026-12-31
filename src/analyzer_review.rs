@@ -203,8 +203,27 @@ pub fn compute_review_report(
     let breaking_contract_count = count_impact(ContractChangeImpact::Breaking);
     let changed_contract_count = count_impact(ContractChangeImpact::Changed);
     let added_contract_count = count_impact(ContractChangeImpact::Added);
-    let new_red_count = diff.findings_added.iter().filter(|f| f.severity == Severity::Red).count();
-    let new_yellow_count = diff.findings_added.iter().filter(|f| f.severity == Severity::Yellow).count();
+    let canonical_block_regressions = diff
+        .canonical_regressions
+        .iter()
+        .filter(|r| r.severity != crate::schema::CanonicalSeverity::Warn)
+        .count();
+    let canonical_warn_regressions = diff
+        .canonical_regressions
+        .len()
+        .saturating_sub(canonical_block_regressions);
+    let new_red_count = diff
+        .findings_added
+        .iter()
+        .filter(|f| f.severity == Severity::Red)
+        .count()
+        + canonical_block_regressions;
+    let new_yellow_count = diff
+        .findings_added
+        .iter()
+        .filter(|f| f.severity == Severity::Yellow)
+        .count()
+        + canonical_warn_regressions;
     let new_violating_edge_count = diff.edges_added.iter().filter(|e| e.has_violation).count();
 
     let current_block_ids: BTreeSet<&str> = current.spec.blocks.iter().map(|b| b.id.as_str()).collect();
@@ -219,6 +238,16 @@ pub fn compute_review_report(
         .chain(diff.findings_added.iter().filter_map(|f| f.block_id.as_deref()))
     {
         if current_block_ids.contains(bid) {
+            touched_set.insert(bid.to_string());
+        }
+    }
+    let cur_file_block: BTreeMap<&str, &str> = current
+        .files
+        .iter()
+        .filter_map(|f| f.block_id.as_deref().map(|bid| (f.path.as_str(), bid)))
+        .collect();
+    for reg in &diff.canonical_regressions {
+        if let Some(&bid) = cur_file_block.get(reg.path.as_str()) {
             touched_set.insert(bid.to_string());
         }
     }

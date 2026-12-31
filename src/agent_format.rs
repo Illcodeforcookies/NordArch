@@ -4,6 +4,8 @@ mod agent_format_brief;
 mod agent_format_cleanup;
 #[path = "agent_format_dupes.rs"]
 mod agent_format_dupes;
+#[path = "agent_format_guard.rs"]
+mod agent_format_guard;
 #[path = "agent_format_heat.rs"]
 mod agent_format_heat;
 #[path = "agent_format_hotspots.rs"]
@@ -30,6 +32,7 @@ mod agent_format_write;
 pub use agent_format_brief::{format_brief, DEFAULT_BRIEF_MAX_TOKENS};
 pub use agent_format_cleanup::format_cleanup;
 pub use agent_format_dupes::format_dupes;
+pub use agent_format_guard::format_guard;
 pub use agent_format_heat::format_heat;
 pub use agent_format_hotspots::format_hotspots;
 pub use agent_format_i18n::OutputLang;
@@ -225,7 +228,7 @@ pub fn format_find(report: &FindReport, opts: &FormatOptions) -> String {
         return to_pretty_json(report);
     }
     let l = labels_for(opts.lang);
-    if report.matches.is_empty() && report.doc_matches.is_empty() {
+    if report.matches.is_empty() && report.doc_matches.is_empty() && report.canonical_matches.is_empty() {
         return apply_token_budget(
             &[format!("{} \"{}\"", l.no_match, report.query)],
             opts.max_tokens, l.broad_query_hint, l.more_word,
@@ -262,6 +265,19 @@ pub fn format_find(report: &FindReport, opts: &FormatOptions) -> String {
         lines.push(format!(
             "{} \"{}\": {}({}){status_mark}{blk}{head}",
             l.doc_tag, report.query, d.doc_id, d.path
+        ));
+    }
+    let canon_tag = if opts.lang == OutputLang::Sv { "OFFICIELL" } else { "CANONICAL" };
+    for c in &report.canonical_matches {
+        let owners = join_capped(&c.owner_paths, 2, ",");
+        let syms = if c.owner_symbols.is_empty() {
+            String::new()
+        } else {
+            format!(" sym={}", join_capped(&c.owner_symbols, 4, ","))
+        };
+        lines.push(format!(
+            "{canon_tag} \"{}\": {}({owners}){syms} — {}",
+            report.query, c.id, c.summary
         ));
     }
     apply_token_budget(&lines, opts.max_tokens, l.narrow_zone_hint, l.more_word)

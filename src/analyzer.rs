@@ -27,6 +27,18 @@ mod analyzer_dupes;
 mod analyzer_edge_why;
 #[path = "analyzer_graph.rs"]
 mod analyzer_graph;
+#[path = "analyzer_guard.rs"]
+mod analyzer_guard;
+#[path = "analyzer_guard_hook.rs"]
+mod analyzer_guard_hook;
+#[path = "analyzer_guard_rules.rs"]
+mod analyzer_guard_rules;
+#[path = "analyzer_guard_strip.rs"]
+mod analyzer_guard_strip;
+#[path = "analyzer_guard_strip_ctx.rs"]
+mod analyzer_guard_strip_ctx;
+#[path = "analyzer_guard_strip_misc.rs"]
+mod analyzer_guard_strip_misc;
 #[path = "analyzer_heat.rs"]
 mod analyzer_heat;
 #[path = "analyzer_hotspots.rs"]
@@ -119,6 +131,16 @@ pub use analyzer_dupes::{
     DEFAULT_DUPE_THRESHOLD_PCT,
 };
 pub use analyzer_edge_why::{compute_edge_detail, EdgeDetailReport, EdgeFileLink, EdgeSymbolHit};
+pub use analyzer_guard::{
+    evaluate_guard_batch_deltas, evaluate_guard_file_delta, CanonicalCompiledRules, GuardReport,
+    GuardViolation,
+};
+pub use analyzer_guard_rules::{BriefCanonicalBlock, CanonicalRatchetEntry};
+pub use analyzer_guard_hook::{
+    format_antigravity_hook_response, parse_hook_stdin_json, reconstruct_edited_source,
+    HookEditOp, HookProtocol, ParsedHookRequest,
+};
+pub use analyzer_guard_strip::{detect_guard_language, sanitize_source};
 pub use analyzer_heat::{
     compute_heat_report, BlockHeatEntry, GitCommitTouch, GitFileTouch, HeatReport,
     HiddenCouplingEntry, HotFileEntry, DEFAULT_HEAT_DAYS, DEFAULT_MIN_SHARED_COMMITS,
@@ -141,7 +163,8 @@ pub use analyzer_query::attach_focus_tests;
 pub use analyzer_remediate::{RemediationPlanReport, RemediationStep};
 pub use analyzer_task::{TaskBlockHit, TaskContextReport};
 pub use analyzer_setup::{
-    plan_project_setup, SetupExistingState, SetupFileAction, SetupPlan, SetupStepStatus,
+    plan_project_setup, plan_project_setup_with_hooks, SetupExistingState, SetupFileAction,
+    SetupPlan, SetupStepStatus,
 };
 pub use analyzer_state::{
     compute_state_report, StateBlockSummary, StateFindingEntry, StateKindFilter, StateReport,
@@ -175,9 +198,9 @@ pub use analyzer_review::{
     ReviewBlockTests, ReviewReport, ReviewVerdict,
 };
 pub use analyzer_types::{
-    AnalyzerError, ArchitectureAnalysis, BlockEdge, BlockTestLink, CycleCutAdvice,
-    CycleCutCandidate, DocFindMatch, EdgeKind, FileEdge, FindMatch, FindReport, FocusDoc,
-    FocusFile, FocusReport, ImpactEntry, ImpactReport, InitDiscovery, InitDocCandidate,
+    AnalyzerError, ArchitectureAnalysis, BlockEdge, BlockTestLink, CanonicalFindMatch,
+    CycleCutAdvice, CycleCutCandidate, DocFindMatch, EdgeKind, FileEdge, FindMatch, FindReport,
+    FocusDoc, FocusFile, FocusReport, ImpactEntry, ImpactReport, InitDiscovery, InitDocCandidate,
     OverviewBlock, OverviewReport, OverviewZone, PathDecision, PathReason, TestMatchKind,
     TransitiveReduction, UiBlock, UiBlockEdge, UiBlockFile, UiDoc, UiMatrixCheck, UiModel, UiRect,
     UiSolution, UiSolutionProject, UiUnmappedFile, UiZone, UiZoneEdge,
@@ -236,6 +259,8 @@ pub fn evaluate_architecture_full(
         f.refs.dedup();
         f.state_signals.sort();
         f.state_signals.dedup();
+        // Behåll multipla träffar på samma rad (ingen .dedup()).
+        f.canonical_hits.sort();
         files_by_path.insert(f.path.clone(), f);
     }
     let files: Vec<ObservedFile> = files_by_path.into_values().collect();
@@ -297,6 +322,7 @@ pub fn evaluate_architecture_full(
     );
     analyzer_rules::check_sql_rules(&norm_spec, &files, &block_map, &mut findings);
     analyzer_rules::check_pure_state_rules(&norm_spec, &files, &block_map, strict, &mut findings);
+    analyzer_guard_rules::check_canonical_blocks(&norm_spec, &files, strict, &mut findings);
 
     let mut ordered_findings: Vec<CheckFinding> = findings.into_iter().collect();
     ordered_findings.sort_by(|a, b| {

@@ -11,8 +11,8 @@ use nordarch::analyzer::{
 use nordarch::schema::{slugify_mission_id, MissionSpec, ObservedTestFile};
 use nordarch::storage::{
     clear_mission_file, collect_git_changed_files, is_git_repo, load_arch_spec_in_root,
-    load_block_learnings, load_git_baseline_cached, load_mission_spec, load_or_scan_project,
-    resolve_default_base_ref, write_mission_atomic,
+    load_block_learnings, load_git_baseline_cached_with_canonical, load_mission_spec,
+    load_or_scan_project, resolve_default_base_ref, write_mission_atomic,
 };
 use std::path::Path;
 
@@ -182,10 +182,11 @@ pub(crate) fn run_mission_command(
                     None
                 };
                 if let Some(br) = base_ref {
-                    load_git_baseline_cached(
+                    load_git_baseline_cached_with_canonical(
                         project_root,
                         arch_path,
                         &br,
+                        &cur_spec.canonical_blocks,
                         git_cache_dir.as_deref(),
                     )
                     .ok()

@@ -194,6 +194,30 @@ pub fn format_diff(report: &ArchDiffReport, opts: &FormatOptions) -> String {
         let target = f.path.as_deref().or(f.block_id.as_deref()).unwrap_or("-");
         lines.push(format!("-RESOLVED {sev} [{}] {target}", f.rule));
     }
+    let ratchet_tag = if sv { "SPÄRRHJUL" } else { "RATCHET" };
+    for r in &report.canonical_regressions {
+        let lines_str = if r.new_lines.is_empty() {
+            String::new()
+        } else {
+            format!(
+                " L{}",
+                r.new_lines
+                    .iter()
+                    .map(usize::to_string)
+                    .collect::<Vec<_>>()
+                    .join(",")
+            )
+        };
+        lines.push(format!(
+            "+{ratchet_tag} [{}] {} (+{}: {}->{}{lines_str}) -> {}",
+            r.canonical_id,
+            r.path,
+            r.delta,
+            r.base_count,
+            r.current_count,
+            r.owner_paths.join(", ")
+        ));
+    }
     apply_token_budget(&lines, opts.max_tokens, l.use_json_hint, l.more_word)
 }
 

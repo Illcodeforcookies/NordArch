@@ -38,6 +38,8 @@ pub struct ArchSpec {
     pub matrices: Vec<MatrixSpec>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub docs: Vec<DocSpec>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub canonical_blocks: Vec<CanonicalBlockSpec>,
 }
 
 fn default_schema_version() -> u32 {
@@ -46,6 +48,56 @@ fn default_schema_version() -> u32 {
 
 fn is_false(v: &bool) -> bool {
     !*v
+}
+
+fn default_true() -> bool {
+    true
+}
+
+fn is_true(v: &bool) -> bool {
+    *v
+}
+
+fn is_default_severity(s: &CanonicalSeverity) -> bool {
+    *s == CanonicalSeverity::Block
+}
+
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
+#[serde(rename_all = "snake_case")]
+pub enum CanonicalSeverity {
+    Warn,
+    Ratchet,
+    #[default]
+    Block,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
+pub struct ForbidPatternSpec {
+    pub regex: String,
+    #[serde(default = "default_true", skip_serializing_if = "is_true")]
+    pub strip_comments: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub strip_strings: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct CanonicalBlockSpec {
+    pub id: String,
+    pub summary: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub block: Option<String>,
+    #[serde(default)]
+    pub owner_paths: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub owner_symbols: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub allow_paths: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub forbid_patterns: Vec<ForbidPatternSpec>,
+    #[serde(default, skip_serializing_if = "is_default_severity")]
+    pub severity: CanonicalSeverity,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub message: String,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -82,6 +134,8 @@ pub struct ArchIncludeSpec {
     pub matrices: Vec<MatrixSpec>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub docs: Vec<DocSpec>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub canonical_blocks: Vec<CanonicalBlockSpec>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

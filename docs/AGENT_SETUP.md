@@ -15,7 +15,7 @@ Den här guiden visar hur du kopplar in NordArch från minut 1 i valfritt projek
 nordarch setup --lang sv
 
 # 2. Skriv atomiskt och verifiera direkt
-nordarch setup --write --lang sv
+nordarch setup --write --hooks --lang sv
 nordarch check --strict
 ```
 
@@ -50,6 +50,7 @@ nordarch check --strict
   - Riskradar — prioritera var nästa insats gör störst nytta: `nordarch hotspots [--days 30|90]`
   - Sök implicita tillstånd (globalt minne, klocka/slump/miljö, valfritt `--kind flags`): `nordarch state [--pure]` *(slå valfritt på `"forbid_pure_implicit_state": true` under `rules` i `docs/arch.json` för automatisk vakt i `"pure"`-klossar)*
   - Leverans- & kontraktsvakt mot Git-baslinje: `nordarch review --base main [--strict]`
+  - Skrivvakt mot kända dubbelbyggen (`canonical_blocks`): `nordarch guard --changed` (eller `--file <fil> --stdin` / `--hook-stdin`, `exit 2` vid nytt brott; nivåer: `block`, `ratchet`, `warn`)
   - Automatisk dubblettdetektering (Lager 1, struktur + namn/signatur/anrop): `nordarch dupes [--file <fil>] [--base main] [--zone <id>] [--threshold 0.85] [--strict] [--json]` (undantag: `nordarch dupes allow|restore <nyckel>`)
   - Undanta tredjeparts-/genererade sökvägar i `meta.exclude_paths`: `nordarch exclude add|remove <mönster>` *(primärt för importerad tredjepartskod eller genererade filer — **använd aldrig** för att dölja cirklar, radgränsbrott eller andra arkitekturfel i projektets egen kod).*
   - Visa flödesbudget eller kantfallsluckor: `nordarch flow [id]` / `nordarch matrix --gaps`
@@ -87,6 +88,7 @@ nordarch check --strict
   - Risk radar — prioritize where the next hour helps most: `nordarch hotspots [--days 30|90]`
   - Search implicit state (global state, clock/random/env, optional `--kind flags`): `nordarch state [--pure]` *(optionally set `"forbid_pure_implicit_state": true` under `rules` in `docs/arch.json` to guard `"pure"` blocks automatically)*
   - Delivery & contract guard against Git baseline: `nordarch review --base main [--strict]`
+  - Canonical write guard (`canonical_blocks`): `nordarch guard --changed` (or `--file <file> --stdin` / `--hook-stdin`, `exit 2` on new violation; severities: `block`, `ratchet`, `warn`)
   - Automatic duplicate detection (Layer 1, structure + name/signature/calls): `nordarch dupes [--file <file>] [--base main] [--zone <id>] [--threshold 0.85] [--strict] [--json]` (exceptions: `nordarch dupes allow|restore <key>`)
   - Exclude third-party/generated paths in `meta.exclude_paths`: `nordarch exclude add|remove <pattern>` *(primarily for imported third-party code or generated files — **never** use it to hide cycles, line-limit violations, or other architecture issues in your own code).*
   - Inspect flow budgets or matrix gaps: `nordarch flow [id]` / `nordarch matrix --gaps`
@@ -111,6 +113,7 @@ nordarch check --strict
 
 ```powershell
 & nordarch check --strict; if ($LASTEXITCODE -ne 0) { throw "Arkitekturkontroll misslyckades!" }
+& nordarch guard --changed --lang sv; if ($LASTEXITCODE -ne 0) { throw "Skrivvakt (canonical_blocks) blockerade ändringen!" }
 & nordarch review --base main --strict; if ($LASTEXITCODE -ne 0) { throw "Leverans- och kontraktsgranskning blockerad!" }
 ```
 
@@ -118,9 +121,12 @@ nordarch check --strict
 
 ```sh
 set -e
+nordarch guard --changed
 nordarch check --strict
 nordarch review --base main --strict
 ```
+
+*(Tips: `nordarch setup --hooks --write` skapar både `.agents/hooks.json` med direkt `nordarch guard --hook-stdin` och `.githooks/pre-commit`; aktivera Git-hooken med `git config core.hooksPath .githooks`.)*
 
 *(Tips: `review` utan `--strict` ger alltid exit `0` för en snabb överblick; med `--strict` stoppar den endast vid blockerande brott som brutna kontrakt eller nya röda arkitekturfel.)*
 

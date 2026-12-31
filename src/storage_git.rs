@@ -4,11 +4,12 @@ use super::storage_scan::{
     scan_bytes_to_observed, EnabledLangs, IGNORED_DIRS,
 };
 use super::storage_write::StorageError;
-use crate::analyzer::{BlockMatcher, ExcludeMatcher};
+use crate::analyzer::{BlockMatcher, CanonicalCompiledRules, ExcludeMatcher};
 use crate::scanner_cs::parse_csproj_usings;
 use crate::schema::{
-    is_safe_rel_path, merge_arch_includes, normalize_rel_path, ArchIncludeSpec, ArchSpec,
-    ObservedCsProject, ObservedSnapshot, OBSERVED_SCANNER_VERSION,
+    canonical_rules_hash, is_safe_rel_path, merge_arch_includes, normalize_rel_path,
+    ArchIncludeSpec, ArchSpec, CanonicalBlockSpec, ObservedCsProject, ObservedSnapshot,
+    OBSERVED_SCANNER_VERSION,
 };
 use std::collections::BTreeSet;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -320,14 +321,67 @@ pub fn load_git_baseline(
     Ok((valid_ref, spec, snap))
 }
 
+pub fn load_git_file_text(
+    project_root: &Path,
+    git_ref: &str,
+    rel_path: &str,
+) -> Result<Option<String>, StorageError> {
+    let valid_ref = validate_git_ref(git_ref)?;
+    if !verify_commit_exists(project_root, &valid_ref) {
+        return Ok(None);
+    }
+    let (_, repo_prefix) = resolve_repo_prefix(project_root)?;
+    let git_path = join_git_path(&repo_prefix, rel_path);
+    let spec = format!("{valid_ref}:{git_path}");
+    let out = Command::new("git")
+        .args(["-c", "core.quotepath=false"])
+        .arg("-C")
+        .arg(project_root)
+        .args(["show", &spec])
+        .output()
+        .map_err(|e| StorageError::new(format!("Kunde inte köra git show: {e}")))?;
+    if !out.status.success() {
+        return Ok(None);
+    }
+    match String::from_utf8(out.stdout) {
+        Ok(text) => Ok(Some(text)),
+        Err(_) => Ok(None),
+    }
+}
+
 pub(super) fn scan_git_tree_for_spec(
     project_root: &Path,
     valid_ref: &str,
     repo_prefix: &str,
     spec: &ArchSpec,
 ) -> Result<ObservedSnapshot, StorageError> {
+    scan_git_tree_for_spec_with_canonical(
+        project_root,
+        valid_ref,
+        repo_prefix,
+        spec,
+        &spec.canonical_blocks,
+    )
+}
+
+pub(super) fn scan_git_tree_for_spec_with_canonical(
+    project_root: &Path,
+    valid_ref: &str,
+    repo_prefix: &str,
+    spec: &ArchSpec,
+    effective_canonical: &[CanonicalBlockSpec],
+) -> Result<ObservedSnapshot, StorageError> {
     let matcher = BlockMatcher::new(spec).map_err(|e| StorageError::new(e.to_string()))?;
     let exclude = ExcludeMatcher::new(spec).map_err(|e| StorageError::new(e.to_string()))?;
+    let rules_hash = canonical_rules_hash(effective_canonical);
+    let canonical_rules = if effective_canonical.is_empty() {
+        None
+    } else {
+        Some(
+            CanonicalCompiledRules::from_blocks(effective_canonical, &spec.meta.exclude_paths)
+                .map_err(|e| StorageError::new(e.to_string()))?,
+        )
+    };
     let lang_flags = EnabledLangs::from_spec(&spec.meta.languages);
 
     let tree_raw = run_git_bytes(project_root, &["ls-tree", "-r", "-z", "--name-only", valid_ref])?;
@@ -362,7 +416,13 @@ pub(super) fn scan_git_tree_for_spec(
     }
     targets.sort_by(|a, b| a.0.cmp(&b.0));
 
-    let mut files = batch_scan_git_blobs(project_root, valid_ref, &targets, &matcher)?;
+    let mut files = batch_scan_git_blobs(
+        project_root,
+        valid_ref,
+        &targets,
+        &matcher,
+        canonical_rules.as_ref(),
+    )?;
     let cs_projects = load_git_cs_projects(project_root, valid_ref, &csproj_targets)?;
     if !cs_projects.is_empty() {
         apply_cs_projects_to_files(&mut files, &cs_projects);
@@ -377,6 +437,7 @@ pub(super) fn scan_git_tree_for_spec(
         cs_projects,
         solutions: Vec::new(),
         test_files: Vec::new(),
+        canonical_rules_hash: rules_hash,
     })
 }
 
@@ -407,6 +468,7 @@ fn batch_scan_git_blobs(
     git_ref: &str,
     targets: &[(String, String, Option<&'static str>)],
     matcher: &BlockMatcher,
+    canonical: Option<&CanonicalCompiledRules>,
 ) -> Result<Vec<crate::schema::ObservedFile>, StorageError> {
     if targets.is_empty() {
         return Ok(Vec::new());
@@ -441,7 +503,7 @@ fn batch_scan_git_blobs(
         .stdout
         .take()
         .ok_or_else(|| StorageError::new("Kunde inte öppna stdout från git cat-file."))?;
-    let out = match read_git_batch_entries(stdout, git_ref, targets, matcher) {
+    let out = match read_git_batch_entries(stdout, git_ref, targets, matcher, canonical) {
         Ok(v) => v,
         Err(err) => {
             let _ = child.kill();
@@ -473,6 +535,7 @@ fn read_git_batch_entries(
     git_ref: &str,
     targets: &[(String, String, Option<&'static str>)],
     matcher: &BlockMatcher,
+    canonical: Option<&CanonicalCompiledRules>,
 ) -> Result<Vec<crate::schema::ObservedFile>, StorageError> {
     let mut reader = BufReader::new(stdout);
     let mut out = Vec::with_capacity(targets.len());
@@ -507,6 +570,7 @@ fn read_git_batch_entries(
             *lang,
             buf.len() as u64,
             0,
+            canonical,
         ));
     }
     Ok(out)

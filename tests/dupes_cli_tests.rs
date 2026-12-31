@@ -47,6 +47,7 @@ fn to_observed(res: ScanResult, lines: usize) -> ObservedFile {
         functions: res.functions,
         refs: res.refs,
         state_signals: res.state_signals,
+        canonical_hits: Vec::new(),
         ignored_test_items: res.ignored_test_items,
         parse_error: None,
     }
@@ -116,6 +117,7 @@ fn two_block_spec() -> ArchSpec {
         flows: vec![],
         matrices: vec![],
         docs: vec![],
+        canonical_blocks: vec![],
     }
 }
 

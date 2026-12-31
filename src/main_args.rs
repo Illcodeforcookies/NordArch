@@ -24,6 +24,11 @@ pub(crate) struct CliFlags {
     pub(crate) project: Option<String>,
     pub(crate) base: Option<String>,
     pub(crate) file: Option<String>,
+    pub(crate) stdin: bool,
+    pub(crate) hook_stdin: bool,
+    pub(crate) hook_format: Option<String>,
+    pub(crate) changed: bool,
+    pub(crate) hooks: bool,
     pub(crate) threshold_pct: Option<u8>,
     pub(crate) limit: Option<usize>,
     pub(crate) days: Option<u32>,
@@ -66,6 +71,11 @@ impl Default for CliFlags {
             project: None,
             base: None,
             file: None,
+            stdin: false,
+            hook_stdin: false,
+            hook_format: None,
+            changed: false,
+            hooks: false,
             threshold_pct: None,
             limit: None,
             days: None,
@@ -107,6 +117,13 @@ pub(crate) fn parse_args(args: &[String]) -> Result<(String, Vec<String>, CliFla
             "--forbid-new-edges-out" => flags.forbid_new_edges_out = true,
             "--allow-breaking" => flags.allow_breaking = true,
             "--allow-new-red" => flags.allow_new_red = true,
+            "--stdin" => flags.stdin = true,
+            "--hook-stdin" => flags.hook_stdin = true,
+            "--hook-format" => {
+                flags.hook_format = Some(next_value(args, &mut i, "--hook-format")?);
+            }
+            "--changed" => flags.changed = true,
+            "--hooks" => flags.hooks = true,
             "--title" => {
                 flags.title = Some(next_value(args, &mut i, "--title")?);
             }

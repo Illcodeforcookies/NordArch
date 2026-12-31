@@ -122,6 +122,19 @@ pub fn localize_finding_msg(lang: Lang, rule: &str, msg: &str) -> String {
             .replacen("Dold klocka/slump/miljö ", "Hidden clock/random/env ", 1)
             .replace(" på rad ", " on line ")
             .replace(" i ren kloss ('pure'): ", " in pure block ('pure'): "),
+        "canonical_violation" => msg
+            .replacen("Officiell byggkloss '", "Canonical block '", 1)
+            .replace("': träff (", "': hit (")
+            .replace(" träff) på rad ", " hit) on line ")
+            .replace(" träffar) på rad ", " hits) on line ")
+            .replace(" — använd ", " — use "),
+        "canonical_owner_missing" => msg
+            .replacen("Officiell byggkloss '", "Canonical block '", 1)
+            .replace("': ägarfil saknas för mönster '", "': owner file missing for pattern '"),
+        "canonical_symbol_missing" => msg
+            .replacen("Officiell byggkloss '", "Canonical block '", 1)
+            .replace("': ägarsymbol '", "': owner symbol '")
+            .replace("' saknas i ägarfilerna.", "' missing in owner files."),
         _ => msg.to_string(),
     }
 }

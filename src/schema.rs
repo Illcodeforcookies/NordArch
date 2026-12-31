@@ -1,3 +1,5 @@
+#[path = "schema_canonical.rs"]
+mod schema_canonical;
 #[path = "schema_contracts.rs"]
 mod schema_contracts;
 #[path = "schema_dupes.rs"]
@@ -13,6 +15,7 @@ mod schema_v2;
 #[path = "schema_validate.rs"]
 mod schema_validate;
 
+pub use schema_canonical::{canonical_rules_hash, fnv1a_64_hex};
 pub use schema_contracts::{
     extract_first_doc_line, extract_preceding_comment, normalize_ref_idents, normalize_signature,
     sort_contracts, CommentStyle, ContractItem, ContractKind, ContractMember, LineIndex,
@@ -27,18 +30,18 @@ pub use schema_i18n::{
 };
 
 pub use schema_observed::{
-    ModuleDecl, ObservedCsProject, ObservedDoc, ObservedFile, ObservedSnapshot, ObservedSolution,
-    ObservedTestFile, ReexportRef, ScanError, ScanResult, StateSignal, StateSignalKind,
-    OBSERVED_SCANNER_VERSION,
+    CanonicalHit, ModuleDecl, ObservedCsProject, ObservedDoc, ObservedFile, ObservedSnapshot,
+    ObservedSolution, ObservedTestFile, ReexportRef, ScanError, ScanResult, StateSignal,
+    StateSignalKind, OBSERVED_SCANNER_VERSION,
 };
 
 pub use schema_types::{
     is_safe_rel_path, is_valid_browser_choice, is_valid_id, is_valid_theme_name,
     normalize_allow_unused_key, normalize_cycle_key, normalize_rel_path, strip_utf8_bom,
-    ArchIncludeSpec, ArchSpec, BlockSpec, BlockStatus, CheckFinding, CheckReport, DocSpec,
-    FlowSpec, FlowStep, ForbidTagRule, LayoutSpec, MatrixCell, MatrixSpec, MetaSpec,
-    ProposalPayload, ProposalSpec, RulesSpec, SchemaError, Severity, UnmappedFileMode, ZonePos,
-    ZoneSpec,
+    ArchIncludeSpec, ArchSpec, BlockSpec, BlockStatus, CanonicalBlockSpec, CanonicalSeverity,
+    CheckFinding, CheckReport, DocSpec, FlowSpec, FlowStep, ForbidPatternSpec, ForbidTagRule,
+    LayoutSpec, MatrixCell, MatrixSpec, MetaSpec, ProposalPayload, ProposalSpec, RulesSpec,
+    SchemaError, Severity, UnmappedFileMode, ZonePos, ZoneSpec,
 };
 pub use schema_v2::{
     slugify_mission_id, FlowPerfMeasurement, MissionSpec, PerfReport, PortfolioProjectCard,
@@ -99,6 +102,7 @@ impl ArchSpec {
         schema_validate::validate_flows(&self.flows, &block_ids)?;
         schema_validate::validate_matrices(&self.matrices, &block_ids)?;
         schema_validate::validate_docs(&self.docs, &block_ids)?;
+        schema_canonical::validate_canonical_blocks(&self.canonical_blocks, Some(&block_ids))?;
         Ok(())
     }
 
@@ -133,6 +137,7 @@ impl ArchSpec {
             flows: normalize_flows(&self.flows),
             matrices: normalize_matrices(&self.matrices),
             docs: normalize_docs(&self.docs),
+            canonical_blocks: schema_canonical::normalize_canonical_blocks(&self.canonical_blocks),
         }
     }
 
@@ -183,6 +188,7 @@ impl ArchIncludeSpec {
         schema_validate::validate_allow_unused(&self.allow_unused)?;
         schema_validate::validate_ignored_cycles(&self.ignored_cycles)?;
         schema_validate::validate_sql_allowed_tags(&self.sql_allowed_tags)?;
+        schema_canonical::validate_canonical_blocks(&self.canonical_blocks, None)?;
         Ok(())
     }
 
@@ -204,6 +210,7 @@ impl ArchIncludeSpec {
             flows: normalize_flows(&self.flows),
             matrices: normalize_matrices(&self.matrices),
             docs: normalize_docs(&self.docs),
+            canonical_blocks: schema_canonical::normalize_canonical_blocks(&self.canonical_blocks),
         }
     }
 
@@ -254,6 +261,8 @@ pub fn merge_arch_includes(
         root.flows.extend(frag.flows.iter().cloned());
         root.matrices.extend(frag.matrices.iter().cloned());
         root.docs.extend(frag.docs.iter().cloned());
+        root.canonical_blocks
+            .extend(frag.canonical_blocks.iter().cloned());
     }
     root.validate()?;
     Ok(root.normalized())

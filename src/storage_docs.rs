@@ -140,6 +140,7 @@ pub fn discover_init_inputs(
             Some(lang_str),
             size_bytes,
             0,
+            None,
         );
         files.push(observed);
     }

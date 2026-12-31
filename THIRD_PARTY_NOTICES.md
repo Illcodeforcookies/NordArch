@@ -18,6 +18,7 @@ Endast tillåtna öppna licenser används: **MIT**, **BSD**, **Apache-2.0**, **B
 | `oxc_ast_visit` | `0.163.0` | MIT | AST-besökare för TypeScript/JavaScript (`require`/`import()`) |
 | `oxc_parser` | `0.163.0` | MIT | Exakt TypeScript/JavaScript-AST-skanning i ren Rust (0 `cc`, 0 Node.js) |
 | `oxc_span` | `0.163.0` | MIT | `SourceType` och källspann för TypeScript/JavaScript-filer |
+| `regex-automata` | `0.4.19` | MIT OR Apache-2.0 | Linjärtids-regex för `canonical_blocks` och `nordarch guard` *(fanns redan transitivt via `globset`, 0 nya crates)* |
 
 ## Transitiva crates verifierade via `cargo metadata` (Etapp 8, 2026-12-17)
 Samtliga `133` tredjepartspaket (`134` paket totalt i `Cargo.lock` inkl. `nordarch`) är kontrollerade med **0 GPL/LGPL/AGPL/EPL/MPL-träffar** och **0 `cc`/`tree-sitter`-träffar** (samt skyddade av automatiskt spärrtest i `tests/architecture_guard_tests.rs`):

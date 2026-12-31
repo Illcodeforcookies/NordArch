@@ -234,12 +234,15 @@ pub(super) fn find_matches(
     });
 
     let doc_matches = super::analyzer_docs::find_doc_matches(analysis, &needle, zone_filter);
+    let canonical_matches =
+        super::analyzer_guard_rules::find_canonical_matches(analysis, &needle, zone_filter);
 
     Ok(FindReport {
         query: query.trim().to_string(),
         zone_filter: zone_filter.map(str::to_string),
         matches,
         doc_matches,
+        canonical_matches,
     })
 }
 

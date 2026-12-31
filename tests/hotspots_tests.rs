@@ -114,6 +114,7 @@ fn mk_spec(max_file_lines: usize, zones: Vec<ZoneSpec>, blocks: Vec<BlockSpec>) 
         flows: vec![],
         matrices: vec![],
         docs: vec![],
+        canonical_blocks: vec![],
     }
 }
 
