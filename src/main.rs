@@ -9,7 +9,7 @@ use nordarch::analyzer::{
     compute_brief_report, compute_cleanup_report, compute_cycle_cuts, compute_edge_detail,
     compute_flow_report, compute_focus, compute_impact, compute_matrix_report, compute_overview,
     compute_refs_report, compute_ui_model, evaluate_architecture_full, find_matches,
-    generate_initial_arch, plan_project_setup, render_ui_model_svg,
+    generate_initial_arch, plan_project_setup_with_hooks, render_ui_model_svg,
 };
 use nordarch::local_server::{serve_ui, UiServerConfig};
 use nordarch::schema::is_valid_theme_name;
@@ -23,6 +23,7 @@ use std::path::{Path, PathBuf};
 use std::process;
 
 mod main_args;
+mod main_guard;
 mod main_help;
 mod main_insights;
 mod main_v2;
@@ -102,6 +103,7 @@ enum CommandKind {
     Init,
     Setup,
     Check,
+    Guard,
     Overview,
     Find(String),
     Focus(String),
@@ -136,6 +138,7 @@ fn parse_command(cmd: &str, rest: &[String]) -> Result<CommandKind, String> {
         "init" => { ensure_arg_count(rest, 0, "init")?; Ok(CommandKind::Init) }
         "setup" => { ensure_arg_count(rest, 0, "setup")?; Ok(CommandKind::Setup) }
         "check" => { ensure_arg_count(rest, 0, "check")?; Ok(CommandKind::Check) }
+        "guard" => { ensure_arg_count(rest, 0, "guard")?; Ok(CommandKind::Guard) }
         "overview" => { ensure_arg_count(rest, 0, "overview")?; Ok(CommandKind::Overview) }
         "find" => { ensure_arg_count(rest, 1, "find <ord>")?; Ok(CommandKind::Find(rest[0].clone())) }
         "focus" => { ensure_arg_count(rest, 1, "focus <kloss|fil>")?; Ok(CommandKind::Focus(rest[0].clone())) }
@@ -251,12 +254,22 @@ fn run_cli(args: &[String]) -> Result<i32, String> {
         let discovery = discover_init_inputs(&project_root, flags.project.as_deref())
             .map_err(|e| e.to_string())?;
         let existing = inspect_setup_state(&project_root, &arch_path).map_err(|e| e.to_string())?;
-        let plan = plan_project_setup(&discovery, &existing, flags.lang == OutputLang::Sv, flags.force);
+        let plan = plan_project_setup_with_hooks(
+            &discovery,
+            &existing,
+            flags.lang == OutputLang::Sv,
+            flags.force,
+            flags.hooks,
+        );
         if flags.write {
             apply_setup_plan(&project_root, &arch_path, &plan).map_err(|e| e.to_string())?;
         }
         println!("{}", format_setup(&plan, flags.write, &fmt_opts));
         return Ok(0);
+    }
+
+    if matches!(cmd, CommandKind::Guard) {
+        return main_guard::run_guard(&project_root, &arch_path, &flags, &fmt_opts);
     }
 
     if matches!(cmd, CommandKind::Diff) {
@@ -320,6 +333,7 @@ fn run_cli(args: &[String]) -> Result<i32, String> {
     match cmd {
         CommandKind::Init
         | CommandKind::Setup
+        | CommandKind::Guard
         | CommandKind::Ui
         | CommandKind::Diff
         | CommandKind::Review

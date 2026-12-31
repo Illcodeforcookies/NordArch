@@ -63,6 +63,7 @@ pub fn generate_initial_arch(discovery: &InitDiscovery, lang_sv: bool) -> ArchSp
         flows: Vec::new(),
         matrices: Vec::new(),
         docs: Vec::new(),
+        canonical_blocks: Vec::new(),
     };
 
     let matcher = super::BlockMatcher::new(&temp_spec)
@@ -238,6 +239,7 @@ pub fn generate_initial_arch(discovery: &InitDiscovery, lang_sv: bool) -> ArchSp
         flows: Vec::new(),
         matrices: Vec::new(),
         docs,
+        canonical_blocks: Vec::new(),
     }
     .normalized()
 }

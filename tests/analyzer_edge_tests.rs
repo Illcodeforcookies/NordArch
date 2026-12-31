@@ -367,6 +367,7 @@ fn split_rust_crate_blocks_with_pub_use_in_lib_rs_produce_zero_false_cycles() {
         flows: vec![],
         matrices: vec![],
         docs: vec![],
+        canonical_blocks: vec![],
     };
 
     let files = vec![

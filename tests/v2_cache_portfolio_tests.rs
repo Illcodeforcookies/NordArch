@@ -3,7 +3,7 @@ mod common;
 use common::{snapshot_tree, write_utf8, TempDirGuard};
 use nordarch::analyzer::{build_portfolio_project_card, evaluate_architecture_full};
 use nordarch::schema::{
-    ArchSpec, MissionSpec, ObservedSnapshot, OBSERVED_SCANNER_VERSION,
+    ArchSpec, MissionSpec, ObservedDoc, ObservedSnapshot, OBSERVED_SCANNER_VERSION,
 };
 use nordarch::storage::{
     collect_git_trend_points, collect_portfolio_report, load_arch_spec, load_git_baseline,
@@ -15,6 +15,16 @@ use std::time::Instant;
 
 fn git_ok(root: &Path, args: &[&str]) -> String {
     let out = Command::new("git")
+        .args([
+            "-c",
+            "gc.auto=0",
+            "-c",
+            "core.fsmonitor=false",
+            "-c",
+            "commit.gpgsign=false",
+            "-c",
+            "core.autocrlf=false",
+        ])
         .arg("-C")
         .arg(root)
         .args(args)
@@ -173,6 +183,18 @@ fn git_baseline_cache_hits_faster_and_rekeys_on_arch_change_and_scanner_version(
     );
     assert_eq!(first_name.len(), 40 + 1 + 16 + 5);
 
+    // Deterministiskt cache-träff-bevis: lägg till en markör i cachefilen (finns ej i Git)
+    // och verifiera att load_git_baseline_cached returnerar markören utan att skanna om Git.
+    let cache_file = cache_dir.join(&first_name);
+    let mut marked: ObservedSnapshot =
+        serde_json::from_str(&std::fs::read_to_string(&cache_file).unwrap()).unwrap();
+    marked.docs.push(ObservedDoc {
+        path: "__cache_hit_marker__".to_string(),
+        exists: true,
+        ..ObservedDoc::default()
+    });
+    write_observed_cache_atomic(&cache_file, &marked).unwrap();
+
     let t_hit = Instant::now();
     let (r2, s2, snap2) =
         load_git_baseline_cached(root, &arch_path, "HEAD", Some(&cache_dir)).expect("cache hit");
@@ -180,7 +202,11 @@ fn git_baseline_cache_hits_faster_and_rekeys_on_arch_change_and_scanner_version(
 
     assert_eq!(r1, r2);
     assert_eq!(s1, s2);
-    assert_eq!(snap1, snap2);
+    assert!(
+        snap2.docs.iter().any(|d| d.path == "__cache_hit_marker__"),
+        "2:a anropet ska läsa från cachefilen och inte skanna om Git"
+    );
+    assert_eq!(snap2.files, snap1.files);
     let speedup = miss_dur.as_secs_f64() / hit_dur.as_secs_f64().max(1e-9);
     eprintln!(
         "git_cache timing: miss={:.2}ms hit={:.2}ms speedup={:.2}x",
@@ -188,10 +214,8 @@ fn git_baseline_cache_hits_faster_and_rekeys_on_arch_change_and_scanner_version(
         hit_dur.as_secs_f64() * 1000.0,
         speedup
     );
-    assert!(
-        hit_dur < miss_dur,
-        "2:a anropet ska gå snabbare via cache (miss={miss_dur:?}, hit={hit_dur:?})"
-    );
+    // Återställ ren cachepost före efterföljande alt-arch/stale/trend-kontroller.
+    write_observed_cache_atomic(&cache_file, &snap1).unwrap();
 
     // Olika arch.json på samma commit-SHA ska ge ny FNV-1a-hash och ny cachefil.
     let (_, alt_spec, alt_snap) = load_git_baseline_cached(
@@ -208,7 +232,6 @@ fn git_baseline_cache_hits_faster_and_rekeys_on_arch_change_and_scanner_version(
     assert!(files_after_alt.iter().all(|n| n.starts_with(&format!("{sha}_"))));
 
     // Gammal scanner_version ska ignoreras och skrivas över atomiskt.
-    let cache_file = cache_dir.join(&first_name);
     let mut stale: ObservedSnapshot =
         serde_json::from_str(&std::fs::read_to_string(&cache_file).unwrap()).unwrap();
     stale.scanner_version = OBSERVED_SCANNER_VERSION.saturating_sub(1);
@@ -236,32 +259,42 @@ fn git_baseline_cache_prunes_oldest_files_to_max_ten() {
     let root = tmp.path();
     init_temp_git_repo(root);
     write_utf8(&root.join("docs/arch.json"), &make_rust_arch("PruneDemo", 600));
+    write_utf8(&root.join("docs/arch_alt.json"), &make_rust_arch("PruneDemo", 500));
+    write_utf8(&root.join("src/core/item.rs"), "pub fn step() -> i32 { 1 }\n");
+    let sha = commit_all(root, "initial").to_ascii_lowercase();
     let arch_path = root.join("docs/arch.json");
+    let alt_arch_path = root.join("docs/arch_alt.json");
     let cache_dir = root.join(".nordarch/git_cache");
+    std::fs::create_dir_all(&cache_dir).unwrap();
 
-    let mut shas = Vec::new();
-    for i in 0..12 {
-        write_utf8(
-            &root.join("src/core/item.rs"),
-            &format!("pub fn step() -> i32 {{ {i} }}\n"),
-        );
-        let sha = commit_all(root, &format!("commit {i}")).to_ascii_lowercase();
-        shas.push(sha);
-        load_git_baseline_cached(root, &arch_path, "HEAD", Some(&cache_dir))
-            .expect("cache write");
-        std::thread::sleep(std::time::Duration::from_millis(25));
+    // Förskapa 10 giltigt namngivna syntetiska cachefiler (0..10) med stigande mtime.
+    for i in 0..10u32 {
+        let synthetic_name = format!("{i:040x}_1111111111111111.json");
+        write_utf8(&cache_dir.join(synthetic_name), "{}\n");
+        std::thread::sleep(std::time::Duration::from_millis(15));
     }
+
+    // 2 riktiga cache-skrivningar triggar rensning från 12 -> 10 filer.
+    load_git_baseline_cached(root, &arch_path, "HEAD", Some(&cache_dir)).expect("cache write 1");
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    load_git_baseline_cached(root, &alt_arch_path, "HEAD", Some(&cache_dir))
+        .expect("cache write 2");
 
     let kept = list_cache_json_files(&cache_dir);
     assert_eq!(kept.len(), 10, "max 10 cachefiler ska sparas: {kept:?}");
+    let oldest_0 = format!("{:040x}_1111111111111111.json", 0);
+    let oldest_1 = format!("{:040x}_1111111111111111.json", 1);
     assert!(
-        kept.iter().all(|n| !n.starts_with(&format!("{}_", shas[0]))
-            && !n.starts_with(&format!("{}_", shas[1]))),
-        "de 2 äldsta commit-cacherna ska ha städats bort: {kept:?}"
+        !kept.contains(&oldest_0) && !kept.contains(&oldest_1),
+        "de 2 äldsta cachefilerna ska ha städats bort: {kept:?}"
     );
-    assert!(
-        kept.iter().any(|n| n.starts_with(&format!("{}_", shas[11]))),
-        "senaste commit-cachen ska vara kvar: {kept:?}"
+    let new_for_sha = kept
+        .iter()
+        .filter(|n| n.starts_with(&format!("{sha}_")))
+        .count();
+    assert_eq!(
+        new_for_sha, 2,
+        "båda de senaste commit-cacherna ska vara kvar: {kept:?}"
     );
 }
 

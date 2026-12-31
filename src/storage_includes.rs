@@ -123,6 +123,7 @@ where
     next_root.flows.clear();
     next_root.matrices.clear();
     next_root.docs.clear();
+    next_root.canonical_blocks.clear();
 
     let mut next_frags: Vec<ArchIncludeSpec> = orig_frags
         .iter()
@@ -141,6 +142,7 @@ where
             empty.flows.clear();
             empty.matrices.clear();
             empty.docs.clear();
+            empty.canonical_blocks.clear();
             empty
         })
         .collect();
@@ -178,6 +180,13 @@ where
             next_frags[idx].docs.push(d);
         } else {
             next_root.docs.push(d);
+        }
+    }
+    for cb in merged_after.canonical_blocks {
+        if let Some(&idx) = owners.canonical_blocks.get(&cb.id) {
+            next_frags[idx].canonical_blocks.push(cb);
+        } else {
+            next_root.canonical_blocks.push(cb);
         }
     }
     for p in merged_after.meta.exclude_paths {
@@ -278,6 +287,7 @@ struct IncludeOwnershipMaps {
     zones: BTreeMap<String, usize>,
     flows: BTreeMap<String, usize>,
     docs: BTreeMap<String, usize>,
+    canonical_blocks: BTreeMap<String, usize>,
     exclude_paths: BTreeMap<String, usize>,
     tags: BTreeMap<crate::schema::ForbidTagRule, usize>,
     rejected: BTreeMap<String, usize>,
@@ -306,6 +316,9 @@ fn build_ownership_maps(frags: &[LoadedFragment]) -> IncludeOwnershipMaps {
         }
         for d in norm.docs {
             owners.docs.entry(d.id).or_insert(idx);
+        }
+        for cb in norm.canonical_blocks {
+            owners.canonical_blocks.entry(cb.id).or_insert(idx);
         }
         for p in norm.exclude_paths {
             owners.exclude_paths.entry(p).or_insert(idx);

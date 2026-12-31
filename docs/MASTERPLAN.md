@@ -144,8 +144,11 @@
 
 25. **Etapp 27 (Fas 8.1) — Automatisk dubblettdetektering (`nordarch dupes`, Lager 1)**
     - Deterministisk struktur- + namn-/signatur-/anropslikhet i Rust, Python, C# och TS/JS (`--file`, `--base`, `--zone`, `--threshold`, `--strict`, `--json`) med falsklarmskydd, `dupes allow|restore` i `rules.allow_duplicate_pairs` (inkl. `includes`-ägarskap) samt mjuk inkoppling i `review` och `setup`. *(Medveten avgränsning: utvärdera verkligt utfall först innan ev. valfritt lokalt Ollama-Lager 2 på `127.0.0.1` — aldrig ONNX.)* *(3:1-räknare → `1 / 3`.)*
-26. **Etapp 28 (Fas 8.2) — Deklarativa skrivspärrar & omförsökstak (`arch.json` / `mission`)**
-    - `frozen: true` på zoner/klossar samt `rules.readonly_paths` i `arch.json` (inkl. `includes`), kontrollerat mot Git-ändrade filer i `diff --strict`, `review --strict`, `mission check` och `check`/hook.
-    - Omförsökstak i `nordarch mission check` (`--max-failures N`): räknar konsekutiva misslyckanden i rad på **samma blockerande orsak** i `.nordarch/mission.json`, nollställs vid grönt (`0` skrivningar vid `--root`), och ger en tydlig **ESKALERA / STOPPA LOOP**-signal. *(3:1-räknare → `2 / 3`.)*
-27. **Etapp 29 (Fas 8.3) — "Grunda gränssnitt" & maskerad hemlighetskoll**
-    - Mjuk "grunda gränssnitt"-signal i `hotspots`/`review` (exkl. `hub`/datamodeller) samt diff-baserad, maskerad hemlighetskoll på tillagda `+`-rader i `nordarch review --base main`. *(3:1-räknare → `3 / 3`, följs av kort städrunda.)*
+26. **Etapp 28 (Fas 8.2) — Generellt skydd mot dubbelbygge (`canonical_blocks` + `nordarch guard`)**
+    - Deklarativa officiella byggklossar (`canonical_blocks` i `docs/arch.json` och `includes`-fragment, kopplade till `find`/`brief`/`check`) med tre nivåer (`block`, `ratchet`, `warn`), språkmedveten tvätt (C#, Rust inkl. lifetimes & nästlade kommentarer, Python, TS/JS, SQL, AXAML) och `0` nya crates via befintlig `regex-automata`.
+    - Blixtsnabb skrivvakt (`nordarch guard --hook-stdin` för Antigravity/Claude utan PowerShell-skal, `--file --stdin` och `--changed`) med radskiftstålig delta-koll, envägs-spärrhjul i `diff --strict` / `review`, ägarfils- och symbolkontroll i `check`, samt `nordarch setup --hooks` (`.agents/hooks.json` + `.githooks/pre-commit`). *(3:1-räknare → `2 / 3`.)*
+27. **Etapp 29 (Fas 8.3) — Deklarativa skrivspärrar & omförsökstak (`arch.json` / `mission`)**
+    - `frozen: true` på zoner/klossar samt `rules.readonly_paths` i `arch.json` (inkl. `includes`), kontrollerat mot Git-ändrade filer i `guard`, `diff --strict`, `review --strict`, `mission check` och `check`/hook.
+    - Omförsökstak i `nordarch mission check` (`--max-failures N`): räknar konsekutiva misslyckanden i rad på **samma blockerande orsak** i `.nordarch/mission.json`, nollställs vid grönt (`0` skrivningar vid `--root`), och ger en tydlig **ESKALERA / STOPPA LOOP**-signal. *(3:1-räknare → `3 / 3`, följs av kort städrunda.)*
+28. **Etapp 30 (Fas 8.4) — "Grunda gränssnitt" & maskerad hemlighetskoll**
+    - Mjuk "grunda gränssnitt"-signal i `hotspots`/`review` (exkl. `hub`/datamodeller) samt diff-baserad, maskerad hemlighetskoll på tillagda `+`-rader i `nordarch review --base main` (och `guard`).

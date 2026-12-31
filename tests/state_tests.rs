@@ -114,6 +114,7 @@ fn sample_spec(forbid_pure_implicit_state: bool) -> ArchSpec {
         flows: vec![],
         matrices: vec![],
         docs: vec![],
+        canonical_blocks: vec![],
     }
 }
 

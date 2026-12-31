@@ -1,9 +1,9 @@
-use crate::analyzer::{BlockMatcher, ExcludeMatcher};
+use crate::analyzer::{BlockMatcher, CanonicalCompiledRules, ExcludeMatcher};
 use crate::scanner_cs::parse_csproj_usings;
 use crate::schema::{
-    normalize_rel_path, strip_utf8_bom, ArchSpec, MissionSpec, ObservedCsProject, ObservedFile,
-    ObservedSnapshot, ObservedSolution, ObservedTestFile, PerfReport, PortfolioReport,
-    OBSERVED_SCANNER_VERSION,
+    canonical_rules_hash, normalize_rel_path, strip_utf8_bom, ArchSpec, CanonicalBlockSpec,
+    MissionSpec, ObservedCsProject, ObservedFile, ObservedSnapshot, ObservedSolution,
+    ObservedTestFile, PerfReport, PortfolioReport, OBSERVED_SCANNER_VERSION,
 };
 #[path = "storage_docs.rs"]
 mod storage_docs;
@@ -38,7 +38,9 @@ pub use storage_docs::{discover_init_inputs, observe_spec_docs, write_arch_atomi
 pub use storage_fingerprint::{
     compute_workspace_fingerprint, compute_workspace_fingerprint_for_spec, WorkspaceFingerprint,
 };
-pub use storage_git::{is_git_repo, load_git_baseline, resolve_default_base_ref, validate_git_ref};
+pub use storage_git::{
+    is_git_repo, load_git_baseline, load_git_file_text, resolve_default_base_ref, validate_git_ref,
+};
 pub use storage_heat::{collect_git_heat_commits, MAX_HEAT_DAYS};
 pub use storage_includes::{
     infer_project_root, load_arch_spec_in_root, mutate_arch_atomic, mutate_arch_atomic_in_root,
@@ -86,6 +88,22 @@ pub fn load_git_baseline_cached(
     storage_git_cache::load_git_baseline_cached(project_root, arch_path, base_ref, cache_dir)
 }
 
+pub fn load_git_baseline_cached_with_canonical(
+    project_root: &Path,
+    arch_path: &Path,
+    base_ref: &str,
+    extra_canonical: &[CanonicalBlockSpec],
+    cache_dir: Option<&Path>,
+) -> Result<(String, ArchSpec, ObservedSnapshot), StorageError> {
+    storage_git_cache::load_git_baseline_cached_with_canonical(
+        project_root,
+        arch_path,
+        base_ref,
+        extra_canonical,
+        cache_dir,
+    )
+}
+
 pub fn collect_portfolio_report(
     current_root: &Path,
     projects: &[RecentProject],
@@ -127,7 +145,13 @@ pub fn load_or_scan_project(
     let discovered = discover_project_files(project_root, spec, true)?;
     let matcher = BlockMatcher::new(spec).map_err(|e| StorageError::new(e.to_string()))?;
     let exclude = ExcludeMatcher::new(spec).map_err(|e| StorageError::new(e.to_string()))?;
-    let mut cache = load_observed_cache(cache_path, &spec.meta.project);
+    let rules_hash = canonical_rules_hash(&spec.canonical_blocks);
+    let canonical_rules = if spec.canonical_blocks.is_empty() {
+        None
+    } else {
+        Some(CanonicalCompiledRules::new(spec).map_err(|e| StorageError::new(e.to_string()))?)
+    };
+    let mut cache = load_observed_cache(cache_path, &spec.meta.project, &rules_hash);
     let cached_file_count = cache.files.len();
 
     let lang_flags = EnabledLangs::from_spec(&spec.meta.languages);
@@ -183,6 +207,7 @@ pub fn load_or_scan_project(
             lang,
             info.size_bytes,
             info.mtime_ns,
+            canonical_rules.as_ref(),
         )?;
         out_files.push(observed);
     }
@@ -206,6 +231,7 @@ pub fn load_or_scan_project(
         cs_projects,
         solutions,
         test_files,
+        canonical_rules_hash: rules_hash,
     };
 
     if cache_dirty {
@@ -430,7 +456,11 @@ struct ObservedCache {
     valid: bool,
 }
 
-fn load_observed_cache(cache_path: Option<&Path>, project: &str) -> ObservedCache {
+fn load_observed_cache(
+    cache_path: Option<&Path>,
+    project: &str,
+    expected_canonical_hash: &str,
+) -> ObservedCache {
     let Some(path) = cache_path else {
         return ObservedCache::default();
     };
@@ -444,6 +474,7 @@ fn load_observed_cache(cache_path: Option<&Path>, project: &str) -> ObservedCach
     if snap.schema_version != 1
         || snap.scanner_version != OBSERVED_SCANNER_VERSION
         || snap.project != project
+        || snap.canonical_rules_hash != expected_canonical_hash
     {
         return ObservedCache::default();
     }
@@ -479,6 +510,7 @@ fn scan_single_file(
     lang: Option<&str>,
     size_bytes: u64,
     mtime_ns: u128,
+    canonical: Option<&CanonicalCompiledRules>,
 ) -> Result<ObservedFile, StorageError> {
     let bytes = std::fs::read(full_path).map_err(|e| {
         StorageError::new(format!("Kunde inte läsa fil {}: {e}", full_path.display()))
@@ -490,5 +522,6 @@ fn scan_single_file(
         lang,
         size_bytes,
         mtime_ns,
+        canonical,
     ))
 }

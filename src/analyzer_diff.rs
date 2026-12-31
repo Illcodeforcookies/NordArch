@@ -59,6 +59,8 @@ pub struct ArchDiffReport {
     pub findings_added: Vec<CheckFinding>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub findings_resolved: Vec<CheckFinding>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub canonical_regressions: Vec<super::analyzer_guard_rules::CanonicalRatchetEntry>,
 }
 
 struct BlockMetrics {
@@ -238,8 +240,23 @@ pub fn compute_arch_diff(
         }
     }
 
+    let base_filtered: Vec<CheckFinding> = base
+        .report
+        .findings
+        .iter()
+        .filter(|f| f.rule != "canonical_violation")
+        .cloned()
+        .collect();
+    let cur_filtered: Vec<CheckFinding> = current
+        .report
+        .findings
+        .iter()
+        .filter(|f| f.rule != "canonical_violation")
+        .cloned()
+        .collect();
     let (findings_added, findings_resolved) =
-        diff_finding_multisets(&base.report.findings, &current.report.findings);
+        diff_finding_multisets(&base_filtered, &cur_filtered);
+    let canonical_regressions = super::analyzer_guard_rules::compute_canonical_ratchet(base, current);
 
     ArchDiffReport {
         base_ref: base_ref.to_string(),
@@ -255,5 +272,6 @@ pub fn compute_arch_diff(
         edges_removed,
         findings_added,
         findings_resolved,
+        canonical_regressions,
     }
 }

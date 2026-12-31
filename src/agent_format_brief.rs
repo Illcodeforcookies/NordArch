@@ -154,6 +154,39 @@ pub fn format_brief(report: &BriefReport, opts: &FormatOptions) -> String {
         )));
     }
 
+    if !report.canonical_blocks.is_empty() {
+        lines.push(BriefLine::header(format!(
+            "{} ({}):",
+            if sv { "OFFICIELLA KLOSSAR" } else { "CANONICAL BLOCKS" },
+            report.canonical_blocks.len()
+        )));
+        for cb in report.canonical_blocks.iter().take(4) {
+            let rel = match (cb.relation.as_str(), sv) {
+                ("owner", true) => "ägare",
+                ("owner", false) => "owner",
+                (_, true) => "återanvänd",
+                (_, false) => "reuse",
+            };
+            let syms = if cb.owner_symbols.is_empty() {
+                String::new()
+            } else {
+                format!(" ({})", join_capped(&cb.owner_symbols, 3, ","))
+            };
+            lines.push(BriefLine::body(format!(
+                "  {} [{rel}]: {}{syms}",
+                cb.id,
+                join_capped(&cb.owner_paths, 2, ",")
+            )));
+        }
+        if report.canonical_blocks.len() > 4 {
+            lines.push(BriefLine::body(format!(
+                "  ... (+{} {})",
+                report.canonical_blocks.len() - 4,
+                l.more_word
+            )));
+        }
+    }
+
     if !report.matrix_items.is_empty() {
         lines.push(BriefLine::header(format!("{} ({}):", l.matrix, report.matrix_items.len())));
         for item in report.matrix_items.iter().take(4) {

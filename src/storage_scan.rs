@@ -1,4 +1,4 @@
-use crate::analyzer::ExcludeMatcher;
+use crate::analyzer::{CanonicalCompiledRules, ExcludeMatcher};
 use crate::scanner_cs::{parse_sln_projects, scan_axaml_source, scan_csharp_source};
 use crate::scanner_py::scan_python_source;
 use crate::scanner_rs::scan_rust_source;
@@ -25,10 +25,15 @@ pub(super) fn scan_bytes_to_observed(
     lang: Option<&str>,
     size_bytes: u64,
     mtime_ns: u128,
+    canonical: Option<&CanonicalCompiledRules>,
 ) -> ObservedFile {
     let lines = count_bytes_lines(bytes);
 
     let Some(lang_str) = lang else {
+        let canonical_hits = canonical
+            .filter(|c| !c.is_empty())
+            .and_then(|c| std::str::from_utf8(bytes).ok().map(|s| c.scan_file_source(rel_path, None, s)))
+            .unwrap_or_default();
         return ObservedFile {
             path: rel_path.to_string(),
             lines,
@@ -36,6 +41,7 @@ pub(super) fn scan_bytes_to_observed(
             language: None,
             size_bytes,
             mtime_ns,
+            canonical_hits,
             ..ObservedFile::default()
         };
     };
@@ -52,6 +58,11 @@ pub(super) fn scan_bytes_to_observed(
             ..ObservedFile::default()
         };
     };
+
+    let canonical_hits = canonical
+        .filter(|c| !c.is_empty())
+        .map(|c| c.scan_file_source(rel_path, Some(lang_str), source))
+        .unwrap_or_default();
 
     let scanned = match lang_str {
         "python" => scan_python_source(rel_path, source),
@@ -79,6 +90,7 @@ pub(super) fn scan_bytes_to_observed(
             functions: res.functions,
             refs: res.refs,
             state_signals: res.state_signals,
+            canonical_hits,
             ignored_test_items: res.ignored_test_items,
             parse_error: None,
         },
@@ -89,6 +101,7 @@ pub(super) fn scan_bytes_to_observed(
             language: Some(lang_str.to_string()),
             size_bytes,
             mtime_ns,
+            canonical_hits,
             parse_error: Some(err.message),
             ..ObservedFile::default()
         },
@@ -465,7 +478,7 @@ pub(super) fn load_project_test_files(
         let Ok(bytes) = std::fs::read(&full) else {
             continue;
         };
-        let obs = scan_bytes_to_observed(&rel, &bytes, None, lang, size_bytes, mtime_ns);
+        let obs = scan_bytes_to_observed(&rel, &bytes, None, lang, size_bytes, mtime_ns, None);
         out.push(ObservedTestFile {
             path: obs.path,
             language: obs.language,

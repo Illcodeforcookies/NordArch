@@ -100,7 +100,7 @@ fn base_spec() -> ArchSpec {
             BlockSpec { id: "core".into(), zone: "core".into(), status: BlockStatus::Active, tags: vec![], summary: "Core".into(), paths: vec!["src/core/*.rs".into()], facade: None, symbols: vec![] },
             BlockSpec { id: "app".into(), zone: "app".into(), status: BlockStatus::Active, tags: vec![], summary: "App".into(), paths: vec!["src/app/*.rs".into()], facade: None, symbols: vec![] },
         ],
-        flows: vec![], matrices: vec![], docs: vec![],
+        flows: vec![], matrices: vec![], docs: vec![], canonical_blocks: vec![],
     }
 }
 

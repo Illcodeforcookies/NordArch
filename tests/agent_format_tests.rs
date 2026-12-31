@@ -82,6 +82,7 @@ fn formats_all_six_commands_compactly_and_as_valid_json() {
             score: 100,
         }],
         doc_matches: vec![],
+        canonical_matches: vec![],
     };
     let find_txt = format_find(&find, &opts);
     assert!(find_txt.contains("MATCH \"secret\""), "Fick: {find_txt}");
@@ -93,6 +94,7 @@ fn formats_all_six_commands_compactly_and_as_valid_json() {
         zone_filter: None,
         matches: vec![],
         doc_matches: vec![],
+        canonical_matches: vec![],
     };
     assert!(format_find(&empty_find, &opts).contains("NO MATCH"));
 

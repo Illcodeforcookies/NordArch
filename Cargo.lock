@@ -342,6 +342,7 @@ dependencies = [
  "oxc_parser",
  "oxc_span",
  "proc-macro2",
+ "regex-automata",
  "rustpython-parser",
  "serde",
  "serde_json",

@@ -11,11 +11,13 @@ use nordarch::analyzer::{
     DEFAULT_HOTSPOTS_LIMIT, DEFAULT_MIN_SHARED_COMMITS, DEFAULT_STATE_LIMIT,
 };
 use crate::main_args::CliFlags;
-use nordarch::schema::{is_safe_rel_path, normalize_rel_path, ObservedTestFile, Severity};
+use nordarch::schema::{
+    is_safe_rel_path, normalize_rel_path, CanonicalSeverity, ObservedTestFile, Severity,
+};
 use nordarch::storage::{
     collect_git_changed_files, collect_git_heat_commits, collect_git_trend_points, is_git_repo,
-    load_arch_spec_in_root, load_git_baseline_cached, load_or_scan_project,
-    resolve_default_base_ref,
+    load_arch_spec_in_root, load_git_baseline_cached, load_git_baseline_cached_with_canonical,
+    load_or_scan_project, resolve_default_base_ref,
 };
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -35,10 +37,12 @@ fn load_baseline_and_current(
     } else {
         None
     };
-    let (resolved_ref, base_spec, base_snap) = load_git_baseline_cached(
+    let cur_spec = load_arch_spec_in_root(project_root, arch_path).map_err(|e| e.to_string())?;
+    let (resolved_ref, base_spec, base_snap) = load_git_baseline_cached_with_canonical(
         project_root,
         arch_path,
         &base_ref,
+        &cur_spec.canonical_blocks,
         git_cache_dir.as_deref(),
     )
     .map_err(|e| e.to_string())?;
@@ -49,7 +53,6 @@ fn load_baseline_and_current(
         flags.strict,
     )
     .map_err(|e| e.to_string())?;
-    let cur_spec = load_arch_spec_in_root(project_root, arch_path).map_err(|e| e.to_string())?;
     let cur_snap =
         load_or_scan_project(project_root, &cur_spec, cache_path).map_err(|e| e.to_string())?;
     let cur_eval = evaluate_architecture_with_docs(
@@ -74,10 +77,14 @@ pub(crate) fn run_diff(
     let diff = compute_arch_diff(&resolved_ref, &base_eval, &cur_eval);
     println!("{}", format_diff(&diff, fmt_opts));
     let has_new_red = flags.strict
-        && diff
+        && (diff
             .findings_added
             .iter()
-            .any(|f| f.severity == Severity::Red);
+            .any(|f| f.severity == Severity::Red)
+            || diff
+                .canonical_regressions
+                .iter()
+                .any(|r| r.severity != CanonicalSeverity::Warn));
     Ok(if has_new_red { 1 } else { 0 })
 }
 
