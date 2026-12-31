@@ -37,26 +37,45 @@ struct CsContractExtractor<'a> {
 impl<'a> CsContractExtractor<'a> {
     fn parse_scope(&mut self, limit: usize) {
         while self.pos < limit {
+            let start_pos = self.pos;
             let kind = &self.tokens[self.pos].kind;
             if matches!(kind, CsTokKind::Semi) {
                 self.pos += 1;
                 continue;
             }
             if self.try_skip_using(limit) {
+                if self.pos <= start_pos {
+                    self.pos = start_pos + 1;
+                }
                 continue;
             }
             if is_kw(self.tokens, self.pos, "namespace") {
                 self.parse_namespace(limit);
+                if self.pos <= start_pos {
+                    self.pos = start_pos + 1;
+                }
                 continue;
             }
             if self.try_skip_attrs_check_test(limit) {
                 skip_declaration_after_attrs(self.tokens, &mut self.pos, limit);
+                if self.pos <= start_pos {
+                    self.pos = start_pos + 1;
+                }
                 continue;
             }
+            if self.pos >= limit {
+                break;
+            }
             if self.try_parse_type(limit) {
+                if self.pos <= start_pos {
+                    self.pos = start_pos + 1;
+                }
                 continue;
             }
             self.pos = find_stmt_end(self.tokens, self.pos, limit);
+            if self.pos <= start_pos {
+                self.pos = start_pos + 1;
+            }
         }
     }
 
@@ -377,7 +396,8 @@ fn build_cs_member(
                 break;
             }
             CsTokKind::Lt => {
-                i = skip_balanced_angles(tokens, i, header_end);
+                let next = skip_balanced_angles(tokens, i, header_end);
+                i = if next > i { next } else { i + 1 };
                 continue;
             }
             CsTokKind::Eq => {

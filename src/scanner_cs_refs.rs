@@ -110,7 +110,9 @@ pub(super) fn skip_balanced_angles(tokens: &[CsToken], open: usize, limit: usize
                     return i + 1;
                 }
             }
-            CsTokKind::Semi | CsTokKind::LBrace | CsTokKind::RBrace => return open,
+            CsTokKind::Semi | CsTokKind::LBrace | CsTokKind::RBrace | CsTokKind::EqArrow => {
+                return open;
+            }
             _ => {}
         }
         i += 1;

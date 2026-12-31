@@ -372,3 +372,87 @@ public static class Program { public static void Main() {} }
         r4.report.findings
     );
 }
+
+#[test]
+fn cs_scanner_handles_comparison_and_shift_operators_without_hanging() {
+    let src = r#"
+namespace DemoCs.Geometry;
+
+public readonly struct Station
+{
+    public double Value { get; }
+    public Station(double value) => Value = value;
+
+    public static bool operator <(Station a, Station b) => a.Value < b.Value;
+    public static bool operator <=(Station a, Station b) => a.Value <= b.Value;
+    public static bool operator >(Station a, Station b) => a.Value > b.Value;
+    public static bool operator >=(Station a, Station b) => a.Value >= b.Value;
+    public static Station operator <<(Station a, int shift) => new(a.Value * (shift + 1));
+    public static Station operator >>(Station a, int shift) => new(a.Value / (shift + 1));
+
+    public double ComputeDelta(Station other, double scale, double offset)
+    {
+        var diff = Value - other.Value;
+        var scaled = diff * scale;
+        var clamped = scaled < 0 ? 0 : scaled;
+        var total = clamped + offset;
+        return total;
+    }
+
+    public List<(double X, double Y)> Transform<T>(Dictionary<string, List<T>> items) where T : struct
+    {
+        var result = new List<(double X, double Y)>();
+        foreach (var pair in items)
+        {
+            if (pair.Value.Count > 0)
+            {
+                result.Add((Value + pair.Value.Count, Value - pair.Value.Count));
+            }
+        }
+        return result;
+    }
+}
+
+internal struct InternalRange
+{
+    public int Start;
+    public int End;
+    public static bool operator <(InternalRange a, InternalRange b) => a.Start < b.Start;
+    public static bool operator <=(InternalRange a, InternalRange b) => a.Start <= b.Start;
+    public static bool operator >(InternalRange a, InternalRange b) => a.End > b.End;
+}
+
+class Broken
+{
+    Foo<Bar x;
+    public int After(int v)
+    {
+        var a = v + 1;
+        var b = a * 2;
+        var c = b - 3;
+        var d = c > 0 ? c : 0;
+        return d;
+    }
+    [Obsolete]
+}
+"#;
+    let scanned = scan_csharp_source("src/Geometry/Station.cs", src).unwrap();
+    let contract_names: Vec<&str> = scanned.contracts.iter().map(|c| c.name.as_str()).collect();
+    assert!(
+        contract_names.contains(&"Station"),
+        "Station-kontrakt ska extraheras: {contract_names:?}"
+    );
+    let fn_names: Vec<&str> = scanned.functions.iter().map(|f| f.name.as_str()).collect();
+    assert!(
+        fn_names.contains(&"ComputeDelta"),
+        "ComputeDelta-funktion ska extraheras: {fn_names:?}"
+    );
+    assert!(
+        fn_names.contains(&"Transform"),
+        "Transform-funktion med generisk tuple-signatur ska extraheras: {fn_names:?}"
+    );
+    assert!(
+        fn_names.contains(&"After"),
+        "Funktion efter obalanserat '<' ska extraheras: {fn_names:?}"
+    );
+}

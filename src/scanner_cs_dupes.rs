@@ -34,22 +34,38 @@ struct CsDupeScanner<'a> {
 impl<'a> CsDupeScanner<'a> {
     fn parse_scope(&mut self, limit: usize, owner: Option<&str>) {
         while self.pos < limit {
+            let start_pos = self.pos;
             if matches!(self.tokens[self.pos].kind, CsTokKind::Semi) {
                 self.pos += 1;
                 continue;
             }
             if is_kw(self.tokens, self.pos, "namespace") {
                 self.parse_namespace(limit);
+                if self.pos <= start_pos {
+                    self.pos = start_pos + 1;
+                }
                 continue;
             }
             if self.try_skip_test_attrs(limit) {
                 skip_declaration_after_attrs(self.tokens, &mut self.pos, limit);
+                if self.pos <= start_pos {
+                    self.pos = start_pos + 1;
+                }
                 continue;
             }
+            if self.pos >= limit {
+                break;
+            }
             if self.try_parse_type_or_method(limit, owner) {
+                if self.pos <= start_pos {
+                    self.pos = start_pos + 1;
+                }
                 continue;
             }
             self.pos = find_stmt_end(self.tokens, self.pos, limit);
+            if self.pos <= start_pos {
+                self.pos = start_pos + 1;
+            }
         }
     }
 
@@ -119,7 +135,10 @@ impl<'a> CsDupeScanner<'a> {
                 CsTokKind::Semi | CsTokKind::LBrace | CsTokKind::Eq | CsTokKind::EqArrow => {
                     break;
                 }
-                CsTokKind::Lt => p = skip_balanced_angles(self.tokens, p, limit),
+                CsTokKind::Lt => {
+                    let next = skip_balanced_angles(self.tokens, p, limit);
+                    p = if next > p { next } else { p + 1 };
+                }
                 _ => p += 1,
             }
         }
@@ -137,6 +156,9 @@ impl<'a> CsDupeScanner<'a> {
                         CsTokKind::Lt => depth -= 1,
                         _ => {}
                     }
+                }
+                if depth != 0 {
+                    return None;
                 }
                 idx = idx.checked_sub(1)?;
             }
