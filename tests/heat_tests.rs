@@ -105,6 +105,16 @@ fn write_heat_fixture(dir: &TempDirGuard) {
 
 fn run_git(root: &std::path::Path, args: &[&str], env_date: Option<&str>) {
     let mut cmd = Command::new("git");
+    cmd.args([
+        "-c",
+        "gc.auto=0",
+        "-c",
+        "core.fsmonitor=false",
+        "-c",
+        "commit.gpgsign=false",
+        "-c",
+        "core.autocrlf=false",
+    ]);
     cmd.arg("-C").arg(root).args(args);
     cmd.env("GIT_AUTHOR_NAME", "NordArch Test");
     cmd.env("GIT_AUTHOR_EMAIL", "test@example.invalid");

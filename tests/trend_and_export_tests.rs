@@ -13,6 +13,16 @@ use std::process::Command;
 
 fn run_git(root: &Path, args: &[&str]) -> String {
     let out = Command::new("git")
+        .args([
+            "-c",
+            "gc.auto=0",
+            "-c",
+            "core.fsmonitor=false",
+            "-c",
+            "commit.gpgsign=false",
+            "-c",
+            "core.autocrlf=false",
+        ])
         .arg("-C")
         .arg(root)
         .args(args)

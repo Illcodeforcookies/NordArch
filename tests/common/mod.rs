@@ -15,10 +15,10 @@ pub struct TempDirGuard {
 impl TempDirGuard {
     pub fn new(prefix: &str) -> Self {
         let id = TMP_COUNTER.fetch_add(1, Ordering::SeqCst);
-        let base = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("target")
-            .join("test_tmp")
-            .join(format!("{}_{}_{}", prefix, std::process::id(), id));
+        let root = std::env::var_os("NORDARCH_TEST_TMPDIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| std::env::temp_dir().join("nordarch_test_tmp"));
+        let base = root.join(format!("{}_{}_{}", prefix, std::process::id(), id));
         std::fs::create_dir_all(&base).expect("kunde inte skapa test_tmp");
         Self { path: base }
     }
